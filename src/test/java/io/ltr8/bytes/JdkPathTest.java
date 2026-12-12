@@ -25,7 +25,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 class JdkPathTest {
 
     private static final String POOL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/-_="
-            + " \t\r\n.,:!$?@\u0000\u007f\u0080\u0085 éÿĀ 中﻿Ａ"
+            + " \t\r\n.,:!$?@\u0000\u007f\u0080\u0085\u00a0éÿĀ\u2028中\ufeffＡ"
             + "😀";
 
     /** Valid texts on both sides of the threshold, and every single-character change of each. */

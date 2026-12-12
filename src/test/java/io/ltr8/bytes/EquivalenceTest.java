@@ -24,7 +24,7 @@ class EquivalenceTest {
 
     /** The characters a fuzzed text is drawn from: every alphabet's, padding, whitespace, and beyond ASCII. */
     private static final String POOL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/-_="
-            + " \t\r\n.,:!$?@\u0000\u007f\u0080\u0085 éÿĀ  中﻿Ａ١"
+            + " \t\r\n.,:!$?@\u0000\u007f\u0080\u0085\u00a0éÿĀ\u2028\u2029中\ufeffＡ١"
             + "😀𐀀";
 
     private static final String EVERY_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/-_";
@@ -36,7 +36,7 @@ class EquivalenceTest {
             "========", "M=======", "MZ=W6YTB", "my======", "Mz======", "MZXW6YT=", "MZXW6YTBMY======",
             "MY======MZXW6YTB", "MZXW6YTBOI", "MZXW6YT1", "MZXW6YT8", "MZXW6YT0", "deadbeef", "DEADBEEF", "DeAdBeEf",
             "abc", "zz", "ab==", "0x12", "０１", "aé", "😀", " TWFu", "TWFu ", "TW\nFu",
-            "TWFu\r\n", "éééé", "ĀĀĀĀ", "﻿TWFu", "TWFu ");
+            "TWFu\r\n", "éééé", "ĀĀĀĀ", "\ufeffTWFu", "TWFu\u2028");
 
     @ParameterizedTest
     @EnumSource(BytesEncoding.class)
