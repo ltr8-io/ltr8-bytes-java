@@ -168,7 +168,7 @@ class CallerRefusalTest {
     @MethodSource("encodingsByRemainder")
     void theRoomAboutTheOctetsIsLeftAsItWas(BytesEncoding encoding, int remainder) {
         Random random = new Random(encoding.ordinal() + 83);
-        for (int round = 0; round < 20; round++) {
+        for (int round = 0; round < 100; round++) {
             for (int count = remainder; count <= 2 * JdkBase64.SHORTEST_OCTETS; count += 3) {
                 byte[] octets = new byte[count];
                 random.nextBytes(octets);
