@@ -12,9 +12,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The parse into the caller's array with the caller's refusal: what each method of the refusal is handed and when,
@@ -158,14 +160,16 @@ class CallerRefusalTest {
     /**
      * A parse writes nothing before its octets or after them, of a text it reads and of one it refuses at its last
      * character, from text and from octets. The counts put a text on both sides of {@link JdkBase64}'s thresholds, and
-     * the rounds are enough for HotSpot to compile the JDK's decoder, whose vector code writes many octets at once.
+     * the rounds are enough for HotSpot to compile the JDK's decoder, whose vector code writes many octets at once, as
+     * many as that machine's vectors hold. The counts are taken by their remainder by 3, which is base64's padding: the
+     * octets of the last quantum are what such a write can overrun.
      */
-    @ParameterizedTest
-    @EnumSource(BytesEncoding.class)
-    void theRoomAboutTheOctetsIsLeftAsItWas(BytesEncoding encoding) {
+    @ParameterizedTest(name = "{0}, counts of remainder {1} by 3")
+    @MethodSource("encodingsByRemainder")
+    void theRoomAboutTheOctetsIsLeftAsItWas(BytesEncoding encoding, int remainder) {
         Random random = new Random(encoding.ordinal() + 83);
         for (int round = 0; round < 20; round++) {
-            for (int count = 0; count <= 2 * JdkBase64.SHORTEST_OCTETS; count++) {
+            for (int count = remainder; count <= 2 * JdkBase64.SHORTEST_OCTETS; count += 3) {
                 byte[] octets = new byte[count];
                 random.nextBytes(octets);
                 String text = encoding.text(octets);
@@ -181,6 +185,11 @@ class CallerRefusalTest {
         }
     }
 
+    static Stream<Arguments> encodingsByRemainder() {
+        return Stream.of(BytesEncoding.values())
+                .flatMap(encoding -> Stream.of(0, 1, 2).map(remainder -> Arguments.of(encoding, remainder)));
+    }
+
     /** Every read of {@code text}, which spells {@code octets}, or is refused where they are null. */
     private static void assertRoomLeft(BytesEncoding encoding, String text, byte[] octets, byte filler) {
         BytesRefusal refusal = (sequence, from, to, refusing, reason, index) -> -1;
@@ -192,14 +201,14 @@ class CallerRefusalTest {
                 int from = sequence.length() == text.length() ? 0 : 2;
                 byte[] destination = filled(offset + count, filler);
                 int end = encoding.parse(sequence, from, from + text.length(), destination, offset, refusal);
-                assertRoomLeft(octets, count, offset, end, destination, filler);
+                assertRoomLeft(text, octets, count, offset, end, destination, filler);
             }
             for (String held : List.of(text, buffer)) {
                 int from = held.length() == text.length() ? 0 : 2;
                 byte[] destination = filled(offset + count, filler);
                 int end = encoding.parse(held.getBytes(StandardCharsets.US_ASCII), from, from + text.length(),
                         destination, offset, refusal);
-                assertRoomLeft(octets, count, offset, end, destination, filler);
+                assertRoomLeft(text, octets, count, offset, end, destination, filler);
             }
         }
     }
@@ -211,8 +220,8 @@ class CallerRefusalTest {
         return destination;
     }
 
-    private static void assertRoomLeft(byte[] octets, int count, int offset, int end, byte[] destination,
-            byte filler) {
+    private static void assertRoomLeft(String text, byte[] octets, int count, int offset, int end,
+            byte[] destination, byte filler) {
         byte[] expected = filled(offset + count, filler);
         if (octets == null) {
             assertEquals(-1, end);
@@ -222,7 +231,7 @@ class CallerRefusalTest {
             assertEquals(offset + count, end);
             System.arraycopy(octets, 0, expected, offset, count);
         }
-        assertArrayEquals(expected, destination);
+        assertArrayEquals(expected, destination, () -> text + " from offset " + offset);
     }
 
     @Test
