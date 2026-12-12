@@ -183,8 +183,9 @@ the JDK where it is faster, and this library's own scanner and writer elsewhere:
   octets of 64 or more, are decoded by the JDK, which accepts exactly what the scanner does. Below those lengths the
   copy the JDK needs costs what it saves, and any other `CharSequence` would be copied one `charAt` at a time, which
   costs what the scan does; those are scanned. A refusal by the JDK is `DECODER`. A `parse` returns the array the
-  JDK decodes into; a parse into the caller's array is decoded into it where the octets of a whole text are all of
-  it, and is otherwise copied across, so an array of exactly `count` octets is the fastest to give.
+  JDK decodes into; a parse into the caller's array is decoded into it where the octets are all of it, unless the
+  text is a range of octets, and is otherwise copied across, so an array of exactly `count` octets is the fastest to
+  give. With room after the octets, a whole `String` of 24 to 44 characters is slower than its scan would be.
 - **`isValid`** always scans: it builds no array and no exception, so it allocates nothing. Octets are scanned a
   quantum at a time.
 - **Base32 and base16 are always scanned**: the JDK has no base32, and `HexFormat.parseHex` is a `charAt` loop like
@@ -199,8 +200,8 @@ There is no form that appends to a `StringBuilder`: one character at a time it i
 base64, and `HexFormat.formatHex` builds a `String` to append too.
 
 Throughput in MB/s of octets, median of 14 timed runs over two JVMs (interquartile range in brackets), JDK 25.0.2,
-Apple M3 Max, JIT warmed. The caller's array is written from offset 3, and a range is read from within a larger
-`String` or array:
+Apple M3 Max, JIT warmed. The caller's array is written from offset 3 unless the row says otherwise, and a range is
+read from within a larger `String` or array:
 
 | | 16 octets | 256 | 4 KiB | 64 KiB |
 |---|---|---|---|---|
@@ -212,9 +213,11 @@ Apple M3 Max, JIT warmed. The caller's array is written from offset 3, and a ran
 | `BASE64.isValid`, `String` | 1,138 | 1,707 | 2,156 | 2,157 |
 | `BASE16.parse`, `String` | 845 | 1,352 | 1,784 | 1,984 |
 | `BASE32.parse`, `String` | 578 | 706 | 721 | 748 |
-| `BASE64.parse` into the caller's array, `String`, from index 0 | 896 | 4,568 | 7,402 | 7,866 |
+| `BASE64.parse` into an array the octets fill, `String` | 918 | 4,673 | 7,291 | 7,853 |
+| the same, into an array with room after them, from index 0 | 383 | 3,793 | 5,989 | 6,520 |
 | the same, a range of a `String` | 518 | 3,292 | 4,685 | 5,386 |
-| `BASE64.parse` into the caller's array, octets, from index 0 | 1,198 | 4,776 | 9,293 | 10,288 |
+| `BASE64.parse` into an array the octets fill, octets | 1,499 | 5,272 | 9,640 | 10,265 |
+| the same, into an array with room after them, from index 0 | 1,498 | 4,404 | 7,489 | 7,885 |
 | the same, a range of octets | 1,170 | 4,030 | 6,892 | 7,948 |
 | `BASE64.parse`, a range of octets | 972 | 4,488 | 6,756 | 9,526 |
 | `BASE64.isValid`, a range of octets | 1,548 | 3,402 | 4,004 | 4,024 |

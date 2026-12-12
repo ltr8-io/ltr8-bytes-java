@@ -28,6 +28,11 @@ final class JdkBase64 {
      * arm64, JIT warmed, MB/s of octets, scanner against JDK: at 16 characters a {@code StringBuilder} 484 against
      * 310 and a range of a {@code String} 478 against 517; at 20, the JDK ahead for every kind; at 24, ahead by 1.4 to
      * 2.8 times; from 256 octets, by 7 to 20 times.
+     *
+     * <p>A whole {@code String} read into an array with room after the octets pays for the JDK's array too, and is the
+     * slower for it up to 44 characters: at 24, scanner 1,069 against 467, at 44, 918 against 723, at 48, 1,101 against
+     * 1,817. The threshold is one for every entry point all the same, because it decides which texts are refused for
+     * {@link BytesSyntaxException.Reason#DECODER}, and a reason does not turn on the room in the caller's array.
      */
     static final int SHORTEST = 24;
 
@@ -35,7 +40,8 @@ final class JdkBase64 {
      * The shortest text held as octets that is decoded by the JDK: below it the octet scanner, which reads a whole
      * quantum at a time, is as fast as the JDK with the copy a range or an offset needs. Measured as above, into the
      * caller's array from offset 3: at 32 characters scanner 1,522 against 1,332, at 64 1,790 against 1,846, at 128
-     * 1,962 against 2,274, at 256 2,108 against 3,272.
+     * 1,962 against 2,274, at 256 2,108 against 3,272. A whole array of octets read into an array with room after them
+     * takes the same copy, and crosses where a range does.
      */
     static final int SHORTEST_OCTETS = 64;
 
