@@ -147,17 +147,30 @@ final class Rfc4648 {
      */
     static long inCodePoints(BytesEncoding encoding, CharSequence text, int from, int to, long scanned) {
         boolean whole = (to - from) % encoding.quantum == 0;
-        if (whole == wholeInCodePoints(encoding, text, from, to)) {
+        if (whole == (codePoints(text, from, to) % encoding.quantum == 0)) {
             return scanned;
         }
         return whole ? refusal(Reason.LENGTH, -1) : characters(encoding, text, from, to, null, 0);
     }
 
-    /** Whether the text's length in code points is a whole number of quanta: asked of a refused text alone. */
-    static boolean wholeInCodePoints(BytesEncoding encoding, CharSequence text, int from, int to) {
+    /**
+     * The refusal of a text the JDK's decoder was handed and refused. The JDK was handed it for its length in UTF-16
+     * units, and a refusal's length is in code points, which a surrogate pair makes fewer: so a text not whole in them
+     * is refused for that, one shorter in them than the JDK is given is scanned for its reason and index, writing
+     * nothing, and any other is the decoder's, {@link Reason#DECODER}.
+     */
+    static long refusedByTheJdk(BytesEncoding encoding, CharSequence text, int from, int to) {
+        int count = codePoints(text, from, to);
+        if (count % encoding.quantum != 0) {
+            return refusal(Reason.LENGTH, -1);
+        }
+        return count < JdkBase64.SHORTEST ? characters(encoding, text, from, to, null, 0)
+                : refusal(Reason.DECODER, -1);
+    }
+
+    private static int codePoints(CharSequence text, int from, int to) {
         // A String counts its own code points without reading a text of Latin-1 alone, the usual refused text.
-        int count = text instanceof String s ? s.codePointCount(from, to) : Character.codePointCount(text, from, to);
-        return count % encoding.quantum == 0;
+        return text instanceof String s ? s.codePointCount(from, to) : Character.codePointCount(text, from, to);
     }
 
     /**

@@ -181,9 +181,73 @@ class ReasonTest {
                         (text, from, end, refusing, reason, index) -> index - 1 - reason.ordinal()));
             }
         }
-        // Four pairs are four characters of the eight units they take, so the length is right and the JDK judges it.
-        assertRefused(DECODER, -1, () -> BASE64.parse("A".repeat(JdkBase64.SHORTEST) + "😀".repeat(4)));
         assertRefused(CHARACTER, JdkBase64.SHORTEST - 1, () -> BASE64.parse("A".repeat(JdkBase64.SHORTEST - 1) + "😀"));
+    }
+
+    static Stream<Arguments> textsTheJdkRefusesAroundTheThreshold() {
+        String pairs = "😀".repeat(4);
+        return Stream.of(
+                // 20 code points in the 24 units the JDK is handed, whatever is wrong first.
+                Arguments.of(20, "A".repeat(16) + pairs, CHARACTER, 16),
+                Arguments.of(20, pairs + "A".repeat(16), CHARACTER, 0),
+                Arguments.of(20, "A".repeat(13) + "=AA" + pairs, PADDING, 13),
+                Arguments.of(20, "A".repeat(15) + "=" + pairs, TRAILING, 16),
+                Arguments.of(20, "A".repeat(8) + "😀".repeat(12), CHARACTER, 8),
+                Arguments.of(23, "A".repeat(22) + "😀", LENGTH, -1),
+                Arguments.of(23, "A".repeat(18) + "😀".repeat(5), LENGTH, -1),
+                Arguments.of(24, "A".repeat(20) + pairs, DECODER, -1),
+                Arguments.of(24, "A".repeat(16) + "😀".repeat(8), DECODER, -1),
+                Arguments.of(24, "😀".repeat(24), DECODER, -1),
+                Arguments.of(25, "A".repeat(22) + "😀".repeat(3), LENGTH, -1))
+                .flatMap(a -> Stream.of(BASE64, BASE64URL).map(
+                        encoding -> Arguments.of(encoding, a.get()[0], a.get()[1], a.get()[2], a.get()[3])));
+    }
+
+    /**
+     * A text the JDK is handed for its length in UTF-16 units is refused for {@code DECODER} only where it is 24 code
+     * points or more and whole in them, and otherwise for the scanner's reason at the caller's index, in UTF-16 units:
+     * whole, ranged and into an array, which is written neither before the octets nor after them.
+     */
+    @ParameterizedTest
+    @MethodSource("textsTheJdkRefusesAroundTheThreshold")
+    void theThresholdOfTheDecoderReasonCountsCodePoints(BytesEncoding encoding, int codePoints, String text,
+            Reason reason, int index) {
+        assertEquals(codePoints, text.codePointCount(0, text.length()));
+        assertTrue(JdkBase64.decodes(encoding, text, 0, text.length()) && text.length() % 4 == 0);
+        String buffer = "xyz" + text + "TWFu";
+        int count = encoding.count(text, 0, text.length());
+        for (CharSequence sequence : new CharSequence[] {text, new StringBuilder(text), buffer,
+                new StringBuilder(buffer)}) {
+            int from = sequence.length() == text.length() ? 0 : 3;
+            int to = from + text.length();
+            int at = index < 0 ? -1 : from + index;
+            if (from == 0) {
+                assertRefused(reason, at, () -> encoding.parse(sequence));
+            }
+            assertRefused(reason, at, () -> encoding.parse(sequence, from, to));
+            assertTrue(encoding.tryParse(sequence, from, to).isEmpty());
+            for (int[] room : new int[][] {{0, 0}, {0, 5}, {2, 5}}) {
+                byte[] destination = new byte[room[0] + count + room[1]];
+                assertRefused(reason, at, () -> encoding.parse(sequence, from, to, destination, room[0],
+                        BytesRefusal.throwing()));
+                Object[] handed = new Object[2];
+                assertEquals(-7, encoding.parse(sequence, from, to, destination, room[0],
+                        (refused, start, end, refusing, why, where) -> {
+                            handed[0] = why;
+                            handed[1] = where;
+                            return -7;
+                        }));
+                assertEquals(reason, handed[0]);
+                assertEquals(at, handed[1]);
+                for (int i = 0; i < destination.length; i++) {
+                    assertTrue(i >= room[0] && i < room[0] + count || destination[i] == 0, "written at " + i);
+                }
+            }
+        }
+        // The scanner's own reason, which the text's is wherever it is not the decoder's.
+        if (reason != DECODER) {
+            assertRefused(reason, index, () -> encoding.parse(CharBuffer.wrap(text)));
+        }
     }
 
     private static void assertRefused(Reason reason, int index, Executable parse) {

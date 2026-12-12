@@ -7,7 +7,8 @@ import java.util.Base64;
 
 /**
  * {@link java.util.Base64}'s codecs, whose inner loops HotSpot compiles to vector code: the path base64 and base64url
- * take where it is the faster. A text it refuses is refused for {@link BytesSyntaxException.Reason#DECODER}.
+ * take where it is the faster. A text it refuses is refused for {@link BytesSyntaxException.Reason#DECODER}, unless
+ * its length in code points is wrong or is under {@link #SHORTEST} ({@link Rfc4648#refusedByTheJdk}).
  *
  * <p>Its verdicts are {@link Rfc4648}'s because, once the length is a whole number of quanta, the JDK's decoder accepts
  * exactly the texts that scanner accepts, to the same octets, its trailing bits ignored as the scanner ignores them.
@@ -23,11 +24,15 @@ import java.util.Base64;
 final class JdkBase64 {
 
     /**
-     * The shortest text held in a {@code String} or a {@code StringBuilder}, in characters, that is decoded by the JDK
-     * rather than scanned: below it the copy the JDK needs costs what the scan it saves does. Measured on JDK 25,
-     * arm64, JIT warmed, MB/s of octets, scanner against JDK: at 16 characters a {@code StringBuilder} 484 against
-     * 310 and a range of a {@code String} 478 against 517; at 20, the JDK ahead for every kind; at 24, ahead by 1.4 to
-     * 2.8 times; from 256 octets, by 7 to 20 times.
+     * The shortest text held in a {@code String} or a {@code StringBuilder}, in UTF-16 units, that is decoded by the
+     * JDK rather than scanned, and the shortest in code points that is refused for
+     * {@link BytesSyntaxException.Reason#DECODER}. The two lengths differ only in a text holding a surrogate pair,
+     * which the JDK refuses, so a text is counted in code points once it is refused and never before.
+     *
+     * <p>Below 24 the copy the JDK needs costs what the scan it saves does. Measured on JDK 25, arm64, JIT warmed, MB/s
+     * of octets, scanner against JDK: at 16 characters a {@code StringBuilder} 484 against 310 and a range of a
+     * {@code String} 478 against 517; at 20, the JDK ahead for every kind; at 24, ahead by 1.4 to 2.8 times; from 256
+     * octets, by 7 to 20 times.
      *
      * <p>A whole {@code String} read into an array with room after the octets pays for the JDK's array too, and is the
      * slower for it up to 44 characters: at 24, scanner 1,069 against 467, at 44, 918 against 723, at 48, 1,101 against
@@ -79,17 +84,19 @@ final class JdkBase64 {
     /**
      * The octets of a {@code String}'s or a {@code StringBuilder}'s text whose length is a whole number of quanta, in
      * the array the JDK decodes them into, which is faster than decoding them into one made here; or, where the JDK
-     * refuses them, null, or a {@link BytesSyntaxException} where {@code refuse}: for the length where it is not whole
-     * in code points, which the text was not counted in before.
+     * refuses them, null, or a {@link BytesSyntaxException} where {@code refuse}, for the reason
+     * {@link Rfc4648#refusedByTheJdk} gives.
      */
     static byte[] decode(BytesEncoding encoding, CharSequence text, int from, int to, boolean refuse) {
         try {
             return decoder(encoding).decode(octets(text, from, to));
         } catch (IllegalArgumentException refused) {
             if (refuse) {
-                throw Rfc4648.wholeInCodePoints(encoding, text, from, to)
+                long judged = Rfc4648.refusedByTheJdk(encoding, text, from, to);
+                BytesSyntaxException.Reason reason = Rfc4648.reason(judged);
+                throw reason == BytesSyntaxException.Reason.DECODER
                         ? new BytesSyntaxException(encoding, refused, text, from, to)
-                        : new BytesSyntaxException(encoding, BytesSyntaxException.Reason.LENGTH, -1, text, from, to);
+                        : new BytesSyntaxException(encoding, reason, Rfc4648.index(judged), text, from, to);
             }
             return null;
         }

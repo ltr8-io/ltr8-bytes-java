@@ -165,6 +165,9 @@ Each is easy to break silently; the test that holds it is named.
 - **The JDK's decoder accepts exactly what the scanner accepts.** It is taken for speed alone, so a text it reads
   differently from the scanner is a defect; its refusal is `DECODER` at no index, the one difference the hub's
   `docs/differences.md` lists (`JdkPathTest`, `ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).
+- **`DECODER` is given only for a text of 24 code points or more whose length is right in them**, as that page allows.
+  The JDK is handed a text by its length in UTF-16 units, so a text it refuses that is shorter in code points is
+  scanned for its reason and index (`ReasonTest.theThresholdOfTheDecoderReasonCountsCodePoints`).
 - **A refusal's reason and index are the contract**, the index into the caller's sequence, never into a copy or a
   range (`ReasonTest`, `CharSequenceInputTest.aRangeIsReadAsTheTextItHoldsAndARefusalIndexesTheBuffer`).
 - **Non-canonical trailing bits are read, and written canonical** (RFC 4648 §3.5 lets a decoder refuse them;

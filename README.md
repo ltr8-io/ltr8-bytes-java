@@ -56,7 +56,8 @@ A `parse` of base64 or base64url text of 24 characters or more held in a `String
 more held as octets, is decoded by `java.util.Base64` (see [Speed](#speed)) once its length is judged and the options
 of its parser admit its count of octets, so its refusal is `DECODER`, which names no character: do not rely on an
 index there. Every other text, one whose count an option refuses among them, is scanned by this library and refused
-for one of the other four reasons.
+for one of the other four reasons. A character is a code point here: a text whose length in them is wrong, or is under
+24, is refused for one of the four however many `char`s hold it.
 
 ## Use
 

@@ -23,8 +23,8 @@ import org.junit.jupiter.params.provider.EnumSource;
  * Every form agrees with {@link BytesParser#parse(CharSequence)} on every verdict, over a {@code String}, a
  * {@code StringBuilder}, a {@link CharBuffer} and the text's octets in a {@code byte[]}, whole and as a range of a
  * larger buffer, with no option set and with options: the octets, or the refusal's type, reason, index, constraint,
- * count and message. {@link Reason#DECODER} is given exactly where {@link JdkBase64} decodes that kind of text and its
- * length is whole in code points, and a {@code CharBuffer}, which is always scanned, gives the reason and index of
+ * count and message. {@link Reason#DECODER} is given only where {@link JdkBase64} decodes that kind of text
+ * ({@link ReasonTest} says exactly where), and a {@code CharBuffer}, which is always scanned, gives the reason and index of
  * every other.
  */
 class InputAgreementTest {

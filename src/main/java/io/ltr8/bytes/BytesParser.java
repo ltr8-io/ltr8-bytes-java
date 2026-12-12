@@ -257,10 +257,9 @@ public final class BytesParser {
             if (refused == null) {
                 return offset + count;
             }
-            // The JDK was handed a length whole in UTF-16 units, which a surrogate pair makes another in code points.
-            return Rfc4648.wholeInCodePoints(encoding, text, from, to)
-                    ? refusal.decoder(text, from, to, encoding, refused)
-                    : refusal.syntax(text, from, to, encoding, BytesSyntaxException.Reason.LENGTH, -1);
+            long judged = Rfc4648.refusedByTheJdk(encoding, text, from, to);
+            return Rfc4648.reason(judged) == BytesSyntaxException.Reason.DECODER
+                    ? refusal.decoder(text, from, to, encoding, refused) : report(text, from, to, refusal, judged);
         }
         long scanned = Rfc4648.scan(encoding, text, from, to, destination, offset);
         return scanned == Rfc4648.ADMITTED ? offset + count : refused(text, from, to, refusal, scanned);
