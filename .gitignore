@@ -3,4 +3,5 @@ build/
 .idea/
 .DS_Store
 .claude/settings.local.json
-.hub/
+.suite/
+.suite.*/

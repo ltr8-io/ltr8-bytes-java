@@ -22,29 +22,24 @@ import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DynamicTest;
 
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 /**
- * Reads an ltr8 hub's conformance suite, {@code conformance/cases/} of the hub's working tree, as the contract in its
- * {@code README.md} says, and judges every case with the module's own {@link Judge}. This holds what every hub's suite
- * shares; what a format reads, writes and refuses is the module's test's.
+ * Reads the hub's conformance suite, {@code .suite/cases/} at the hub commit {@code SUITE_PIN} names, as the contract
+ * in its {@code README.md} says, and judges every case with the library's own {@link Judge}. This holds what every
+ * hub's suite shares; what a format reads, writes and refuses is the library's test's.
  *
- * <p>The hub is read where the settings below find it, a checkout beside this one by default. CI checks the hub out
- * at the commit its workflow pins, and sets {@link #REQUIRE}, so that a run there never reads a missing suite as
- * green.
+ * <p>The suite is never skipped: a run without it, or with it at another commit, fails and says to run
+ * {@code scripts/fetch-suite.sh}, since a skipped suite reads as a passing one.
  *
  * <p>Each file of the suite is one test, which fails naming every case of it that failed and every fault of its shape,
  * and a last test gives the totals: a test a case would make thousands of tests and a report in which a failure is
  * hard to find.
  */
 public final class HubSuite {
-
-    /** Set, as a system property or in the environment, a hub that cannot be found fails rather than aborts. */
-    public static final String REQUIRE = "LTR8_REQUIRE_HUB_VECTORS";
 
     /** The versions of the case format this reader reads. */
     public static final Set<Integer> READS = Set.of(2);
@@ -167,8 +162,7 @@ public final class HubSuite {
     /**
      * The tests of every file of {@code hub}'s suite, each case judged by {@code judge} but those a capability in
      * {@code lacks} marks, which are skipped, and a last test of the totals. {@code lacks} is the port's declarations,
-     * which the hub's {@code docs/differences.md} states. Aborts, through {@link Assumptions}, where the hub is not
-     * found, unless {@link #REQUIRE} is set.
+     * which the hub's {@code docs/differences.md} states.
      */
     public static List<DynamicTest> tests(String hub, Map<String, Format> formats, Set<String> lacks, Judge judge) {
         return tests(hub, formats, c -> List.of(), lacks, judge);
@@ -228,28 +222,35 @@ public final class HubSuite {
     }
 
     /**
-     * The hub's {@code conformance/cases/}: where the system property {@code ltr8.hub.<name>} or the environment
-     * variable {@code LTR8_HUB_<NAME>} names the hub, else in the directory {@code ltr8.hubs} or {@code LTR8_HUBS}
-     * names, else beside the root of this repository.
+     * {@code .suite/cases/} of the working directory, which Gradle sets to the project's, where {@code .suite/PIN}
+     * holds the commit {@code SUITE_PIN} names.
      */
     static Path casesDirectory(String hub) {
-        String name = hub.substring("ltr8-".length());
-        String named = setting("ltr8.hub." + name, "LTR8_HUB_" + name.toUpperCase().replace('-', '_'));
-        String parent = setting("ltr8.hubs", "LTR8_HUBS");
-        Path root = repositoryRoot();
-        Path where = named != null ? Path.of(named) : parent != null ? Path.of(parent).resolve(hub)
-                : root == null ? null : root.toAbsolutePath().getParent().resolve(hub);
-        Path cases = where == null ? null : where.resolve("conformance").resolve("cases");
-        if (cases == null || !Files.isDirectory(cases)) {
-            String missing = hub + "'s suite is not at " + cases + ": set ltr8.hub." + name + " or LTR8_HUB_"
-                    + name.toUpperCase().replace('-', '_') + " to the hub's checkout, or LTR8_HUBS to the directory"
-                    + " holding the hubs";
-            if (setting(REQUIRE.toLowerCase().replace('_', '.'), REQUIRE) != null) {
-                fail(missing + ", which " + REQUIRE + " requires");
-            }
-            Assumptions.abort(missing);
+        Path root = Path.of("").toAbsolutePath();
+        Path cases = root.resolve(".suite").resolve("cases");
+        String fetch = ": run scripts/fetch-suite.sh";
+        String pin = firstLine(root.resolve("SUITE_PIN"));
+        if (pin == null) {
+            fail(root + " holds no SUITE_PIN naming the commit of " + hub + "'s suite");
+        }
+        if (!Files.isDirectory(cases)) {
+            fail(hub + "'s suite is not at " + cases + fetch);
+        }
+        String fetched = firstLine(root.resolve(".suite").resolve("PIN"));
+        if (!pin.equals(fetched)) {
+            fail(hub + "'s suite at " + cases + " is of " + (fetched == null ? "no stated commit" : fetched)
+                    + ", and SUITE_PIN names " + pin + fetch);
         }
         return cases;
+    }
+
+    private static String firstLine(Path file) {
+        try {
+            List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+            return lines.isEmpty() || lines.get(0).isBlank() ? null : lines.get(0).strip();
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     /**
@@ -277,24 +278,6 @@ public final class HubSuite {
 
     private static String reads() {
         return String.join(", ", new TreeSet<>(READS).stream().map(String::valueOf).toList());
-    }
-
-    private static String setting(String property, String variable) {
-        String value = System.getProperty(property);
-        if (value == null || value.isEmpty()) {
-            value = System.getenv(variable);
-        }
-        return value == null || value.isEmpty() ? null : value;
-    }
-
-    /** The nearest directory up from the working one that holds {@code settings.gradle.kts}. */
-    private static Path repositoryRoot() {
-        for (Path at = Path.of("").toAbsolutePath(); at != null; at = at.getParent()) {
-            if (Files.isRegularFile(at.resolve("settings.gradle.kts"))) {
-                return at;
-            }
-        }
-        return null;
     }
 
     private static List<Path> suiteFiles(Path cases) {

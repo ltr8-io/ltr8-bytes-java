@@ -40,6 +40,7 @@ pull request such a message names is that repository's (`litterat/ltr8-io-tson-j
 ## Build
 
 ```
+scripts/fetch-suite.sh           # the conformance suite at the hub commit SUITE_PIN names, into .suite/
 ./gradlew build                  # compiles, generates the Javadoc (doclint) and runs the tests
 ./gradlew test --tests "io.ltr8.bytes.<a test class>"
 ./gradlew parseAllocation        # the allocation figures, in the interpreter; `test` runs it
@@ -55,12 +56,13 @@ JDKs on the development machine are installed with SDKMAN, one directory a versi
 
 The module is `io.ltr8.bytes`, and exports the one package of that name.
 
-`HubVectorsTest` reads the hub's conformance suite, `conformance/cases/`, through `io.ltr8.vectors.HubSuite`, test
-code written to the contract in the suite's `README.md`. It finds the hub beside this checkout (`../ltr8-bytes`), or
-where `LTR8_HUB_BYTES` (`-Dltr8.hub.bytes`) or `LTR8_HUBS`, the directory holding the hubs, names it. **A missing hub
-reads green**: its cases abort through `Assumptions` unless `LTR8_REQUIRE_HUB_VECTORS` is set. CI sets it, and checks
-the hub out at the commit `.github/workflows/ci.yml` pins; moving the pin is a change like any other. Locally the
-hub's working tree is read, so check that the suite's totals line, in the test's output, counted every case.
+The tests include the project's conformance suite, which `HubVectorsTest` reads through `io.ltr8.vectors.HubSuite` from
+`.suite/cases/`: the hub's `conformance/cases/` at the commit `SUITE_PIN` names, whose `README.md` is the contract the
+reader is written to. `scripts/fetch-suite.sh` fetches it, from the sibling `../ltr8-bytes` when that holds the commit
+and otherwise from GitHub, replaces a `.suite/` at another commit and leaves one at the pin alone. CI runs it before
+the build. Without `.suite/`, or with `.suite/PIN` other than `SUITE_PIN`, the reader fails and says to run the
+script; it never skips. `.suite/` is ignored by git and is in no jar. Moving the pin is a change of its own, and the
+report gives the count of cases run.
 
 ## A change
 

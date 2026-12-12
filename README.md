@@ -231,6 +231,7 @@ At 16 octets (24 characters) the figures move by a third between JVMs.
 ## Building
 
 ```
+scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
 ./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-bytes:1.0.0-SNAPSHOT in ~/.m2
 ```
@@ -238,14 +239,16 @@ At 16 octets (24 characters) the figures move by a third between JVMs.
 The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK. To test on
 another, run the build with `JAVA_HOME` set to it.
 
-The tests include the hub's conformance suite, read from a checkout of the hub beside this one (`../ltr8-bytes`), or
-from where `LTR8_HUB_BYTES` names. Without the hub those cases are skipped, unless `LTR8_REQUIRE_HUB_VECTORS` is set,
-as CI sets it.
+The tests include the project's conformance suite, which `scripts/fetch-suite.sh` copies into `.suite/` at the hub
+commit the file `SUITE_PIN` names: from a clone of the hub beside this repository, `../ltr8-bytes`, when it holds that
+commit, and otherwise from GitHub. Without it the tests fail, saying to run the script.
 
 ## Issues and contributions
 
 Every port of the project answers the same questions, and the same version number means the same answers in each, but
-for the [differences the hub lists](https://github.com/ltr8-io/ltr8-bytes/blob/main/docs/differences.md).
+for the [differences the hub lists](https://github.com/ltr8-io/ltr8-bytes/blob/main/docs/differences.md). The hub
+keeps the project's conformance suite, texts and the answers every port must give, and this library passes every case
+of it at the hub commit its file `SUITE_PIN` names.
 
 A problem with this library, or with the project, is reported at the hub's
 [issues](https://github.com/ltr8-io/ltr8-bytes/issues), whichever port it concerns. Pull requests are not accepted

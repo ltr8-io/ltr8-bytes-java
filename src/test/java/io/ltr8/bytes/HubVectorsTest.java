@@ -21,7 +21,7 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
 /**
- * The hub's conformance suite ({@code ltr8-bytes/conformance/cases/}), every case judged through each entry point of
+ * The hub's conformance suite, which {@link HubSuite} reads, every case judged through each entry point of
  * {@link BytesEncoding} and {@link BytesParser}: whole and over a range, as a {@code String}, which base64 of 24
  * characters or more hands to {@code java.util.Base64}, and as a {@code CharBuffer}, which the library always scans;
  * through the caller's refusal function; and as octets where the text is ASCII.
