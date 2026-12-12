@@ -122,9 +122,11 @@ A text that `java.util.Base64` decodes, base64 or base64url of 24 characters or 
 `StringBuilder`, is copied to octets for it, because it reads octets and not characters: a whole `String` once
 (`getBytes`), a range of one or a `StringBuilder` twice (a `String` of the range, then its octets). The copy grows
 with the text and is dropped when the call returns, and a refusal adds the JDK's exception, which a `tryParse`
-catches. Octets it decodes, 64 characters or more, are read in place, but the JDK reads all of an array only, and
-writes into the caller's array only from its start: a range is decoded through two `ByteBuffer`s into an array of the
-JDK's, which a `parse` returns and a parse into the caller's array copies across. Every other text is read in place,
+catches. Octets it decodes, 64 characters or more, are read in place, but the JDK reads all of an array only: a range
+is decoded through two `ByteBuffer`s into an array of the JDK's, which a `parse` returns and a parse into the
+caller's array copies across. Any other text is decoded straight into the caller's array only where its octets are
+all of that array. With an offset, or room after the octets, it too is decoded into an array of the JDK's and copied
+across: the JDK writes from index 0, and may write over the room after the octets. Every other text is read in place,
 by index, so a whole text, a range `[from, to)`, any other `CharSequence` and octets cost the same; `isValid` always
 reads in place. Each is measured.
 
@@ -147,9 +149,10 @@ reads in place. Each is measured.
 | the same, base16 | `String` (104) | 0: `HexFormat` builds the `String` on the array it writes | | |
 | `count`, of characters or of octets | `int` | 0 | | |
 | `parse` into the caller's array: base32, base16, and any text read in place | the end | 0 | 3,888 for a character | 0 with a refusal that captures nothing |
-| the same, base64 and base64url, a whole `String` | the end | 64: the copy | 7,896 for a character (base64url 8 more) | 3,832: the copy and the JDK's exception |
-| the same, a range of a `String` into the array from offset 3 | the end | 200: the range, its copy and the JDK's array (2,424 for 1,024 octets, whole) | | |
-| the same, a `StringBuilder` | the end | 152 | | |
+| the same, base64 and base64url, a whole `String`, into an array its octets fill | the end | 64: the copy | 7,896 for a character (base64url 8 more) | 3,832: the copy and the JDK's exception |
+| the same, into an array with room after the octets, or from an offset | the end | 112: the copy and the JDK's array (2,424 for 1,024 octets) | | 3,880 |
+| the same, a range of a `String` into the array from offset 3 | the end | 200: the range, its copy and the JDK's array | | |
+| the same, a `StringBuilder` into an array its octets fill | the end | 152 | | |
 | the `length(16)` parser, into the caller's array | | | | 0 with a refusal that captures nothing |
 | `parse(byte[], from, to)`, whole or ranged, below 64 characters | `byte[]` (48) | 0 | 3,952 for a character (base64url 8 more) | |
 | the same, octets the JDK decodes: 1,024, whole | `byte[]` (1,040) | 0 | | |
@@ -157,8 +160,9 @@ reads in place. Each is measured.
 | `tryParse(byte[], from, to)` | `Optional<byte[]>` | 16 | | 0 for the length; 48 for a character |
 | `isValid(byte[], from, to)` | `boolean` | 0 | | 0 |
 | `parse(byte[], ...)` into the caller's array, below 64 characters | the end | 0 | | 16: the `CharSequence` the refusal is handed |
-| the same, octets the JDK decodes: 1,024, whole, from index 0 | the end | 0 | | 3,784 for a character: the JDK's exception and the `CharSequence` |
-| the same, ranged, or from offset 3 | the end | 1,152 | | |
+| the same, octets the JDK decodes: 1,024, whole, into an array they fill | the end | 0 | | 3,784 for a character: the JDK's exception and the `CharSequence` |
+| the same, into an array with room after the octets, or from an offset | the end | 1,040: the JDK's array | | |
+| the same, ranged | the end | 1,152: the JDK's array and its two `ByteBuffer`s | | |
 | `writeText`: base32, base16, base64 of fewer than 24 octets, and all of an array written from index 0 | the end | 0 | | |
 | the same, base64 and base64url of part of an array or from an offset | the end | 168 for 30 octets, 1,496 for 1,024: the JDK's array and its two `ByteBuffer`s | | |
 
@@ -179,8 +183,8 @@ the JDK where it is faster, and this library's own scanner and writer elsewhere:
   octets of 64 or more, are decoded by the JDK, which accepts exactly what the scanner does. Below those lengths the
   copy the JDK needs costs what it saves, and any other `CharSequence` would be copied one `charAt` at a time, which
   costs what the scan does; those are scanned. A refusal by the JDK is `DECODER`. A `parse` returns the array the
-  JDK decodes into; a parse into the caller's array is decoded into it where the JDK can, all of a text from index 0,
-  and is otherwise copied across.
+  JDK decodes into; a parse into the caller's array is decoded into it where the octets of a whole text are all of
+  it, and is otherwise copied across, so an array of exactly `count` octets is the fastest to give.
 - **`isValid`** always scans: it builds no array and no exception, so it allocates nothing. Octets are scanned a
   quantum at a time.
 - **Base32 and base16 are always scanned**: the JDK has no base32, and `HexFormat.parseHex` is a `charAt` loop like

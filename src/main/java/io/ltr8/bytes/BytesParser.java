@@ -252,7 +252,8 @@ public final class BytesParser {
             BytesRefusal refusal) {
         Objects.checkFromIndexSize(offset, count, destination.length);
         if (JdkBase64.decodes(encoding, text, from, to)) {
-            IllegalArgumentException refused = JdkBase64.decode(encoding, text, from, to, destination, offset);
+            IllegalArgumentException refused = JdkBase64.decode(encoding, text, from, to, count, destination,
+                    offset);
             return refused == null ? offset + count : refusal.decoder(text, from, to, encoding, refused);
         }
         long scanned = Rfc4648.scan(encoding, text, from, to, destination, offset);
@@ -277,7 +278,8 @@ public final class BytesParser {
             BytesRefusal refusal) {
         Objects.checkFromIndexSize(offset, count, destination.length);
         if (JdkBase64.decodes(encoding, from, to)) {
-            IllegalArgumentException refused = JdkBase64.decode(encoding, text, from, to, destination, offset);
+            IllegalArgumentException refused = JdkBase64.decode(encoding, text, from, to, count, destination,
+                    offset);
             return refused == null ? offset + count
                     : refusal == NONE ? -1 : refusal.decoder(new Octets(text), from, to, encoding, refused);
         }

@@ -51,6 +51,34 @@ class WriteTextTest {
         assertEquals(encoding.text(whole), new String(exact, StandardCharsets.US_ASCII));
     }
 
+    /**
+     * The JDK's encoder is given the caller's array with the room after the text, so it is held to leaving that room
+     * alone once HotSpot has compiled it to vector code, which the rounds are enough for.
+     */
+    @ParameterizedTest
+    @EnumSource(BytesEncoding.class)
+    void theRoomAboutTheTextIsLeftAsItWas(BytesEncoding encoding) {
+        Random random = new Random(1307 + encoding.ordinal());
+        for (int round = 0; round < 100; round++) {
+            for (int count = 0; count <= 160; count++) {
+                byte[] octets = new byte[count];
+                random.nextBytes(octets);
+                byte[] text = encoding.text(octets).getBytes(StandardCharsets.US_ASCII);
+                for (int offset : new int[] {0, 5}) {
+                    // No encoding writes an octet beyond ASCII, and the JDK could store one equal to a single filler.
+                    byte filler = (byte) (0x80 + round);
+                    byte[] destination = new byte[offset + text.length + 100];
+                    Arrays.fill(destination, filler);
+                    byte[] expected = destination.clone();
+                    System.arraycopy(text, 0, expected, offset, text.length);
+                    assertEquals(offset + text.length, encoding.writeText(octets, 0, count, destination, offset));
+                    assertArrayEquals(expected, destination,
+                            () -> encoding + ", " + octets.length + " octets from offset " + offset);
+                }
+            }
+        }
+    }
+
     @Test
     void theTextLengthIsAWholeNumberOfQuanta() {
         assertEquals(0, BytesEncoding.BASE64.textLength(0));

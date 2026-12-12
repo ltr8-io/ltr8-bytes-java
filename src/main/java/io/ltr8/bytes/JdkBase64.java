@@ -13,10 +13,12 @@ import java.util.Base64;
  * exactly the texts that scanner accepts, to the same octets, its trailing bits ignored as the scanner ignores them.
  * Its one leniency, padding left off, is a length the caller has already refused.
  *
- * <p>The JDK decodes into the caller's array only from index 0, and only all of an array of octets; it encodes into
- * one on the same terms. Anything else is decoded or encoded into an array of the JDK's and copied across: an
- * allocation the size of the result, which costs less than the scan it saves at every length these paths are taken
- * from.
+ * <p>The JDK decodes into the caller's array only where the octets are all of it. It decodes from index 0 alone, and
+ * what it leaves after the octets it answers for is unstated: compiled to vector code, it may store a whole register
+ * and count part of it, over what the caller keeps there. It encodes into the caller's array from index 0, and only
+ * all of an array of octets; the room after the text stays as it was ({@code WriteTextTest} holds it). Anything else is
+ * decoded or encoded into an array of the JDK's and copied across: an allocation the size of the result, which costs
+ * less than the scan it saves at every length these paths are taken from.
  */
 final class JdkBase64 {
 
@@ -100,12 +102,13 @@ final class JdkBase64 {
 
     /**
      * Decodes a {@code String}'s or a {@code StringBuilder}'s text whose length is a whole number of quanta into
-     * {@code destination} from {@code offset}, which has room for its octets; the JDK's refusal, or null. The
-     * refusal is returned and not thrown, so that a caller's function it is handed is called outside this catch.
+     * {@code destination} from {@code offset}, which has room for its {@code count} octets; the JDK's refusal, or
+     * null. The refusal is returned and not thrown, so that a caller's function it is handed is called outside this
+     * catch.
      */
-    static IllegalArgumentException decode(BytesEncoding encoding, CharSequence text, int from, int to,
+    static IllegalArgumentException decode(BytesEncoding encoding, CharSequence text, int from, int to, int count,
             byte[] destination, int offset) {
-        return decode(encoding, octets(text, from, to), destination, offset);
+        return decode(encoding, octets(text, from, to), count, destination, offset);
     }
 
     private static byte[] octets(CharSequence text, int from, int to) {
@@ -116,11 +119,11 @@ final class JdkBase64 {
         return string.getBytes(StandardCharsets.ISO_8859_1);
     }
 
-    /** {@link #decode(BytesEncoding, CharSequence, int, int, byte[], int)} of octets. */
-    static IllegalArgumentException decode(BytesEncoding encoding, byte[] text, int from, int to, byte[] destination,
-            int offset) {
+    /** {@link #decode(BytesEncoding, CharSequence, int, int, int, byte[], int)} of octets. */
+    static IllegalArgumentException decode(BytesEncoding encoding, byte[] text, int from, int to, int count,
+            byte[] destination, int offset) {
         if (from == 0 && to == text.length) {
-            return decode(encoding, text, destination, offset);
+            return decode(encoding, text, count, destination, offset);
         }
         try {
             ByteBuffer decoded = decoder(encoding).decode(ByteBuffer.wrap(text, from, to - from));
@@ -131,11 +134,11 @@ final class JdkBase64 {
         }
     }
 
-    private static IllegalArgumentException decode(BytesEncoding encoding, byte[] text, byte[] destination,
-            int offset) {
+    private static IllegalArgumentException decode(BytesEncoding encoding, byte[] text, int count,
+            byte[] destination, int offset) {
         try {
             // The JDK has no decode that refuses without throwing, so a refusal is caught: the price of its speed.
-            if (offset == 0) {
+            if (offset == 0 && count == destination.length) {
                 decoder(encoding).decode(text, destination);
             } else {
                 byte[] decoded = decoder(encoding).decode(text);
