@@ -193,8 +193,7 @@ class HubVectorsTest {
         HubSuite.Refusal expected = c.refused();
         String wanted = expected.constraint() != null ? "the constraint " + expected.constraint().toUpperCase(Locale.ROOT)
                 : expected.reason() + (expected.index() == null ? "" : " at " + expected.index());
-        // The README's allowance: a text the JDK's decoder judged is refused for DECODER, naming no position.
-        boolean decoder = Reason.DECODER.name().equals(answered[0]) && encoding.quantum == 4 && text.length() >= 24;
+        boolean decoder = Reason.DECODER.name().equals(answered[0]) && mayBeTheDecoders(encoding, text);
         if (end != -1 || answered[0] == null || !answered[0].equals(wanted) && !decoder) {
             differences.add(name + " answered " + (answered[0] != null ? answered[0] : "the end " + end)
                     + ", expected " + answer(c));
@@ -235,9 +234,7 @@ class HubVectorsTest {
                 differences.add(name + " refused " + e.reason() + " at " + e.index() + ", expected " + answer(c));
                 return;
             }
-            // The README's allowance: a text the JDK's decoder judged is refused for DECODER, naming no position.
-            boolean decoder = e.reason() == Reason.DECODER;
-            if (decoder && mayDecode && encoding.quantum == 4 && text.length() >= 24) {
+            if (e.reason() == Reason.DECODER && mayDecode && mayBeTheDecoders(encoding, text)) {
                 return;
             }
             Integer index = e.index() < 0 ? null : Case.codePoints(text, e.index() - offset);
@@ -246,6 +243,15 @@ class HubVectorsTest {
                         + ", expected " + answer(c));
             }
         }
+    }
+
+    /**
+     * Whether the hub's {@code docs/differences.md} lets {@code text} be refused for {@code DECODER}, naming no
+     * position: base64 or base64url of 24 characters or more whose length is right, each counted in code points.
+     */
+    private static boolean mayBeTheDecoders(BytesEncoding encoding, String text) {
+        int characters = text.codePointCount(0, text.length());
+        return encoding.quantum == 4 && characters >= 24 && characters % 4 == 0;
     }
 
     private static String answer(Case c) {

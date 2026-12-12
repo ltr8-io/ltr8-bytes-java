@@ -23,8 +23,9 @@ import org.junit.jupiter.params.provider.EnumSource;
  * Every form agrees with {@link BytesParser#parse(CharSequence)} on every verdict, over a {@code String}, a
  * {@code StringBuilder}, a {@link CharBuffer} and the text's octets in a {@code byte[]}, whole and as a range of a
  * larger buffer, with no option set and with options: the octets, or the refusal's type, reason, index, constraint,
- * count and message. {@link Reason#DECODER} is given exactly where {@link JdkBase64} decodes that kind of text, and
- * a {@code CharBuffer}, which is always scanned, gives the reason and index of every other.
+ * count and message. {@link Reason#DECODER} is given exactly where {@link JdkBase64} decodes that kind of text and its
+ * length is whole in code points, and a {@code CharBuffer}, which is always scanned, gives the reason and index of
+ * every other.
  */
 class InputAgreementTest {
 
@@ -101,6 +102,7 @@ class InputAgreementTest {
         String spelled = new String(octets, StandardCharsets.ISO_8859_1);
         Outcome scannedOctets = text.codePointCount(0, text.length()) == text.length() ? scanned
                 : outcome(() -> parser.parse(CharBuffer.wrap(spelled)));
+        Outcome spelledAsString = outcome(() -> parser.parse(spelled));
         boolean worded = text.chars().allMatch(c -> c <= 0xFF);
 
         for (int offset : new int[] {0, 3}) {
@@ -128,7 +130,7 @@ class InputAgreementTest {
             for (byte[] array : List.of(octets, bufferOctets)) {
                 int at = array.length == text.length() ? 0 : from;
                 int end = at + text.length();
-                Outcome expected = jdkIndexed(expected(scannedOctets, asString, decodedAsOctets).shifted(at), at);
+                Outcome expected = jdkIndexed(expected(scannedOctets, spelledAsString, decodedAsOctets).shifted(at), at);
                 Outcome parsed = outcome(() -> parser.parse(array, at, end));
                 assertEquals(worded ? expected : expected.unworded(), worded ? parsed : parsed.unworded(), text);
                 Outcome written = into(parser, offset, count,

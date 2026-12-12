@@ -147,12 +147,17 @@ final class Rfc4648 {
      */
     static long inCodePoints(BytesEncoding encoding, CharSequence text, int from, int to, long scanned) {
         boolean whole = (to - from) % encoding.quantum == 0;
-        // A String counts its own code points without reading a text of Latin-1 alone, the usual refused text.
-        int count = text instanceof String s ? s.codePointCount(from, to) : Character.codePointCount(text, from, to);
-        if (whole == (count % encoding.quantum == 0)) {
+        if (whole == wholeInCodePoints(encoding, text, from, to)) {
             return scanned;
         }
         return whole ? refusal(Reason.LENGTH, -1) : characters(encoding, text, from, to, null, 0);
+    }
+
+    /** Whether the text's length in code points is a whole number of quanta: asked of a refused text alone. */
+    static boolean wholeInCodePoints(BytesEncoding encoding, CharSequence text, int from, int to) {
+        // A String counts its own code points without reading a text of Latin-1 alone, the usual refused text.
+        int count = text instanceof String s ? s.codePointCount(from, to) : Character.codePointCount(text, from, to);
+        return count % encoding.quantum == 0;
     }
 
     /**

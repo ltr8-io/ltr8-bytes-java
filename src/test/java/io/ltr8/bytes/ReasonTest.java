@@ -155,17 +155,34 @@ class ReasonTest {
     }
 
     /**
-     * A text whose count an option refuses, and a base64 text the JDK would judge, are judged first for their length
-     * in code points where the scanner reads them.
+     * A text whose length is whole in UTF-16 units and not in code points is refused for its length, whether an option
+     * refuses its count, the scanner reads it or the JDK's decoder refuses it, by a parse and to a caller's refusal.
      */
     @Test
-    void theLengthIsCountedInCodePointsOnEveryPathToTheScanner() {
+    void theLengthIsCountedInCodePointsOnEveryPath() {
         BytesParser exact = BASE16.parser().length(9).build();
         assertRefused(LENGTH, -1, () -> exact.parse("4d61😀"));
         assertRefused(CHARACTER, 1, () -> exact.parse("4😀"));
         String long64 = "A".repeat(JdkBase64.SHORTEST - 2) + "😀";
-        assertRefused(DECODER, -1, () -> BASE64.parse(long64));
-        assertRefused(LENGTH, -1, () -> BASE64.parse(CharBuffer.wrap(long64)));
+        String buffer = "xyz" + long64 + "=";
+        int to = 3 + long64.length();
+        for (BytesEncoding encoding : new BytesEncoding[] {BASE64, BASE64URL}) {
+            for (CharSequence whole : new CharSequence[] {long64, new StringBuilder(long64), CharBuffer.wrap(long64)}) {
+                assertRefused(LENGTH, -1, () -> encoding.parse(whole));
+                assertTrue(encoding.tryParse(whole).isEmpty());
+                assertFalse(encoding.isValid(whole));
+            }
+            for (CharSequence ranged : new CharSequence[] {buffer, new StringBuilder(buffer), CharBuffer.wrap(buffer)}) {
+                assertRefused(LENGTH, -1, () -> encoding.parse(ranged, 3, to));
+                byte[] destination = new byte[long64.length()];
+                assertRefused(LENGTH, -1,
+                        () -> encoding.parse(ranged, 3, to, destination, 0, BytesRefusal.throwing()));
+                assertEquals(-2 - LENGTH.ordinal(), encoding.parse(ranged, 3, to, destination, 0,
+                        (text, from, end, refusing, reason, index) -> index - 1 - reason.ordinal()));
+            }
+        }
+        // Four pairs are four characters of the eight units they take, so the length is right and the JDK judges it.
+        assertRefused(DECODER, -1, () -> BASE64.parse("A".repeat(JdkBase64.SHORTEST) + "😀".repeat(4)));
         assertRefused(CHARACTER, JdkBase64.SHORTEST - 1, () -> BASE64.parse("A".repeat(JdkBase64.SHORTEST - 1) + "😀"));
     }
 

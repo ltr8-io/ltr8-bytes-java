@@ -254,7 +254,13 @@ public final class BytesParser {
         if (JdkBase64.decodes(encoding, text, from, to)) {
             IllegalArgumentException refused = JdkBase64.decode(encoding, text, from, to, count, destination,
                     offset);
-            return refused == null ? offset + count : refusal.decoder(text, from, to, encoding, refused);
+            if (refused == null) {
+                return offset + count;
+            }
+            // The JDK was handed a length whole in UTF-16 units, which a surrogate pair makes another in code points.
+            return Rfc4648.wholeInCodePoints(encoding, text, from, to)
+                    ? refusal.decoder(text, from, to, encoding, refused)
+                    : refusal.syntax(text, from, to, encoding, BytesSyntaxException.Reason.LENGTH, -1);
         }
         long scanned = Rfc4648.scan(encoding, text, from, to, destination, offset);
         return scanned == Rfc4648.ADMITTED ? offset + count : refused(text, from, to, refusal, scanned);

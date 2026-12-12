@@ -73,20 +73,23 @@ final class JdkBase64 {
     /**
      * The octets of a {@code String}'s or a {@code StringBuilder}'s text whose length is a whole number of quanta, in
      * the array the JDK decodes them into, which is faster than decoding them into one made here; or, where the JDK
-     * refuses them, null, or a {@link BytesSyntaxException} where {@code refuse}.
+     * refuses them, null, or a {@link BytesSyntaxException} where {@code refuse}: for the length where it is not whole
+     * in code points, which the text was not counted in before.
      */
     static byte[] decode(BytesEncoding encoding, CharSequence text, int from, int to, boolean refuse) {
         try {
             return decoder(encoding).decode(octets(text, from, to));
         } catch (IllegalArgumentException refused) {
             if (refuse) {
-                throw new BytesSyntaxException(encoding, refused, text, from, to);
+                throw Rfc4648.wholeInCodePoints(encoding, text, from, to)
+                        ? new BytesSyntaxException(encoding, refused, text, from, to)
+                        : new BytesSyntaxException(encoding, BytesSyntaxException.Reason.LENGTH, -1, text, from, to);
             }
             return null;
         }
     }
 
-    /** {@link #decode(BytesEncoding, CharSequence, int, int, boolean)} of octets. */
+    /** {@link #decode(BytesEncoding, CharSequence, int, int, boolean)} of octets, each of them a character. */
     static byte[] decode(BytesEncoding encoding, byte[] text, int from, int to, boolean refuse) {
         try {
             // The JDK sizes the array it decodes into to the octets, so the buffer wraps all of it.

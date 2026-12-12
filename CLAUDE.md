@@ -157,9 +157,11 @@ Each is easy to break silently; the test that holds it is named.
   be written into is written from the offset given and no further (`TextTest.eachParseReturnsANewArray`,
   `JdkPathTest.eachArrayReturnedIsNewAndTheTextIsUnchanged`, `CallerRefusalTest.theRoomAboutTheOctetsIsLeftAsItWas`,
   `WriteTextTest`).
-- **The length is judged first, in code points, before any character**, on every path: the scanner's, and the one
-  that hands a long base64 or base64url text to `java.util.Base64`, which takes text whose padding is missing and so
-  must never see a length RFC 4648 refuses (`ReasonTest.theLengthIsCountedInCodePointsOnEveryPathToTheScanner`).
+- **The length is judged before any character, and a refusal states it in code points**, on every path. Before a text
+  is read its length is judged in UTF-16 units, so that an accepted text is never counted; a text refused is counted
+  again in code points, by the scanner or where `java.util.Base64` refused it, before a reason is given
+  (`ReasonTest.theLengthIsCountedInCodePointsOnEveryPath`). The JDK takes text whose padding is missing, so it never
+  sees a length that is not whole in UTF-16 units (`ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).
 - **The JDK's decoder accepts exactly what the scanner accepts.** It is taken for speed alone, so a text it reads
   differently from the scanner is a defect; its refusal is `DECODER` at no index, the one difference the hub's
   `docs/differences.md` lists (`JdkPathTest`, `ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).
