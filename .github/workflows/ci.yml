@@ -31,6 +31,11 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      # The tests read the suite from .suite/ and fail without it. A runner has no clone of the hub beside this one,
+      # so the script takes the pinned commit from GitHub.
+      - name: Fetch the conformance suite
+        run: scripts/fetch-suite.sh
+
       # Compiles for 21 whichever JDK runs it, generates the Javadoc under doclint, and runs the tests on this JDK.
       - name: Build and test
         run: ./gradlew build

@@ -40,6 +40,27 @@ tasks.withType<Javadoc> {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // The conformance reader reads these as it runs, so a run is stale once the pin or the suite fetched has moved.
+    inputs.file("SUITE_PIN").withPropertyName("suitePin").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(fileTree(".suite")).withPropertyName("suite").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// What a parse allocates is measured in the interpreter, which allocates exactly what the bytecode does. Compiled code
+// can only allocate less, and C2 removes an allocation at one call site and not at another, so a compiled figure
+// moves with what was inlined; the interpreter's is the most any caller's call allocates, the same on every run. On
+// its own task so that the rest of the suite keeps the JIT; `test` runs it.
+val parseAllocation = tasks.register<Test>("parseAllocation") {
+    description = "Measures what each parse allocates, in the interpreter, against the figures the README states."
+    group = "verification"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    filter { includeTestsMatching("*ParseAllocationTest") }
+    jvmArgs("-Xint")
+}
+
+tasks.test {
+    filter { excludeTestsMatching("*ParseAllocationTest") }
+    dependsOn(parseAllocation)
 }
 
 // Each jar is redistributed on its own, the sources and the Javadoc too, so each carries the terms it is under.
