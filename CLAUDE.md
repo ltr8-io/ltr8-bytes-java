@@ -4,9 +4,9 @@ A Java library, `io.ltr8.bytes`, for the base encodings of RFC 4648: base64, bas
 dependencies are of the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside the family.
 It has none.
 
-The repository holds the build and no source yet. The library is being prepared within the TSON implementations for
-Java and TypeScript, which write and confirm it first, and it moves here once they have confirmed it. What the library
-answers is settled at the hub, and `README.md` and this file gain their account of it in the change that brings it.
+The value is the octets, a `byte[]`: the JDK's type, so the library defines none. `BytesEncoding` names the four
+encodings and reads text, a `CharSequence` or ASCII octets, to octets and writes octets back, and `BytesParser` judges
+the number of octets against a length, a minimum and a maximum. What the library answers is settled at the hub.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
@@ -42,6 +42,7 @@ pull request such a message names is that repository's (`litterat/ltr8-io-tson-j
 ```
 ./gradlew build                  # compiles, generates the Javadoc (doclint) and runs the tests
 ./gradlew test --tests "io.ltr8.bytes.<a test class>"
+./gradlew parseAllocation        # the allocation figures, in the interpreter; `test` runs it
 ./gradlew publishToMavenLocal    # unsigned, and needs no key
 scripts/check-line-length.sh     # lines this working tree adds over 125 characters
 ```
@@ -52,9 +53,14 @@ and on the latest by running the build under each (`JAVA_HOME`).
 JDKs on the development machine are installed with SDKMAN, one directory a version under
 `~/.sdkman/candidates/java/` (list it for what is there): `JAVA_HOME=~/.sdkman/candidates/java/<version> ./gradlew build`.
 
-The module is `io.ltr8.bytes`, and exports the one package of that name. `src/main/java/module-info.java` is written
-with the first type: a module cannot export a package that holds none, so there is no module descriptor while there
-is no source.
+The module is `io.ltr8.bytes`, and exports the one package of that name.
+
+`HubVectorsTest` reads the hub's conformance suite, `conformance/cases/`, through `io.ltr8.vectors.HubSuite`, test
+code written to the contract in the suite's `README.md`. It finds the hub beside this checkout (`../ltr8-bytes`), or
+where `LTR8_HUB_BYTES` (`-Dltr8.hub.bytes`) or `LTR8_HUBS`, the directory holding the hubs, names it. **A missing hub
+reads green**: its cases abort through `Assumptions` unless `LTR8_REQUIRE_HUB_VECTORS` is set. CI sets it, and checks
+the hub out at the commit `.github/workflows/ci.yml` pins; moving the pin is a change like any other. Locally the
+hub's working tree is read, so check that the suite's totals line, in the test's output, counted every case.
 
 ## A change
 
@@ -145,4 +151,33 @@ part; the upload is `curl`.
 
 Each is easy to break silently; the test that holds it is named.
 
-None is stated yet. An invariant is added here with the code that keeps it and the test that holds it.
+- **The value is the caller's.** Every array returned is new, every array given is not kept, and an array given to
+  be written into is written from the offset given and no further (`TextTest.eachParseReturnsANewArray`,
+  `JdkPathTest.eachArrayReturnedIsNewAndTheTextIsUnchanged`, `WriteTextTest`).
+- **The length is judged first, in code points, before any character**, on every path: the scanner's, and the one
+  that hands a long base64 or base64url text to `java.util.Base64`, which takes text whose padding is missing and so
+  must never see a length RFC 4648 refuses (`ReasonTest.theLengthIsCountedInCodePointsOnEveryPathToTheScanner`).
+- **The JDK's decoder accepts exactly what the scanner accepts.** It is taken for speed alone, so a text it reads
+  differently from the scanner is a defect; its refusal is `DECODER` at no index, the one difference the hub's
+  `docs/differences.md` lists (`JdkPathTest`, `ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).
+- **A refusal's reason and index are the contract**, the index into the caller's sequence, never into a copy or a
+  range (`ReasonTest`, `CharSequenceInputTest.aRangeIsReadAsTheTextItHoldsAndARefusalIndexesTheBuffer`).
+- **Non-canonical trailing bits are read, and written canonical** (RFC 4648 §3.5 lets a decoder refuse them;
+  `TextTest.nonCanonicalTrailingBitsAreReadAndWrittenCanonical`).
+- **Every form over every kind of input agrees**: `String`, `StringBuilder`, any other `CharSequence`, a range, octets,
+  and `parse`, `tryParse`, `isValid` and the parse into the caller's array (`InputAgreementTest`,
+  `CharSequenceInputTest`).
+- **The count of octets is known from the length and the padding**, so an option is judged before anything is
+  decoded or written, in the order minimum, maximum, exact length; `build()` refuses options that admit nothing
+  (`ConfigurableParserTest`, `ConstraintEquivalenceTest`, `CallerRefusalTest.theCountIsKnownFromTheLengthAndPadding`).
+- **A parse into the caller's array judges the length, the options and the room before it writes**: an array too
+  short is an `IndexOutOfBoundsException` with nothing written (`CallerRefusalTest`).
+- **Every verdict and every text written is `LegacyBytesCodec`'s**, the test oracle of a length check, then
+  `java.util.Base64`, a scan for base32 and `HexFormat`; it is never fixed, and where it is wrong the library
+  reproduces it under a reason of its own (`EquivalenceTest`).
+- **The allocation figures the README states hold**, measured in the interpreter (`BytesParseAllocationTest`, run by
+  `parseAllocation`).
+- **The public surface is exactly the settled one**, the module requiring nothing but `java.base`
+  (`PublicSurfaceTest`).
+- **Every case of the hub's suite runs and passes, skipping none** (`HubVectorsTest`). A failing case is a defect of
+  the library or of the case, and either is a hub issue; neither the reader nor the case is bent to pass.

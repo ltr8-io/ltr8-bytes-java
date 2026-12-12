@@ -40,6 +40,40 @@ tasks.withType<Javadoc> {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+
+    // The hub's suite is a test input from outside this build: HubSuite finds it by these settings or beside this
+    // checkout. Passed through so the daemon sees them change, and declared, so that an edited case is not reported
+    // up to date.
+    listOf("LTR8_REQUIRE_HUB_VECTORS", "LTR8_HUBS", "LTR8_HUB_BYTES").forEach { v ->
+        System.getenv(v)?.let { environment(v, it) }
+    }
+    listOf("ltr8.hub.bytes", "ltr8.hubs", "ltr8.require.hub.vectors").forEach { p ->
+        System.getProperty(p)?.let { systemProperty(p, it) }
+    }
+    val hubCases = listOfNotNull(
+        (System.getProperty("ltr8.hub.bytes") ?: System.getenv("LTR8_HUB_BYTES"))?.let { file(it) },
+        (System.getProperty("ltr8.hubs") ?: System.getenv("LTR8_HUBS"))?.let { file(it).resolve("ltr8-bytes") },
+        file("../ltr8-bytes")
+    ).map { it.resolve("conformance/cases") }.firstOrNull { it.isDirectory }
+    hubCases?.let { inputs.dir(it).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("hubVectors") }
+}
+
+// What a parse allocates is measured in the interpreter, which allocates exactly what the bytecode does. Compiled code
+// can only allocate less, and C2 removes an allocation at one call site and not at another, so a compiled figure
+// moves with what was inlined; the interpreter's is the most any caller's call allocates, the same on every run. On
+// its own task so that the rest of the suite keeps the JIT; `test` runs it.
+val parseAllocation = tasks.register<Test>("parseAllocation") {
+    description = "Measures what each parse allocates, in the interpreter, against the figures the README states."
+    group = "verification"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    filter { includeTestsMatching("*ParseAllocationTest") }
+    jvmArgs("-Xint")
+}
+
+tasks.test {
+    filter { excludeTestsMatching("*ParseAllocationTest") }
+    dependsOn(parseAllocation)
 }
 
 // Each jar is redistributed on its own, the sources and the Javadoc too, so each carries the terms it is under.
