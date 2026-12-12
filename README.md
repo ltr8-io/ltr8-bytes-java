@@ -53,9 +53,10 @@ A refusal is a `BytesSyntaxException` with a reason and an index into the caller
 | `DECODER` | base64 or base64url that `java.util.Base64` judged and refused; its exception is the cause | -1 |
 
 A `parse` of base64 or base64url text of 24 characters or more held in a `String` or a `StringBuilder`, or of 64 or
-more held as octets, is decoded by `java.util.Base64` (see [Speed](#speed)) once its length is judged, so its refusal
-is `DECODER`, which names no character: do not rely on an index there. Every other text is scanned by this library
-and refused for one of the other four reasons.
+more held as octets, is decoded by `java.util.Base64` (see [Speed](#speed)) once its length is judged and the options
+of its parser admit its count of octets, so its refusal is `DECODER`, which names no character: do not rely on an
+index there. Every other text, one whose count an option refuses among them, is scanned by this library and refused
+for one of the other four reasons.
 
 ## Use
 
