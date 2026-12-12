@@ -177,8 +177,9 @@ Each is easy to break silently; the test that holds it is named.
 - **Every verdict and every text written is `LegacyBytesCodec`'s**, the test oracle of a length check, then
   `java.util.Base64`, a scan for base32 and `HexFormat`; it is never fixed, and where it is wrong the library
   reproduces it under a reason of its own (`EquivalenceTest`).
-- **The allocation figures the README states hold**, measured in the interpreter (`BytesParseAllocationTest`, run by
-  `parseAllocation`).
+- **The allocation figures the README states hold**, measured in the interpreter: exactly where a figure is zero, and
+  otherwise under a ceiling above it (`BytesParseAllocationTest`, run by `parseAllocation`). The value a call is
+  measured against is built as the call builds it, so that what the JDK spends on it cancels.
 - **The public surface is exactly the settled one**, the module requiring nothing but `java.base`
   (`PublicSurfaceTest`).
 - **Every case of the hub's suite runs and passes, skipping none** (`HubVectorsTest`). A failing case is a defect of

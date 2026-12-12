@@ -80,9 +80,7 @@ final class AllocationProbe {
         /** A successful call that allocates its value and nothing else. */
         void noneBeyond(String entry, Runnable call, Runnable value) {
             long beyond = beyond(entry, call, value);
-            // Below zero where building the value directly costs more than the call: from JDK 26,
-            // new String(byte[], ISO_8859_1) allocates 24 bytes beside its String, which HexFormat's String does not.
-            assertTrue(beyond <= 0, entry + " allocated " + beyond + " bytes beyond its value");
+            assertEquals(0, beyond, entry + " allocated " + beyond + " bytes beyond its value");
         }
 
         /** A successful call that allocates its value and at most {@code ceiling} bytes besides. */

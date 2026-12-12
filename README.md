@@ -130,7 +130,7 @@ reads in place. Each is measured.
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
 | `BytesEncoding.parse`: base32, base16, and any text read in place | `byte[]` (48) | 0 | 3,936 for a character, 3,904 for the length | |
-| the same, base64 and base64url, a whole `String` | `byte[]` (48) | 64: the copy (1,384 for 1,024 octets) | 7,944 for a character (base64url 8 more): the copy, the JDK's exception and the library's (10,256 for 1,024 octets); 3,904 for the length | |
+| the same, base64 and base64url, a whole `String` | `byte[]` (48) | 64: the copy (1,384 for 1,024 octets) | 7,944 for a character (base64url 8 more): the copy, the JDK's exception and the library's (10,256 for 1,024 octets); 3,904 for the length (base64url 8 more) | |
 | the same, a range of a `String`, or a `StringBuilder` | `byte[]` (48) | 152: the range as a `String`, and its copy (2,792 for 1,024 octets) | as above, and the range's `String` | |
 | `BytesEncoding.tryParse`: base32, base16, and any text read in place | `Optional<byte[]>` | 16: the `Optional` | | 0 for the length; 48 for a character: the array, sized before the scan finds it |
 | the same, base64 and base64url, a whole `String` | `Optional<byte[]>` | 80: the copy and the `Optional` (1,400 for 1,024 octets) | | 0 for the length; 3,880 for a character: the copy and the JDK's exception, caught (6,192 for 1,024 octets) |

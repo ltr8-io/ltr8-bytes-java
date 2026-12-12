@@ -151,13 +151,26 @@ class BytesParseAllocationTest {
         // Base16's HexFormat builds its String on the array it writes; the others' String copies it, and base64's
         // encoder is given a copy of a part of the array.
         boolean hex = encoding == BytesEncoding.BASE16;
-        Runnable written = () -> sink = new String(ascii, StandardCharsets.ISO_8859_1);
+        Runnable written = written(encoding, text);
         beyond(ledger, !hex, "text", () -> sink = encoding.text(OCTETS), written, 100);
         beyond(ledger, !hex, "text ranged, the whole array", () -> sink = encoding.text(OCTETS, 0, OCTETS.length),
                 written, 100);
-        byte[] partAscii = encoding.text(OCTETS, 1, 31).getBytes(StandardCharsets.ISO_8859_1);
         beyond(ledger, !hex, "text ranged, 30 octets of the 32", () -> sink = encoding.text(OCTETS, 1, 31),
-                () -> sink = new String(partAscii, StandardCharsets.ISO_8859_1), 130);
+                written(encoding, encoding.text(OCTETS, 1, 31)), 130);
+    }
+
+    /**
+     * Builds {@code text} as {@code encoding}'s writer does. From JDK 26, a {@code String} decoded from octets costs 24
+     * bytes beside itself and its array. Base32's writer decodes, so its reference does; the JDK's encoder and
+     * {@code HexFormat} do not, and a substring is the {@code String} and its array alone.
+     */
+    private static Runnable written(BytesEncoding encoding, String text) {
+        if (encoding == BytesEncoding.BASE32) {
+            byte[] ascii = text.getBytes(StandardCharsets.ISO_8859_1);
+            return () -> sink = new String(ascii, StandardCharsets.ISO_8859_1);
+        }
+        String longer = "x" + text;
+        return () -> sink = longer.substring(1);
     }
 
     /** The copy {@link JdkBase64} takes grows with the text: a kibibyte's, and a refusal found at its end. */
