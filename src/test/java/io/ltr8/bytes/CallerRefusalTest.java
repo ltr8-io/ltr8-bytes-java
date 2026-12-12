@@ -7,14 +7,20 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.ltr8.bytes.BytesConstraintException.Constraint;
 import io.ltr8.bytes.BytesSyntaxException.Reason;
+import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Random;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * The parse into the caller's array with the caller's refusal: what each method of the refusal is handed and when,
- * that its answer is the parse's, and that a short array is refused before anything is written. That every verdict
- * agrees with {@code parse} is {@link InputAgreementTest}'s.
+ * that its answer is the parse's, that a short array is refused before anything is written, and that the room a long
+ * one has about the octets is left as it was. That every verdict agrees with {@code parse} is
+ * {@link InputAgreementTest}'s.
  */
 class CallerRefusalTest {
 
@@ -147,6 +153,76 @@ class CallerRefusalTest {
             assertThrows(BytesConstraintException.class, () -> encoding.parser().maxLength(99).build().parse(text, 0,
                     text.length(), none, 0, BytesRefusal.throwing()));
         }
+    }
+
+    /**
+     * A parse writes nothing before its octets or after them, of a text it reads and of one it refuses at its last
+     * character, from text and from octets. The counts put a text on both sides of {@link JdkBase64}'s thresholds, and
+     * the rounds are enough for HotSpot to compile the JDK's decoder, whose vector code writes many octets at once.
+     */
+    @ParameterizedTest
+    @EnumSource(BytesEncoding.class)
+    void theRoomAboutTheOctetsIsLeftAsItWas(BytesEncoding encoding) {
+        Random random = new Random(encoding.ordinal() + 83);
+        for (int round = 0; round < 20; round++) {
+            for (int count = 0; count <= 2 * JdkBase64.SHORTEST_OCTETS; count++) {
+                byte[] octets = new byte[count];
+                random.nextBytes(octets);
+                String text = encoding.text(octets);
+                // A stray octet can equal one filler, and not a different one in every round.
+                byte filler = (byte) (0x5A + round);
+                assertRoomLeft(encoding, text, octets, filler);
+                if (count > 0) {
+                    int padding = text.indexOf('=');
+                    int last = (padding < 0 ? text.length() : padding) - 1;
+                    assertRoomLeft(encoding, text.substring(0, last) + "$" + text.substring(last + 1), null, filler);
+                }
+            }
+        }
+    }
+
+    /** Every read of {@code text}, which spells {@code octets}, or is refused where they are null. */
+    private static void assertRoomLeft(BytesEncoding encoding, String text, byte[] octets, byte filler) {
+        BytesRefusal refusal = (sequence, from, to, refusing, reason, index) -> -1;
+        int count = encoding.count(text, 0, text.length());
+        String buffer = "x=" + text + ";";
+        for (int offset : new int[] {0, 3}) {
+            for (CharSequence sequence : List.of(text, new StringBuilder(text), CharBuffer.wrap(text), buffer,
+                    new StringBuilder(buffer), CharBuffer.wrap(buffer))) {
+                int from = sequence.length() == text.length() ? 0 : 2;
+                byte[] destination = filled(offset + count, filler);
+                int end = encoding.parse(sequence, from, from + text.length(), destination, offset, refusal);
+                assertRoomLeft(octets, count, offset, end, destination, filler);
+            }
+            for (String held : List.of(text, buffer)) {
+                int from = held.length() == text.length() ? 0 : 2;
+                byte[] destination = filled(offset + count, filler);
+                int end = encoding.parse(held.getBytes(StandardCharsets.US_ASCII), from, from + text.length(),
+                        destination, offset, refusal);
+                assertRoomLeft(octets, count, offset, end, destination, filler);
+            }
+        }
+    }
+
+    /** An array of {@code filler}, with room after {@code end} for more than any vector holds. */
+    private static byte[] filled(int end, byte filler) {
+        byte[] destination = new byte[end + 100];
+        Arrays.fill(destination, filler);
+        return destination;
+    }
+
+    private static void assertRoomLeft(byte[] octets, int count, int offset, int end, byte[] destination,
+            byte filler) {
+        byte[] expected = filled(offset + count, filler);
+        if (octets == null) {
+            assertEquals(-1, end);
+            // A refused text may leave some of its octets written, where they would have stood.
+            System.arraycopy(destination, offset, expected, offset, count);
+        } else {
+            assertEquals(offset + count, end);
+            System.arraycopy(octets, 0, expected, offset, count);
+        }
+        assertArrayEquals(expected, destination);
     }
 
     @Test

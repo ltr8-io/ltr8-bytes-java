@@ -155,7 +155,8 @@ Each is easy to break silently; the test that holds it is named.
 
 - **The value is the caller's.** Every array returned is new, every array given is not kept, and an array given to
   be written into is written from the offset given and no further (`TextTest.eachParseReturnsANewArray`,
-  `JdkPathTest.eachArrayReturnedIsNewAndTheTextIsUnchanged`, `WriteTextTest`).
+  `JdkPathTest.eachArrayReturnedIsNewAndTheTextIsUnchanged`, `CallerRefusalTest.theRoomAboutTheOctetsIsLeftAsItWas`,
+  `WriteTextTest`).
 - **The length is judged first, in code points, before any character**, on every path: the scanner's, and the one
   that hands a long base64 or base64url text to `java.util.Base64`, which takes text whose padding is missing and so
   must never see a length RFC 4648 refuses (`ReasonTest.theLengthIsCountedInCodePointsOnEveryPathToTheScanner`).
