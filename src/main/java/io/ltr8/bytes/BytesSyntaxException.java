@@ -12,11 +12,14 @@ package io.ltr8.bytes;
  *
  * <p><b>The order a text is judged in</b>, which decides the reason where text breaks two rules, is its encoding's,
  * stated on each {@link BytesEncoding} constant: its length first in every encoding, so that a text of the wrong length
- * is refused for that whatever its characters are.
+ * is refused for that whatever its characters are. A text whose number of octets an option refuses is refused for that
+ * before any of them, with a {@link BytesConstraintException}.
  *
  * <p>An index counts from the start of the sequence given, so where a range of it was read the index is into the
- * caller's own buffer. Every character of the text before it is ASCII, so its offset into the text is the same
- * counted in UTF-16 units, in code points or in UTF-8 octets.
+ * caller's own buffer. Every character of the text before it is ASCII, so its offset into the text is the same counted
+ * in UTF-16 units, in code points or in UTF-8 octets, but for base32's {@link Reason#PADDING}: the padding is judged
+ * before the characters, so characters beyond ASCII may stand before that index, which counts the units of the
+ * sequence given, UTF-16's, or octets where octets were read.
  */
 public final class BytesSyntaxException extends IllegalArgumentException {
 
@@ -93,7 +96,7 @@ public final class BytesSyntaxException extends IllegalArgumentException {
         String quoted = " in " + Quoting.quote(text, from, to);
         return switch (reason) {
             case LENGTH -> "expected " + encoding.label + " in a multiple of " + encoding.quantum + " characters, found "
-                    + Character.codePointCount(text, from, to) + quoted;
+                    + Rfc4648.codePoints(text, from, to) + quoted;
             case CHARACTER -> "expected a " + encoding.label + " character at index " + index + quoted;
             case PADDING -> "padding that cannot end " + encoding.label + " at index " + index + quoted;
             case TRAILING -> "expected the end of the " + encoding.label + " after its padding, found more at index "

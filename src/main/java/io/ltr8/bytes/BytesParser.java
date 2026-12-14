@@ -12,10 +12,13 @@ import java.util.stream.Stream;
  * Reads octets as its {@link BytesEncoding} does and judges how many there are against the options: from
  * {@link BytesEncoding#parser()}. Immutable, and safe to share between threads.
  *
- * <p>The options count octets, never characters: four characters are three octets in base64 and two in base16. The
- * count is judged in the order {@link Constraint} declares, the bounds before the exact length, and is known from the
- * text's length and padding, so a text holding the wrong number is refused before an octet is decoded. Text not of
- * the encoding is refused as such first, whatever its count.
+ * <p>The options count octets, never characters: four characters are three octets in base64 and two in base16. <b>A text
+ * of more than 16 MiB of octets is refused</b>, 16,777,216, unless {@link Builder#maxLength} sets another limit, of 128 MiB
+ * at most, or {@link Builder#length} an exact number. The limit is this library's own and no standard's.
+ *
+ * <p>The number is counted from the text's size and padding, and is judged before the text's form, in the order
+ * {@link Constraint} declares, the bounds before the exact length. So a text an option refuses is refused for that,
+ * whatever else is wrong with it, and before an octet is decoded.
  *
  * <p>The caller decides what a refusal is where it gives the array the octets are written into:
  * {@link #parse(CharSequence, int, int, byte[], int, BytesRefusal)} calls a {@link BytesRefusal} in place of
@@ -27,16 +30,16 @@ import java.util.stream.Stream;
  */
 public final class BytesParser {
 
-    /** The parser of every base64 text: no option set. */
+    /** The parser of every base64 text of up to 16 MiB of octets: no option set. */
     public static final BytesParser BASE64 = BytesEncoding.BASE64.parser().build();
 
-    /** The parser of every base64url text: no option set. */
+    /** The parser of every base64url text of up to 16 MiB of octets: no option set. */
     public static final BytesParser BASE64URL = BytesEncoding.BASE64URL.parser().build();
 
-    /** The parser of every base32 text: no option set. */
+    /** The parser of every base32 text of up to 16 MiB of octets: no option set. */
     public static final BytesParser BASE32 = BytesEncoding.BASE32.parser().build();
 
-    /** The parser of every base16 text: no option set. */
+    /** The parser of every base16 text of up to 16 MiB of octets: no option set. */
     public static final BytesParser BASE16 = BytesEncoding.BASE16.parser().build();
 
     /** The answer of {@code tryParse} to every refusal, which no octets' end is, so that none allocates. */
@@ -49,8 +52,11 @@ public final class BytesParser {
     private static final List<Optional<Constraint>> VIOLATIONS = Stream.of(Constraint.values()).map(Optional::of)
             .toList();
 
+    private static final int DEFAULT_MAX_LENGTH = 16 << 20;
+    private static final int GREATEST_LENGTH = 8 * DEFAULT_MAX_LENGTH;
+
     private final BytesEncoding encoding;
-    /** Each -1 where unset, which no coherent option is. */
+    /** Each -1 where there is none, which no coherent option is. */
     private final long length;
     private final long minLength;
     private final long maxLength;
@@ -59,7 +65,8 @@ public final class BytesParser {
         this.encoding = builder.encoding;
         this.length = builder.length == null ? -1 : builder.length;
         this.minLength = builder.minLength == null ? -1 : builder.minLength;
-        this.maxLength = builder.maxLength == null ? -1 : builder.maxLength;
+        Long most = builder.most();
+        this.maxLength = most == null ? -1 : most;
     }
 
     /**
@@ -67,7 +74,7 @@ public final class BytesParser {
      *
      * @return the octets
      * @throws BytesSyntaxException if the text is not of the encoding
-     * @throws BytesConstraintException if it is and an option refuses the number of octets it holds
+     * @throws BytesConstraintException if an option refuses the number of octets counted from its size
      * @throws NullPointerException if {@code text} is null
      */
     public byte[] parse(CharSequence text) {
@@ -79,17 +86,20 @@ public final class BytesParser {
      *
      * @return the octets
      * @throws BytesSyntaxException if the text is not of the encoding
-     * @throws BytesConstraintException if it is and an option refuses the number of octets it holds
+     * @throws BytesConstraintException if an option refuses the number of octets counted from its size
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} is null
      */
     public byte[] parse(CharSequence text, int from, int to) {
-        int count = Rfc4648.count(encoding, text, from, to);
-        boolean counted = count >= 0 && judge(count) == null;
-        if (counted && JdkBase64.decodes(encoding, text, from, to)) {
-            return JdkBase64.decode(encoding, text, from, to, true);
+        int count = admitted(Rfc4648.count(encoding, text, from, to));
+        if (count >= 0 && JdkBase64.decodes(encoding, text, from, to)) {
+            try {
+                return JdkBase64.decode(encoding, text, from, to);
+            } catch (IllegalArgumentException refused) {
+                refused(text, from, to, BytesRefusal.throwing(), refused);
+            }
         }
-        byte[] octets = counted ? new byte[count] : NOWHERE;
+        byte[] octets = count < 0 ? NOWHERE : new byte[count];
         read(text, from, to, octets, 0, BytesRefusal.throwing());
         return octets;
     }
@@ -100,8 +110,9 @@ public final class BytesParser {
      * {@link #parse(CharSequence, int, int)} with the caller deciding what a refusal is. {@link BytesEncoding#count}
      * says how many octets a text holds, so that the array can be sized first.
      *
-     * <p>The text's length is judged first, then the options, then the room in {@code destination}, and only then
-     * is an octet written; a refusal found after that may leave some of the octets written.
+     * <p>The options are judged first, then the text's length, then the room in {@code destination}, and only then is an
+     * octet written; a refusal found after that may leave some of the octets written. A text beyond ASCII, which is
+     * none of the encoding, may be refused by an option only then.
      *
      * @return the index after the last octet written, {@code offset} and the count; or what {@code refusal} returns
      * @throws IndexOutOfBoundsException if the range is not within {@code text}, or {@code destination} has room for
@@ -122,12 +133,16 @@ public final class BytesParser {
 
     /** The octets {@code text} spells over {@code [from, to)}, or empty where it is not of the encoding or is refused. */
     public Optional<byte[]> tryParse(CharSequence text, int from, int to) {
-        int count = Rfc4648.count(encoding, text, from, to);
-        if (count < 0 || judge(count) != null) {
+        int count = admitted(Rfc4648.count(encoding, text, from, to));
+        if (count < 0) {
             return Optional.empty();
         }
         if (JdkBase64.decodes(encoding, text, from, to)) {
-            return Optional.ofNullable(JdkBase64.decode(encoding, text, from, to, false));
+            try {
+                return Optional.of(JdkBase64.decode(encoding, text, from, to));
+            } catch (IllegalArgumentException refused) {
+                return Optional.empty();
+            }
         }
         byte[] octets = new byte[count];
         return decode(text, from, to, count, octets, 0, NONE) < 0 ? Optional.empty() : Optional.of(octets);
@@ -140,28 +155,31 @@ public final class BytesParser {
 
     /** Whether {@link #parse(CharSequence, int, int)} would return octets. */
     public boolean isValid(CharSequence text, int from, int to) {
-        int count = Rfc4648.count(encoding, text, from, to);
-        return count >= 0 && judge(count) == null
+        return admitted(Rfc4648.count(encoding, text, from, to)) >= 0
                 && Rfc4648.scan(encoding, text, from, to, null, 0) == Rfc4648.ADMITTED;
     }
 
     /**
      * The octets the ASCII octets of {@code text} over {@code [from, to)} spell, if the options admit their number:
      * {@link #parse(CharSequence, int, int)} of the text they hold, read in place. A refusal's index counts octets
-     * into {@code text}; every octet before it is an ASCII character, so it counts characters too.
+     * into {@code text}. The text's length is counted in characters, so the reason is the one the same text held as
+     * characters is refused for, but where {@link java.util.Base64} judges one of the two.
      *
      * @throws BytesSyntaxException if the text is not of the encoding
-     * @throws BytesConstraintException if it is and an option refuses the number of octets it holds
+     * @throws BytesConstraintException if an option refuses the number of octets counted from its size
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} is null
      */
     public byte[] parse(byte[] text, int from, int to) {
-        int count = Rfc4648.count(encoding, text, from, to);
-        boolean counted = count >= 0 && judge(count) == null;
-        if (counted && JdkBase64.decodes(encoding, from, to)) {
-            return JdkBase64.decode(encoding, text, from, to, true);
+        int count = admitted(Rfc4648.count(encoding, text, from, to));
+        if (count >= 0 && JdkBase64.decodes(encoding, from, to)) {
+            try {
+                return JdkBase64.decode(encoding, text, from, to);
+            } catch (IllegalArgumentException refused) {
+                refused(new Octets(text), from, to, BytesRefusal.throwing(), refused);
+            }
         }
-        byte[] octets = counted ? new byte[count] : NOWHERE;
+        byte[] octets = count < 0 ? NOWHERE : new byte[count];
         read(text, from, to, octets, 0, BytesRefusal.throwing());
         return octets;
     }
@@ -187,12 +205,16 @@ public final class BytesParser {
      * is refused.
      */
     public Optional<byte[]> tryParse(byte[] text, int from, int to) {
-        int count = Rfc4648.count(encoding, text, from, to);
-        if (count < 0 || judge(count) != null) {
+        int count = admitted(Rfc4648.count(encoding, text, from, to));
+        if (count < 0) {
             return Optional.empty();
         }
         if (JdkBase64.decodes(encoding, from, to)) {
-            return Optional.ofNullable(JdkBase64.decode(encoding, text, from, to, false));
+            try {
+                return Optional.of(JdkBase64.decode(encoding, text, from, to));
+            } catch (IllegalArgumentException refused) {
+                return Optional.empty();
+            }
         }
         byte[] octets = new byte[count];
         return decode(text, from, to, count, octets, 0, NONE) < 0 ? Optional.empty() : Optional.of(octets);
@@ -200,8 +222,8 @@ public final class BytesParser {
 
     /** Whether {@link #parse(byte[], int, int)} would return octets. */
     public boolean isValid(byte[] text, int from, int to) {
-        int count = Rfc4648.count(encoding, text, from, to);
-        return count >= 0 && judge(count) == null && Rfc4648.admits(encoding, text, from, to, null, 0);
+        return admitted(Rfc4648.count(encoding, text, from, to)) >= 0
+                && Rfc4648.admits(encoding, text, from, to, null, 0);
     }
 
     /** The first option the number of {@code octets} breaks, or empty where every one admits it. */
@@ -222,6 +244,7 @@ public final class BytesParser {
         return option(minLength);
     }
 
+    /** The most octets admitted: 16,777,216 unless it is set, and empty where {@link #length()} is set and it is not. */
     public OptionalLong maxLength() {
         return option(maxLength);
     }
@@ -231,21 +254,19 @@ public final class BytesParser {
     }
 
     /**
-     * The read behind every form that writes octets: the text's length, then the options, where a text of the wrong
-     * count is scanned first so that text not of the encoding is refused as such, then the decode.
+     * {@code count}, what {@link Rfc4648#count} answers, or -1 where an option refuses it. The count is the number the
+     * options are judged on where the text is ASCII, as every text of an encoding is. So a text admitted is never
+     * counted again, and one refused is judged by {@link Rfc4648#counted} before its form is.
      */
+    private int admitted(int count) {
+        return count >= 0 && judge(count) == null ? count : -1;
+    }
+
+    /** The read behind every form that writes octets: the options and the text's length, the room, then the decode. */
     private int read(CharSequence text, int from, int to, byte[] destination, int offset, BytesRefusal refusal) {
-        int count = Rfc4648.count(encoding, text, from, to);
-        if (count < 0) {
-            return refused(text, from, to, refusal, Rfc4648.scan(encoding, text, from, to, null, 0));
-        }
-        Constraint broken = judge(count);
-        if (broken != null) {
-            long scanned = Rfc4648.scan(encoding, text, from, to, null, 0);
-            return scanned != Rfc4648.ADMITTED ? refused(text, from, to, refusal, scanned)
-                    : refusal.constraint(text, from, to, broken, count, limit(broken));
-        }
-        return decode(text, from, to, count, destination, offset, refusal);
+        int count = admitted(Rfc4648.count(encoding, text, from, to));
+        return count < 0 ? refused(text, from, to, refusal)
+                : decode(text, from, to, count, destination, offset, refusal);
     }
 
     private int decode(CharSequence text, int from, int to, int count, byte[] destination, int offset,
@@ -254,29 +275,17 @@ public final class BytesParser {
         if (JdkBase64.decodes(encoding, text, from, to)) {
             IllegalArgumentException refused = JdkBase64.decode(encoding, text, from, to, count, destination,
                     offset);
-            if (refused == null) {
-                return offset + count;
-            }
-            long judged = Rfc4648.refusedByTheJdk(encoding, text, from, to);
-            return Rfc4648.reason(judged) == BytesSyntaxException.Reason.DECODER
-                    ? refusal.decoder(text, from, to, encoding, refused) : report(text, from, to, refusal, judged);
+            return refused == null ? offset + count : refused(text, from, to, refusal, refused);
         }
-        long scanned = Rfc4648.scan(encoding, text, from, to, destination, offset);
-        return scanned == Rfc4648.ADMITTED ? offset + count : refused(text, from, to, refusal, scanned);
+        return Rfc4648.scan(encoding, text, from, to, destination, offset) == Rfc4648.ADMITTED ? offset + count
+                : refused(text, from, to, refusal);
     }
 
     /** {@link #read(CharSequence, int, int, byte[], int, BytesRefusal)} of octets, each the character of its value. */
     private int read(byte[] text, int from, int to, byte[] destination, int offset, BytesRefusal refusal) {
-        int count = Rfc4648.count(encoding, text, from, to);
-        if (count < 0) {
-            return refused(text, from, to, refusal);
-        }
-        Constraint broken = judge(count);
-        if (broken != null) {
-            return !Rfc4648.admits(encoding, text, from, to, null, 0) ? refused(text, from, to, refusal)
-                    : refusal.constraint(new Octets(text), from, to, broken, count, limit(broken));
-        }
-        return decode(text, from, to, count, destination, offset, refusal);
+        int count = admitted(Rfc4648.count(encoding, text, from, to));
+        return count < 0 ? refused(new Octets(text), from, to, refusal)
+                : decode(text, from, to, count, destination, offset, refusal);
     }
 
     private int decode(byte[] text, int from, int to, int count, byte[] destination, int offset,
@@ -285,29 +294,36 @@ public final class BytesParser {
         if (JdkBase64.decodes(encoding, from, to)) {
             IllegalArgumentException refused = JdkBase64.decode(encoding, text, from, to, count, destination,
                     offset);
-            return refused == null ? offset + count
-                    : refusal == NONE ? -1 : refusal.decoder(new Octets(text), from, to, encoding, refused);
+            return refused == null ? offset + count : refused(new Octets(text), from, to, refusal, refused);
         }
         return Rfc4648.admits(encoding, text, from, to, destination, offset) ? offset + count
-                : refused(text, from, to, refusal);
+                : refusal == NONE ? -1 : refused(new Octets(text), from, to, refusal);
     }
 
     /**
-     * Octets {@link Rfc4648#admits} refused, scanned again as text for the reason and index, so that one scanner
-     * judges why; {@code tryParse}'s refusal answers the same whatever the reason, so they are not scanned for it.
+     * What {@code refusal} answers of a text refused, scanned once more for its reason and index, so that one scanner
+     * judges why, whatever found it refused. {@code tryParse}'s answers the same whatever the reason, and scans none.
      */
-    private int refused(byte[] text, int from, int to, BytesRefusal refusal) {
+    private int refused(CharSequence text, int from, int to, BytesRefusal refusal) {
         if (refusal == NONE) {
             return -1;
         }
-        Octets octets = new Octets(text);
-        return report(octets, from, to, refusal, Rfc4648.scan(encoding, octets, from, to, null, 0));
+        int count = Rfc4648.counted(encoding, text, from, to);
+        Constraint broken = judge(count);
+        return broken != null ? refusal.constraint(text, from, to, broken, count, limit(broken))
+                : report(text, from, to, refusal, Rfc4648.refusal(encoding, text, from, to));
     }
 
-    /** A text's refusal, its length judged in code points, where a reason is asked for. */
-    private int refused(CharSequence text, int from, int to, BytesRefusal refusal, long scanned) {
-        return refusal == NONE ? -1
-                : report(text, from, to, refusal, Rfc4648.inCodePoints(encoding, text, from, to, scanned));
+    /** {@link #refused(CharSequence, int, int, BytesRefusal)} of a text the JDK's decoder refused, as {@code byTheJdk}. */
+    private int refused(CharSequence text, int from, int to, BytesRefusal refusal, IllegalArgumentException byTheJdk) {
+        int count = Rfc4648.counted(encoding, text, from, to);
+        Constraint broken = judge(count);
+        if (broken != null) {
+            return refusal.constraint(text, from, to, broken, count, limit(broken));
+        }
+        long judged = Rfc4648.refusedByTheJdk(encoding, text, from, to);
+        return Rfc4648.reason(judged) == BytesSyntaxException.Reason.DECODER
+                ? refusal.decoder(text, from, to, encoding, byTheJdk) : report(text, from, to, refusal, judged);
     }
 
     private int report(CharSequence text, int from, int to, BytesRefusal refusal, long scanned) {
@@ -335,7 +351,10 @@ public final class BytesParser {
         };
     }
 
-    /** The options of a {@link BytesParser}, each unset until given; an option given twice is the second. */
+    /**
+     * The options of a {@link BytesParser}, each a number of octets of 134,217,728 at most, which is 128 MiB, and each unset
+     * until given; an option given twice is the second.
+     */
     public static final class Builder {
 
         private final BytesEncoding encoding;
@@ -347,19 +366,19 @@ public final class BytesParser {
             this.encoding = encoding;
         }
 
-        /** The exact number of octets admitted. */
+        /** The exact number of octets admitted. With it, {@link #maxLength} has no default. */
         public Builder length(long length) {
             this.length = length;
             return this;
         }
 
-        /** The fewest octets admitted. */
+        /** The fewest octets admitted. One above 16,777,216 needs a {@link #maxLength} beside it. */
         public Builder minLength(long minLength) {
             this.minLength = minLength;
             return this;
         }
 
-        /** The most octets admitted. */
+        /** The most octets admitted: 16,777,216, which is 16 MiB, unless it or {@link #length} is given. */
         public Builder maxLength(long maxLength) {
             this.maxLength = maxLength;
             return this;
@@ -368,18 +387,19 @@ public final class BytesParser {
         /**
          * The parser of these options.
          *
-         * @throws IllegalArgumentException naming the options, where one is negative, {@code minLength} is above
-         *         {@code maxLength}, or {@code length} is below {@code minLength} or above {@code maxLength}: options
-         *         that admit no number of octets
+         * @throws IllegalArgumentException naming the options, where one is negative or above 134,217,728,
+         *         {@code minLength} is above {@code maxLength}, given or by default, or {@code length} is below
+         *         {@code minLength} or above {@code maxLength}: options that admit no number of octets
          */
         public BytesParser build() {
-            nonNegative("minLength", minLength);
-            nonNegative("maxLength", maxLength);
-            if (minLength != null && maxLength != null && minLength > maxLength) {
-                throw new IllegalArgumentException("minLength " + minLength + " is above maxLength " + maxLength
+            checkRange("minLength", minLength);
+            checkRange("maxLength", maxLength);
+            Long most = most();
+            if (minLength != null && most != null && minLength > most) {
+                throw new IllegalArgumentException("minLength " + minLength + " is above maxLength " + most
                         + ", so the parser would admit nothing");
             }
-            nonNegative("length", length);
+            checkRange("length", length);
             if (length != null && minLength != null && length < minLength) {
                 throw new IllegalArgumentException("length " + length + " is below minLength " + minLength
                         + ", so the parser would admit nothing");
@@ -391,9 +411,18 @@ public final class BytesParser {
             return new BytesParser(this);
         }
 
-        private static void nonNegative(String option, Long value) {
+        /** The most octets admitted: an exact number is a choice of one size, and has no default beside it. */
+        private Long most() {
+            return maxLength != null || length != null ? maxLength : Long.valueOf(DEFAULT_MAX_LENGTH);
+        }
+
+        private static void checkRange(String option, Long value) {
             if (value != null && value < 0) {
                 throw new IllegalArgumentException(option + " is " + value + ", and no number of octets is negative");
+            }
+            if (value != null && value > GREATEST_LENGTH) {
+                throw new IllegalArgumentException(option + " is " + value + ", and it is " + GREATEST_LENGTH
+                        + " at most");
             }
         }
     }

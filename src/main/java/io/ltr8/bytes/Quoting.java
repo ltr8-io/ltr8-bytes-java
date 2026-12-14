@@ -28,9 +28,9 @@ final class Quoting {
         StringBuilder out = new StringBuilder(Math.min(to - from, BOUND) + 5).append('"');
         int i = from;
         for (int n = 0; n < BOUND && i < to; n++) {
-            char c = text.charAt(i);
-            int cp = Character.isHighSurrogate(c) && i + 1 < to && Character.isLowSurrogate(text.charAt(i + 1))
-                    ? Character.toCodePoint(c, text.charAt(i + 1)) : c;
+            char c = Rfc4648.charAt(text, i);
+            int cp = Character.isHighSurrogate(c) && i + 1 < to && Character.isLowSurrogate(Rfc4648.charAt(text, i + 1))
+                    ? Character.toCodePoint(c, Rfc4648.charAt(text, i + 1)) : c;
             i += Character.charCount(cp);
             if (escaped(cp)) {
                 escape(out, cp);

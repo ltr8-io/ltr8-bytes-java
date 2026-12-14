@@ -8,6 +8,10 @@ import java.util.Optional;
  * {@link #isValid}) and writing octets as text ({@link #text}, {@link #writeText}). What each reads, and what it
  * refuses, is stated on its constant; what they share is stated in {@link io.ltr8.bytes}.
  *
+ * <p><b>Every read here refuses a text of more than 16 MiB of octets</b>, 16,777,216, with a
+ * {@link BytesConstraintException}, before its form is judged. {@link #parser()} sets another limit, of 128 MiB at most.
+ * Writing is not limited.
+ *
  * <p>Text is any {@link CharSequence}, and every form also takes a range {@code [from, to)} of a larger buffer; text
  * held as ASCII octets is read from a range of a {@code byte[]}. It is read in place by index, but where base64 or
  * base64url text long enough to gain by it is decoded by {@link java.util.Base64}'s faster decoder, which takes a
@@ -75,6 +79,7 @@ public enum BytesEncoding {
      *
      * @param text the text to read; not null
      * @return the octets
+     * @throws BytesConstraintException if the text's size is of more than 16,777,216 octets
      * @throws BytesSyntaxException if the text is not of this encoding, naming why and where
      * @throws NullPointerException if {@code text} is null
      */
@@ -91,6 +96,7 @@ public enum BytesEncoding {
      * @param from the index of the text's first character
      * @param to the index after the text's last character
      * @return the octets
+     * @throws BytesConstraintException if the text's size is of more than 16,777,216 octets
      * @throws BytesSyntaxException if the text is not of this encoding
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} is null
@@ -102,8 +108,7 @@ public enum BytesEncoding {
     /**
      * Writes the octets {@code text} spells over {@code [from, to)} into {@code destination} from {@code offset}, and
      * otherwise answers what {@code refusal} does:
-     * {@link BytesParser#parse(CharSequence, int, int, byte[], int, BytesRefusal)} of the parser with no option set,
-     * which refuses only text not of this encoding.
+     * {@link BytesParser#parse(CharSequence, int, int, byte[], int, BytesRefusal)} of the parser with no option set.
      *
      * @return the index after the last octet written; or what {@code refusal} returns
      * @throws IndexOutOfBoundsException if the range is not within {@code text}, or {@code destination} has room for
@@ -147,6 +152,7 @@ public enum BytesEncoding {
      * Reads the octets the ASCII octets of {@code text} over {@code [from, to)} spell in this encoding:
      * {@link BytesParser#parse(byte[], int, int)} of the parser with no option set.
      *
+     * @throws BytesConstraintException if the text's size is of more than 16,777,216 octets
      * @throws BytesSyntaxException if the text is not of this encoding
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} is null

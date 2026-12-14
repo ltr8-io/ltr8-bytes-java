@@ -1,7 +1,8 @@
 /**
  * The base encodings of RFC 4648: base64 (§4), base64url (§5), base32 (§6) and base16 (§8), each read from text to
  * octets and written back. {@link io.ltr8.bytes.BytesEncoding} names the four and reads and writes them;
- * {@link io.ltr8.bytes.BytesParser} also judges the number of octets against a length, a minimum and a maximum.
+ * {@link io.ltr8.bytes.BytesParser} also judges the number of octets against a length, a minimum and a maximum. Every
+ * read has a maximum, 16 MiB of octets unless a parser sets another.
  *
  * <h2>Conformance to RFC 4648</h2>
  *
