@@ -163,6 +163,9 @@ Each is easy to break silently; the test that holds it is named.
   `java.util.Base64` refused it, before a reason is given (`ReasonTest.theLengthIsCountedInCodePointsOnEveryPath`,
   `InputAgreementTest`). The JDK takes text whose padding is missing, so it never sees a length that is not whole in
   the text's own units (`ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).
+- **A read of a range reads nothing outside it.** A refused text is whole in characters and may not be in its own
+  units, octets or UTF-16's, so a scanner that takes more than one unit at a time asks whether the last is there
+  (`OctetRangeTest`, over octets that are no UTF-8).
 - **The JDK's decoder accepts exactly what the scanner accepts.** It is taken for speed alone, so a text it reads
   differently from the scanner is a defect; its refusal is `DECODER` at no index, the one difference the hub's
   `docs/differences.md` lists (`JdkPathTest`, `ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).

@@ -27,7 +27,8 @@ import org.junit.jupiter.api.TestFactory;
  * {@link BytesEncoding} and {@link BytesParser}: whole and over a range, as a {@code String}, which base64 of 24
  * characters or more hands to {@code java.util.Base64}, and as a {@code CharBuffer}, which the library always scans;
  * through the caller's refusal function; and as the octets of its UTF-8, for every text that has one, which one that
- * holds a lone surrogate has not.
+ * holds a lone surrogate has not. Octets, a text's or a case's own, are an array of nothing else and a range of a larger
+ * one: past the end of the first a read raises, and past the end of the second it finds what is no part of the text.
  */
 class HubVectorsTest {
 
@@ -51,7 +52,7 @@ class HubVectorsTest {
     }
 
     /** What the suite at {@code SUITE_PIN} comes to: the cases asked, and none skipped. It changes with the pin. */
-    private static final Counts COUNTS = new Counts(3256, Map.of());
+    private static final Counts COUNTS = new Counts(3805, Map.of());
 
     @TestFactory
     List<DynamicTest> everyCaseOfTheHubsSuiteHolds() {
@@ -86,29 +87,36 @@ class HubVectorsTest {
             written(encoding, octets, c.written(), differences);
             return differences;
         }
+        if (c.octets() != null) {
+            byte[] octets = c.octets();
+            octets(c, parser, octets, index -> index, differences);
+            holds(c, encoding.tryParse(octets, 0, octets.length), parser, differences);
+            return differences;
+        }
         String text = c.input();
+        boolean decoders = mayBeTheDecoders(encoding, text);
         String buffer = BEFORE + text + AFTER;
         int from = BEFORE.length();
         int to = from + text.length();
         IntUnaryOperator whole = index -> Case.codePoints(text, index);
         IntUnaryOperator ranged = index -> Case.codePoints(text, index - from);
         List<Read> reads = new ArrayList<>(List.of(
-                new Read("parser.parse(String)", true, () -> parser.parse(text), whole),
+                new Read("parser.parse(String)", decoders, () -> parser.parse(text), whole),
                 new Read("parser.parse(CharBuffer)", false, () -> parser.parse(CharBuffer.wrap(text)), whole),
-                new Read("parser.parse(String, from, to)", true, () -> parser.parse(buffer, from, to), ranged),
+                new Read("parser.parse(String, from, to)", decoders, () -> parser.parse(buffer, from, to), ranged),
                 new Read("parser.parse(CharBuffer, from, to)", false,
                         () -> parser.parse(CharBuffer.wrap(buffer), from, to), ranged)));
         if (c.options() == null) {
-            reads.add(new Read("encoding.parse(String)", true, () -> encoding.parse(text), whole));
-            reads.add(new Read("encoding.parse(StringBuilder)", true,
+            reads.add(new Read("encoding.parse(String)", decoders, () -> encoding.parse(text), whole));
+            reads.add(new Read("encoding.parse(StringBuilder)", decoders,
                     () -> encoding.parse(new StringBuilder(text)), whole));
             reads.add(new Read("encoding.parse(CharBuffer, from, to)", false,
                     () -> encoding.parse(CharBuffer.wrap(buffer), from, to), ranged));
         }
         for (Read read : reads) {
-            read.judge(c, text, encoding, differences);
+            read.judge(c, differences);
         }
-        refusing("parser.parse(String, from, to, destination, offset, refusal)", c, encoding, text, ranged,
+        refusing("parser.parse(String, from, to, destination, offset, refusal)", c, decoders, text.length(), ranged,
                 (destination, refusal) -> parser.parse(buffer, from, to, destination, 1, refusal), differences);
         boolean accepts = c.accepted() != null;
         quiet("parser.tryParse", parser.tryParse(text), accepts, c, differences);
@@ -116,48 +124,75 @@ class HubVectorsTest {
         same("parser.isValid", parser.isValid(text), accepts, differences);
         same("parser.isValid(from, to)", parser.isValid(buffer, from, to), accepts, differences);
         if (StandardCharsets.UTF_8.newEncoder().canEncode(text)) {
-            octets(c, parser, text, differences);
+            byte[] octets = text.getBytes(StandardCharsets.UTF_8);
+            octets(c, parser, octets, index -> {
+                if (index < octets.length && (octets[index] & 0xC0) == 0x80) {
+                    throw new IllegalArgumentException("the index " + index + " is inside a character");
+                }
+                return (int) new String(octets, 0, index, StandardCharsets.UTF_8).codePoints().count();
+            }, differences);
         }
         if (c.options() == null) {
             quiet("encoding.tryParse", encoding.tryParse(text), accepts, c, differences);
             same("encoding.isValid", encoding.isValid(text), accepts, differences);
             same("encoding.isValid(from, to)", encoding.isValid(buffer, from, to), accepts, differences);
         }
-        if (accepts) {
+        holds(c, encoding.tryParse(text), parser, differences);
+        return differences;
+    }
+
+    /** Asks the parser's options of {@code held}, the octets the text is read to without them, and writes them. */
+    private static void holds(Case c, Optional<byte[]> held, BytesParser parser, List<String> differences) {
+        if (c.accepted() != null) {
             byte[] read = HexFormat.of().parseHex((String) c.accepted());
             if (parser.violation(read).isPresent()) {
                 differences.add("parser.violation answered " + parser.violation(read).get());
             }
-            written(encoding, read, c.written(), differences);
+            written(parser.encoding(), read, c.written(), differences);
         } else if (c.refused().constraint() != null) {
             // The options are judged before the form, so only some of these texts hold octets to ask of.
-            Optional<byte[]> held = encoding.tryParse(text);
             Optional<BytesConstraintException.Constraint> broken = held.flatMap(parser::violation);
             if (held.isPresent() && broken.map(b -> !names(b, c.refused().constraint())).orElse(true)) {
                 differences.add(HubSuite.differs("parser.violation", c.refused().constraint(), broken));
             }
         }
-        return differences;
     }
 
-    /** Every read of the octets of {@code text}'s UTF-8, as a range of more. */
-    private static void octets(Case c, BytesParser parser, String text, List<String> differences) {
-        byte[] buffer = (BEFORE + text + AFTER).getBytes(StandardCharsets.UTF_8);
-        int from = BEFORE.length();
-        int to = buffer.length - AFTER.length();
-        IntUnaryOperator characters = index -> {
-            if ((buffer[index] & 0xC0) == 0x80) {
-                throw new IllegalArgumentException("the index " + index + " is inside a character");
-            }
-            return (int) new String(buffer, from, index - from, StandardCharsets.UTF_8).codePoints().count();
-        };
+    /**
+     * Every read of {@code text}, as an array of its own and as a range of a larger one. {@code characters} is an index
+     * into {@code text} as the case counts it: in characters where it states a text, in octets where it states octets.
+     */
+    private static void octets(Case c, BytesParser parser, byte[] text, IntUnaryOperator characters,
+                               List<String> differences) {
+        octets(c, parser, text, 0, text.length, "byte[]", characters, differences);
+        byte[] before = BEFORE.getBytes(StandardCharsets.UTF_8);
+        byte[] after = AFTER.getBytes(StandardCharsets.UTF_8);
+        byte[] buffer = Arrays.copyOf(before, before.length + text.length + after.length);
+        System.arraycopy(text, 0, buffer, before.length, text.length);
+        System.arraycopy(after, 0, buffer, before.length + text.length, after.length);
+        octets(c, parser, buffer, before.length, before.length + text.length, "a range of byte[]",
+                index -> characters.applyAsInt(index - before.length), differences);
+    }
+
+    private static void octets(Case c, BytesParser parser, byte[] buffer, int from, int to, String of,
+                               IntUnaryOperator characters, List<String> differences) {
+        BytesEncoding encoding = parser.encoding();
+        boolean decoders = mayBeTheDecoders(encoding, buffer, from, to);
         boolean accepts = c.accepted() != null;
-        new Read("parser.parse(byte[], from, to)", true, () -> parser.parse(buffer, from, to), characters)
-                .judge(c, text, parser.encoding(), differences);
-        refusing("parser.parse(byte[], from, to, destination, offset, refusal)", c, parser.encoding(), text, characters,
+        new Read("parser.parse(" + of + ")", decoders, () -> parser.parse(buffer, from, to), characters)
+                .judge(c, differences);
+        refusing("parser.parse(" + of + ", destination, offset, refusal)", c, decoders, to - from, characters,
                 (destination, refusal) -> parser.parse(buffer, from, to, destination, 1, refusal), differences);
-        quiet("parser.tryParse(byte[], from, to)", parser.tryParse(buffer, from, to), accepts, c, differences);
-        same("parser.isValid(byte[], from, to)", parser.isValid(buffer, from, to), accepts, differences);
+        quiet("parser.tryParse(" + of + ")", parser.tryParse(buffer, from, to), accepts, c, differences);
+        same("parser.isValid(" + of + ")", parser.isValid(buffer, from, to), accepts, differences);
+        if (c.options() == null) {
+            new Read("encoding.parse(" + of + ")", decoders, () -> encoding.parse(buffer, from, to), characters)
+                    .judge(c, differences);
+            refusing("encoding.parse(" + of + ", destination, offset, refusal)", c, decoders, to - from, characters,
+                    (destination, refusal) -> encoding.parse(buffer, from, to, destination, 1, refusal), differences);
+            quiet("encoding.tryParse(" + of + ")", encoding.tryParse(buffer, from, to), accepts, c, differences);
+            same("encoding.isValid(" + of + ")", encoding.isValid(buffer, from, to), accepts, differences);
+        }
     }
 
     /** A read into the caller's array that answers a refusal through the caller's function. */
@@ -168,10 +203,10 @@ class HubVectorsTest {
 
     /**
      * Asks {@code into} with a refusal function that records what it is handed, and holds the record to the case: the
-     * reason and index a syntax refusal names, which {@code characters} counts in the text's code points, or the option
-     * broken.
+     * reason and index a syntax refusal names, which {@code characters} counts as the case does, or the option broken.
+     * {@code length} is the text's, in its own units.
      */
-    private static void refusing(String name, Case c, BytesEncoding encoding, String text, IntUnaryOperator characters,
+    private static void refusing(String name, Case c, boolean mayDecode, int length, IntUnaryOperator characters,
                                  Into into, List<String> differences) {
         String[] answered = {null};
         BytesRefusal refusal = new BytesRefusal() {
@@ -189,8 +224,8 @@ class HubVectorsTest {
                 return -1;
             }
         };
-        // Read as octets or as characters, a text holds fewer octets than its UTF-8 has bytes.
-        byte[] destination = new byte[3 * text.length() + 2];
+        // A text holds fewer octets than it has units.
+        byte[] destination = new byte[length + 2];
         int end;
         try {
             end = into.parse(destination, refusal);
@@ -209,7 +244,7 @@ class HubVectorsTest {
         HubSuite.Refusal expected = c.refused();
         String wanted = expected.constraint() != null ? "the constraint " + expected.constraint().toUpperCase(Locale.ROOT)
                 : expected.reason() + (expected.index() == null ? "" : " at " + expected.index());
-        boolean decoder = Reason.DECODER.name().equals(answered[0]) && mayBeTheDecoders(encoding, text);
+        boolean decoder = Reason.DECODER.name().equals(answered[0]) && mayDecode;
         if (end != -1 || answered[0] == null || !answered[0].equals(wanted) && !decoder) {
             differences.add(name + " answered " + (answered[0] != null ? answered[0] : "the end " + end)
                     + ", expected " + answer(c));
@@ -217,17 +252,17 @@ class HubVectorsTest {
     }
 
     /**
-     * One raising entry point, whether it may hand the text to {@code java.util.Base64}, and what counts an index into
-     * the sequence it reads in the text's code points.
+     * One raising entry point, whether {@code java.util.Base64} may refuse the text there, and what counts an index into
+     * what it reads as the case does.
      */
     private record Read(String name, boolean mayDecode, Supplier<byte[]> call, IntUnaryOperator characters) {
 
-        void judge(Case c, String text, BytesEncoding encoding, List<String> differences) {
+        void judge(Case c, List<String> differences) {
             byte[] octets;
             try {
                 octets = call.get();
             } catch (BytesSyntaxException e) {
-                refusal(c, text, encoding, e, differences);
+                refusal(c, e, differences);
                 return;
             } catch (BytesConstraintException e) {
                 if (c.refused() == null || c.refused().constraint() == null
@@ -246,14 +281,13 @@ class HubVectorsTest {
             }
         }
 
-        private void refusal(Case c, String text, BytesEncoding encoding, BytesSyntaxException e,
-                             List<String> differences) {
+        private void refusal(Case c, BytesSyntaxException e, List<String> differences) {
             HubSuite.Refusal expected = c.refused();
             if (expected == null || expected.reason() == null) {
                 differences.add(name + " refused " + e.reason() + " at " + e.index() + ", expected " + answer(c));
                 return;
             }
-            if (e.reason() == Reason.DECODER && mayDecode && mayBeTheDecoders(encoding, text)) {
+            if (e.reason() == Reason.DECODER && mayDecode) {
                 return;
             }
             Integer index = e.index() < 0 ? null : characters.applyAsInt(e.index());
@@ -271,6 +305,16 @@ class HubVectorsTest {
     private static boolean mayBeTheDecoders(BytesEncoding encoding, String text) {
         int characters = text.codePointCount(0, text.length());
         return encoding.quantum == 4 && characters >= 24 && characters % 4 == 0;
+    }
+
+    /** The same of octets: 64 of them or more, and a whole number of quanta both in octets and in characters. */
+    private static boolean mayBeTheDecoders(BytesEncoding encoding, byte[] text, int from, int to) {
+        int characters = 0;
+        for (int i = from; i < to; i++) {
+            characters += (text[i] & 0xC0) == 0x80 ? 0 : 1;
+        }
+        return encoding.quantum == 4 && to - from >= 64 && (to - from) % 4 == 0 && characters >= 24
+                && characters % 4 == 0;
     }
 
     private static String answer(Case c) {
