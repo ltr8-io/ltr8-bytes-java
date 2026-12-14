@@ -174,6 +174,9 @@ Each is easy to break silently; the test that holds it is named.
   a copy or a range (`ReasonTest`, `CharSequenceInputTest.aRangeIsReadAsTheTextItHoldsAndARefusalIndexesTheBuffer`).
 - **Non-canonical trailing bits are read, and written canonical** (RFC 4648 §3.5 lets a decoder refuse them;
   `TextTest.nonCanonicalTrailingBitsAreReadAndWrittenCanonical`).
+- **A character of a text is read by `Rfc4648.charAt`**, never by the sequence's own method, which is an interface call
+  in a program that passes sequences of several types, and several times as slow for a `String` (`CharacterReadTest`,
+  over the sources).
 - **Every form over every kind of input agrees**: `String`, `StringBuilder`, any other `CharSequence`, a range, octets,
   and `parse`, `tryParse`, `isValid` and the parse into the caller's array (`InputAgreementTest`,
   `CharSequenceInputTest`).

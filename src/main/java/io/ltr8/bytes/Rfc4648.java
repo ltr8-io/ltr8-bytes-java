@@ -66,6 +66,14 @@ final class Rfc4648 {
         return values;
     }
 
+    /**
+     * The character at {@code i}, as every read of one asks for it. A {@code String} is asked as one, so that its reads
+     * stay direct in a program that passes other sequences too, where {@code text.charAt} is an interface call.
+     */
+    static char charAt(CharSequence text, int i) {
+        return text instanceof String string ? string.charAt(i) : text.charAt(i);
+    }
+
     static Reason reason(long refusal) {
         return REASONS[(int) (refusal >>> 32)];
     }
@@ -89,8 +97,8 @@ final class Rfc4648 {
             return -1;
         }
         return switch (encoding) {
-            case BASE64, BASE64URL -> length == 0 ? 0 : length / 4 * 3 - (text.charAt(to - 1) != PAD ? 0
-                    : text.charAt(to - 2) != PAD ? 1 : 2);
+            case BASE64, BASE64URL -> length == 0 ? 0 : length / 4 * 3 - (charAt(text, to - 1) != PAD ? 0
+                    : charAt(text, to - 2) != PAD ? 1 : 2);
             case BASE32 -> base32Count(length, padding(text, from, to));
             case BASE16 -> length / 2;
         };
@@ -132,15 +140,15 @@ final class Rfc4648 {
             case BASE16 -> 0;
         };
         int end = to;
-        while (end > from && to - end < most && text.charAt(end - 1) == PAD) {
+        while (end > from && to - end < most && charAt(text, end - 1) == PAD) {
             end--;
         }
         long bytes = end - from;
         for (int i = from; i < end && !(text instanceof Octets); i++) {
-            char c = text.charAt(i);
+            char c = charAt(text, i);
             if (c >= 0x800) {
                 bytes += 2;
-                if (Character.isHighSurrogate(c) && i + 1 < end && Character.isLowSurrogate(text.charAt(i + 1))) {
+                if (Character.isHighSurrogate(c) && i + 1 < end && Character.isLowSurrogate(charAt(text, i + 1))) {
                     i++;
                 }
             } else if (c >= 0x80) {
@@ -215,7 +223,7 @@ final class Rfc4648 {
         int bits = 0;
         int held = 0;
         for (int i = from; i < to; i++) {
-            char c = text.charAt(i);
+            char c = charAt(text, i);
             int value = c < values.length ? values[c] : -1;
             if (value >= 0) {
                 bits = bits << 6 | value;
@@ -241,7 +249,7 @@ final class Rfc4648 {
                     octets[at] = (byte) (bits >> 10);
                     octets[at + 1] = (byte) (bits >> 2);
                 }
-            } else if (held == 2 && text.charAt(i + 1) == PAD) {
+            } else if (held == 2 && charAt(text, i + 1) == PAD) {
                 end = i + 2;
                 if (octets != null) {
                     octets[at] = (byte) (bits >> 4);
@@ -263,7 +271,7 @@ final class Rfc4648 {
         int bits = 0;
         int held = 0;
         for (int i = from, end = to - pads; i < end; i++) {
-            char c = text.charAt(i);
+            char c = charAt(text, i);
             int value = c < BASE32_VALUES.length ? BASE32_VALUES[c] : -1;
             if (value < 0) {
                 return refusal(Reason.CHARACTER, i);
@@ -285,8 +293,8 @@ final class Rfc4648 {
     /** An octet at a time, its two characters judged together: twice as fast as one character at a time. */
     private static long base16(CharSequence text, int from, int to, byte[] octets, int at) {
         for (int i = from; i < to; i += 2, at++) {
-            char c = text.charAt(i);
-            char d = text.charAt(i + 1);
+            char c = charAt(text, i);
+            char d = charAt(text, i + 1);
             int high = c < BASE16_VALUES.length ? BASE16_VALUES[c] : -1;
             int low = d < BASE16_VALUES.length ? BASE16_VALUES[d] : -1;
             if ((high | low) < 0) {
@@ -302,7 +310,7 @@ final class Rfc4648 {
     /** The length of the run of {@code =} that ends the text. */
     private static int padding(CharSequence text, int from, int to) {
         int end = to;
-        while (end > from && text.charAt(end - 1) == PAD) {
+        while (end > from && charAt(text, end - 1) == PAD) {
             end--;
         }
         return to - end;
