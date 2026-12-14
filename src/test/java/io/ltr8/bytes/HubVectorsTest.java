@@ -52,7 +52,7 @@ class HubVectorsTest {
     }
 
     /** What the suite at {@code SUITE_PIN} comes to: the cases asked, and none skipped. It changes with the pin. */
-    private static final Counts COUNTS = new Counts(3805, Map.of());
+    private static final Counts COUNTS = new Counts(3813, Map.of());
 
     @TestFactory
     List<DynamicTest> everyCaseOfTheHubsSuiteHolds() {
@@ -244,7 +244,8 @@ class HubVectorsTest {
         HubSuite.Refusal expected = c.refused();
         String wanted = expected.constraint() != null ? "the constraint " + expected.constraint().toUpperCase(Locale.ROOT)
                 : expected.reason() + (expected.index() == null ? "" : " at " + expected.index());
-        boolean decoder = Reason.DECODER.name().equals(answered[0]) && mayDecode;
+        // A decoder refuses a text's form, so a case that states a constraint is never answered so.
+        boolean decoder = Reason.DECODER.name().equals(answered[0]) && mayDecode && expected.constraint() == null;
         if (end != -1 || answered[0] == null || !answered[0].equals(wanted) && !decoder) {
             differences.add(name + " answered " + (answered[0] != null ? answered[0] : "the end " + end)
                     + ", expected " + answer(c));
