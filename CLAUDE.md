@@ -62,7 +62,7 @@ reader is written to. `scripts/fetch-suite.sh` fetches it, from the sibling `../
 and otherwise from GitHub, replaces a `.suite/` at another commit and leaves one at the pin alone. CI runs it before
 the build. Without `.suite/`, or with `.suite/PIN` other than `SUITE_PIN`, the reader fails and says to run the
 script; it never skips. `.suite/` is ignored by git and is in no jar. Moving the pin is a change of its own, and the
-report gives the count of cases run.
+report gives the count of cases run, which `HubVectorsTest` asserts.
 
 ## A change
 
