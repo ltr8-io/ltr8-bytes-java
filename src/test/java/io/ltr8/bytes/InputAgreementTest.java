@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.bytes.BytesConstraintException.Constraint;
 import io.ltr8.bytes.BytesSyntaxException.Reason;
+import java.io.ByteArrayOutputStream;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -14,18 +15,16 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Random;
 import java.util.function.Supplier;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Every form agrees with {@link BytesParser#parse(CharSequence)} on every verdict, over a {@code String}, a
- * {@code StringBuilder}, a {@link CharBuffer} and the text's octets in a {@code byte[]}, whole and as a range of a
- * larger buffer, with no option set and with options: the octets, or the refusal's type, reason, index, constraint,
- * count and message. {@link Reason#DECODER} is given only where {@link JdkBase64} decodes that kind of text
- * ({@link ReasonTest} says exactly where), and a {@code CharBuffer}, which is always scanned, gives the reason and index of
- * every other.
+ * {@code StringBuilder}, a {@link CharBuffer} and the octets of the text's UTF-8 in a {@code byte[]}, whole and as a range
+ * of a larger buffer, with no option set and with options: the octets, or the refusal's type, reason, index, constraint
+ * and count, and its message where the text is the same held either way, as ASCII is. {@link Reason#DECODER} is given only
+ * where {@link JdkBase64} decodes that kind of text ({@link ReasonTest} says exactly where), and a {@code CharBuffer},
+ * which is always scanned, gives the reason and index of every other.
  */
 class InputAgreementTest {
 
@@ -55,7 +54,7 @@ class InputAgreementTest {
 
         Outcome shifted(int by) {
             return reason == null || index < 0 ? this : new Outcome(octets, type, reason, index + by, constraint,
-                    count, message.replace("index " + index, "index " + (index + by)));
+                    count, message == null ? null : message.replace("index " + index, "index " + (index + by)));
         }
 
         /** The outcome with no message, for text whose octets quote it otherwise. */
@@ -83,7 +82,6 @@ class InputAgreementTest {
         assertTrue(scanned.reason != Reason.DECODER, text);
         boolean base64 = encoding == BytesEncoding.BASE64 || encoding == BytesEncoding.BASE64URL;
         boolean decodedAsText = base64 && text.length() >= JdkBase64.SHORTEST;
-        boolean decodedAsOctets = base64 && text.length() >= JdkBase64.SHORTEST_OCTETS;
         Outcome asString = outcome(() -> parser.parse(text));
         assertEquals(expected(scanned, asString, decodedAsText), asString, text);
         boolean admitted = scanned.type == null;
@@ -95,15 +93,21 @@ class InputAgreementTest {
             // The count sizes an array, so counts UTF-16 units; a text holding a surrogate pair is refused anyway.
             assertEquals(-1, count, text);
         }
+        boolean ascii = text.chars().allMatch(c -> c < 0x80);
         byte[] octets = octets(text);
-        assertEquals(count, encoding.count(octets, 0, octets.length), text);
-        // A length of octets counts octets, so octets standing for a text holding a surrogate pair are judged as the
-        // text they spell, one character for each octet.
-        String spelled = new String(octets, StandardCharsets.ISO_8859_1);
-        Outcome scannedOctets = text.codePointCount(0, text.length()) == text.length() ? scanned
-                : outcome(() -> parser.parse(CharBuffer.wrap(spelled)));
-        Outcome spelledAsString = outcome(() -> parser.parse(spelled));
-        boolean worded = text.chars().allMatch(c -> c <= 0xFF);
+        if (ascii) {
+            assertEquals(count, encoding.count(octets, 0, octets.length), text);
+        }
+        int octetCount = encoding.count(octets, 0, octets.length);
+        int codePoints = text.codePointCount(0, text.length());
+        // Octets count a length in characters as the text does, and differ in the units of an index and in how long a
+        // text is before the JDK is given it, which it is by its units and refuses by its characters.
+        boolean decodedAsOctets = base64 && octets.length >= JdkBase64.SHORTEST_OCTETS && octets.length % 4 == 0
+                && codePoints >= JdkBase64.SHORTEST;
+        Outcome ofOctets = scanned.type == BytesSyntaxException.class && scanned.reason != Reason.LENGTH && decodedAsOctets
+                ? new Outcome(null, scanned.type, Reason.DECODER, -1, null, -1, null)
+                : scanned.index < 0 ? scanned : new Outcome(null, scanned.type, scanned.reason,
+                        octets(text.substring(0, scanned.index)).length, null, -1, scanned.message);
 
         for (int offset : new int[] {0, 3}) {
             String before = "x=".repeat(offset == 0 ? 0 : 1) + "é";
@@ -119,7 +123,7 @@ class InputAgreementTest {
                 boolean decoded = decodedAsText && !(sequence instanceof CharBuffer);
                 Outcome expected = expected(scanned, asString, decoded).shifted(at);
                 assertEquals(expected, outcome(() -> parser.parse(sequence, at, end)), text);
-                assertEquals(expected, into(parser, offset, count,
+                assertEquals(expected, into(ascii, offset, count,
                         destination -> parser.parse(sequence, at, end, destination, offset, BytesRefusal.throwing())),
                         text);
                 assertEquals(admitted, parser.isValid(sequence, at, end), text);
@@ -127,23 +131,25 @@ class InputAgreementTest {
                         .orElse(null), text);
                 assertRecorded(parser, expected, sequence, at, end, offset, count);
             }
+            int octetsFrom = octets(before).length;
             for (byte[] array : List.of(octets, bufferOctets)) {
-                int at = array.length == text.length() ? 0 : from;
-                int end = at + text.length();
-                Outcome expected = jdkIndexed(expected(scannedOctets, spelledAsString, decodedAsOctets).shifted(at), at);
+                int at = array == octets ? 0 : octetsFrom;
+                int end = at + octets.length;
+                boolean worded = ascii && ofOctets.reason != Reason.DECODER;
+                Outcome expected = worded ? ofOctets.shifted(at) : ofOctets.unworded().shifted(at);
                 Outcome parsed = outcome(() -> parser.parse(array, at, end));
-                assertEquals(worded ? expected : expected.unworded(), worded ? parsed : parsed.unworded(), text);
-                Outcome written = into(parser, offset, count,
+                assertEquals(expected, worded ? parsed : parsed.unworded(), text);
+                Outcome written = into(ascii, offset, octetCount,
                         destination -> parser.parse(array, at, end, destination, offset, BytesRefusal.throwing()));
-                assertEquals(worded ? expected : expected.unworded(), worded ? written : written.unworded(), text);
+                assertEquals(expected, worded ? written : written.unworded(), text);
                 assertEquals(admitted, parser.isValid(array, at, end), text);
                 assertEquals(scanned.octets, parser.tryParse(array, at, end).map(HexFormat.of()::formatHex)
                         .orElse(null), text);
                 Recording recording = new Recording();
-                byte[] destination = new byte[Math.max(count, 0) + offset];
+                byte[] destination = new byte[Math.max(octetCount, 0) + offset];
                 int answered = parser.parse(array, at, end, destination, offset, recording);
-                assertEquals(admitted ? offset + count : -1, answered, text);
-                if (!admitted && worded) {
+                assertEquals(admitted ? offset + octetCount : -1, answered, text);
+                if (!admitted) {
                     assertEquals(call(expected, array, at, end, parser), recording.call, text);
                 }
             }
@@ -152,7 +158,7 @@ class InputAgreementTest {
             BytesEncoding facade = parser.encoding();
             assertEquals(asString, outcome(() -> facade.parse(text)), text);
             assertEquals(admitted, facade.isValid(octets, 0, octets.length), text);
-            assertEquals(asString, into(parser, 0, count, destination -> facade.parse(text, 0, text.length(),
+            assertEquals(asString, into(ascii, 0, count, destination -> facade.parse(text, 0, text.length(),
                     destination, 0, BytesRefusal.throwing())), text);
         }
     }
@@ -175,7 +181,7 @@ class InputAgreementTest {
 
     private static String call(Outcome expected, Object sequence, int at, int end, BytesParser parser) {
         String text = sequence instanceof byte[] array ? new String(array, at, end - at,
-                java.nio.charset.StandardCharsets.ISO_8859_1) : ((CharSequence) sequence).subSequence(at, end)
+                StandardCharsets.ISO_8859_1) : ((CharSequence) sequence).subSequence(at, end)
                         .toString();
         if (expected.type == BytesConstraintException.class) {
             long limit = switch (expected.constraint) {
@@ -186,19 +192,6 @@ class InputAgreementTest {
             return "constraint " + expected.constraint + " " + expected.count + " " + limit + " " + text;
         }
         return "syntax " + parser.encoding() + " " + expected.reason + " " + expected.index + " " + text;
-    }
-
-    /**
-     * The JDK decodes a range of octets in place, so an index its words name counts from the start of the array, as
-     * this library's indexes do, where a range of text is copied first and counted from the range's start.
-     */
-    private static Outcome jdkIndexed(Outcome outcome, int at) {
-        if (outcome.reason != Reason.DECODER || at == 0) {
-            return outcome;
-        }
-        Matcher ending = Pattern.compile("ending byte at (\\d+)$").matcher(outcome.message);
-        return !ending.find() ? outcome : new Outcome(null, outcome.type, outcome.reason, -1, null, -1,
-                ending.replaceFirst("ending byte at " + (Integer.parseInt(ending.group(1)) + at)));
     }
 
     /** The scanned outcome, or where the JDK decodes the text and refuses it, the decoder's. */
@@ -213,8 +206,11 @@ class InputAgreementTest {
         int into(byte[] destination);
     }
 
-    /** The parse into an array with room for the octets from {@code offset}, as the octets it wrote or its refusal. */
-    private static Outcome into(BytesParser parser, int offset, int count, Write write) {
+    /**
+     * The parse into an array with room for the octets from {@code offset}, as the octets it wrote or its refusal. An
+     * option refuses a text of ASCII before anything is written, and one beyond ASCII it may refuse after.
+     */
+    private static Outcome into(boolean ascii, int offset, int count, Write write) {
         byte[] destination = new byte[Math.max(count, 0) + offset];
         Arrays.fill(destination, (byte) 0x5A);
         Outcome outcome = outcome(() -> {
@@ -225,7 +221,7 @@ class InputAgreementTest {
             }
             return Arrays.copyOfRange(destination, offset, end);
         });
-        if (outcome.type == BytesConstraintException.class) {
+        if (outcome.type == BytesConstraintException.class && ascii) {
             byte[] untouched = new byte[destination.length];
             Arrays.fill(untouched, (byte) 0x5A);
             assertArrayEquals(untouched, destination, "written before a constraint refused the count");
@@ -243,14 +239,19 @@ class InputAgreementTest {
         }
     }
 
-    /** An octet for each character, one beyond U+00FF as {@code ?}, so that every index is the character's. */
-    static byte[] octets(String text) {
-        byte[] octets = new byte[text.length()];
-        for (int i = 0; i < octets.length; i++) {
-            char c = text.charAt(i);
-            octets[i] = (byte) (c > 0xFF ? '?' : c);
-        }
-        return octets;
+    /** The octets of {@code text}'s UTF-8, and of a lone surrogate, which has none, the three its form would have. */
+    private static byte[] octets(String text) {
+        ByteArrayOutputStream octets = new ByteArrayOutputStream();
+        text.codePoints().forEach(c -> {
+            if (Character.getType(c) == Character.SURROGATE) {
+                octets.write(0xED);
+                octets.write(c >> 6 & 0x3F | 0x80);
+                octets.write(c & 0x3F | 0x80);
+            } else {
+                octets.writeBytes(Character.toString(c).getBytes(StandardCharsets.UTF_8));
+            }
+        });
+        return octets.toByteArray();
     }
 
     /** Valid texts of every count to 200 octets, each changed at a place or two, and random texts. */

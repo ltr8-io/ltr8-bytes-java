@@ -156,29 +156,35 @@ Each is easy to break silently; the test that holds it is named.
 - **The value is the caller's.** Every array returned is new, every array given is not kept, and an array given to
   be written into is written from the offset given and no further (`TextTest.eachParseReturnsANewArray`,
   `JdkPathTest.eachArrayReturnedIsNewAndTheTextIsUnchanged`, `CallerRefusalTest.theRoomAboutTheOctetsIsLeftAsItWas`,
-  `WriteTextTest`).
-- **The length is judged before any character, and a refusal states it in code points**, on every path. Before a text
-  is read its length is judged in UTF-16 units, so that an accepted text is never counted; a text refused is counted
-  again in code points, by the scanner or where `java.util.Base64` refused it, before a reason is given
-  (`ReasonTest.theLengthIsCountedInCodePointsOnEveryPath`). The JDK takes text whose padding is missing, so it never
-  sees a length that is not whole in UTF-16 units (`ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).
+  `BytesParseAllocationTest.anArrayWithRoomAfterTheOctetsIsNotTheJdksToDecodeInto`, `WriteTextTest`).
+- **The length is judged before any character, and a refusal states it in code points**, on every path, of text held
+  as characters or as octets. Before a text is read its length is judged in its own units, UTF-16's or octets, so that
+  an accepted text is never counted; a text refused is counted again in code points, by the scanner or where
+  `java.util.Base64` refused it, before a reason is given (`ReasonTest.theLengthIsCountedInCodePointsOnEveryPath`,
+  `InputAgreementTest`). The JDK takes text whose padding is missing, so it never sees a length that is not whole in
+  the text's own units (`ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).
 - **The JDK's decoder accepts exactly what the scanner accepts.** It is taken for speed alone, so a text it reads
   differently from the scanner is a defect; its refusal is `DECODER` at no index, the one difference the hub's
   `docs/differences.md` lists (`JdkPathTest`, `ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).
 - **`DECODER` is given only for a text of 24 code points or more whose length is right in them**, as that page allows.
-  The JDK is handed a text by its length in UTF-16 units, so a text it refuses that is shorter in code points is
-  scanned for its reason and index (`ReasonTest.theThresholdOfTheDecoderReasonCountsCodePoints`).
-- **A refusal's reason and index are the contract**, the index into the caller's sequence, never into a copy or a
-  range (`ReasonTest`, `CharSequenceInputTest.aRangeIsReadAsTheTextItHoldsAndARefusalIndexesTheBuffer`).
+  The JDK is handed a text by its length in UTF-16 units, or in octets, so a text it refuses that is shorter in code
+  points is scanned for its reason and index (`ReasonTest.theThresholdOfTheDecoderReasonCountsCodePoints`,
+  `ReasonTest.theLengthOfOctetsIsCountedInCodePoints`).
+- **A refusal's reason and index are the contract**, the index into the caller's sequence, in its own units, never into
+  a copy or a range (`ReasonTest`, `CharSequenceInputTest.aRangeIsReadAsTheTextItHoldsAndARefusalIndexesTheBuffer`).
 - **Non-canonical trailing bits are read, and written canonical** (RFC 4648 §3.5 lets a decoder refuse them;
   `TextTest.nonCanonicalTrailingBitsAreReadAndWrittenCanonical`).
 - **Every form over every kind of input agrees**: `String`, `StringBuilder`, any other `CharSequence`, a range, octets,
   and `parse`, `tryParse`, `isValid` and the parse into the caller's array (`InputAgreementTest`,
   `CharSequenceInputTest`).
-- **The count of octets is known from the length and the padding**, so an option is judged before anything is
-  decoded or written, in the order minimum, maximum, exact length; `build()` refuses options that admit nothing
-  (`ConfigurableParserTest`, `ConstraintEquivalenceTest`, `CallerRefusalTest.theCountIsKnownFromTheLengthAndPadding`).
-- **A parse into the caller's array judges the length, the options and the room before it writes**: an array too
+- **The options are judged before the form, on the number of octets the text's size says it holds**, in the order
+  minimum, maximum, exact length; `build()` refuses options that admit nothing (`ConfigurableParserTest`,
+  `ConstraintEquivalenceTest`, `LengthLimitTest`). The number counts UTF-8 bytes, and is counted only for a text about
+  to be refused: an accepted text is ASCII, so its own units tell it. A text an option refuses in its own units is
+  refused with no more of it read, and no array is made (`LengthLimitTest`, `BytesParseAllocationTest`).
+- **Every read has a limit**, 16 MiB of octets unless an option sets another, and 128 MiB at most. The suite holds no
+  text of either size, so this port's tests do (`LengthLimitTest`).
+- **A parse into the caller's array judges the options, the length and the room before it writes**: an array too
   short is an `IndexOutOfBoundsException` with nothing written (`CallerRefusalTest`).
 - **Every verdict and every text written is `LegacyBytesCodec`'s**, the test oracle of a length check, then
   `java.util.Base64`, a scan for base32 and `HexFormat`; it is never fixed, and where it is wrong the library

@@ -16,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.bytes.BytesSyntaxException.Reason;
 import java.nio.CharBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -155,14 +157,13 @@ class ReasonTest {
     }
 
     /**
-     * A text whose length is whole in UTF-16 units and not in code points is refused for its length, whether an option
-     * refuses its count, the scanner reads it or the JDK's decoder refuses it, by a parse and to a caller's refusal.
+     * A text whose length is whole in UTF-16 units and not in code points is refused for its length, whether the scanner
+     * reads it or the JDK's decoder refuses it, by a parse and to a caller's refusal.
      */
     @Test
     void theLengthIsCountedInCodePointsOnEveryPath() {
-        BytesParser exact = BASE16.parser().length(9).build();
-        assertRefused(LENGTH, -1, () -> exact.parse("4d61😀"));
-        assertRefused(CHARACTER, 1, () -> exact.parse("4😀"));
+        assertRefused(LENGTH, -1, () -> BASE16.parse("4d61😀"));
+        assertRefused(CHARACTER, 1, () -> BASE16.parse("4😀"));
         String long64 = "A".repeat(JdkBase64.SHORTEST - 2) + "😀";
         String buffer = "xyz" + long64 + "=";
         int to = 3 + long64.length();
@@ -182,6 +183,66 @@ class ReasonTest {
             }
         }
         assertRefused(CHARACTER, JdkBase64.SHORTEST - 1, () -> BASE64.parse("A".repeat(JdkBase64.SHORTEST - 1) + "😀"));
+    }
+
+    /**
+     * The length of a text held as octets is counted in the characters they are the UTF-8 of: whole in octets and not in
+     * characters, whole in characters and not in octets, and on both sides of the length the JDK's decoder is given.
+     */
+    @Test
+    void theLengthOfOctetsIsCountedInCodePoints() {
+        assertOctetsRefused(BASE64, "éAAA", CHARACTER, 0);
+        assertOctetsRefused(BASE64, "AAéA", CHARACTER, 2);
+        assertOctetsRefused(BASE64, "éAA", LENGTH, -1);
+        assertOctetsRefused(BASE64, "中A", LENGTH, -1);
+        assertOctetsRefused(BASE64, "😀", LENGTH, -1);
+        assertOctetsRefused(BASE64, "😀AAA", CHARACTER, 0);
+        assertOctetsRefused(BASE16, "é", LENGTH, -1);
+        assertOctetsRefused(BASE16, "a中", CHARACTER, 1);
+        assertOctetsRefused(BASE32, "AAAAAAAé", CHARACTER, 7);
+        for (BytesEncoding encoding : new BytesEncoding[] {BASE64, BASE64URL}) {
+            // 64 octets and more, whole quanta of them, are the JDK's to judge where they are so many characters too.
+            assertOctetsRefused(encoding, "A".repeat(64) + "A$AA", DECODER, -1);
+            assertOctetsRefused(encoding, "A".repeat(60) + "éé", LENGTH, -1);
+            assertOctetsRefused(encoding, "A".repeat(60) + "😀😀😀😀", DECODER, -1);
+            assertOctetsRefused(encoding, "A".repeat(63) + "é", CHARACTER, 63);
+            assertOctetsRefused(encoding, "😀".repeat(16), CHARACTER, 0);
+            assertOctetsRefused(encoding, "😀".repeat(20), CHARACTER, 0);
+            assertOctetsRefused(encoding, "😀".repeat(23), LENGTH, -1);
+            assertOctetsRefused(encoding, "😀".repeat(24), DECODER, -1);
+        }
+    }
+
+    /** Whole and as a range, whose neighbours would join its characters, by a parse and to a caller's refusal. */
+    private static void assertOctetsRefused(BytesEncoding encoding, String text, Reason reason, int index) {
+        for (String before : new String[] {"", "A😀"}) {
+            byte[] octets = (before + text + "é").getBytes(StandardCharsets.UTF_8);
+            int from = before.getBytes(StandardCharsets.UTF_8).length;
+            int to = octets.length - 2;
+            byte[] held = before.isEmpty() ? Arrays.copyOf(octets, to) : octets;
+            int at = index < 0 ? -1 : from + index;
+            assertRefused(reason, at, () -> encoding.parse(held, from, to));
+            byte[] destination = new byte[held.length];
+            assertRefused(reason, at, () -> encoding.parse(held, from, to, destination, 0, BytesRefusal.throwing()));
+            assertEquals(-2 - reason.ordinal(), encoding.parse(held, from, to, destination, 0,
+                    (refused, start, end, refusing, why, where) -> where == at ? -2 - why.ordinal() : -1));
+            assertFalse(encoding.isValid(held, from, to));
+            assertTrue(encoding.tryParse(held, from, to).isEmpty());
+        }
+    }
+
+    /**
+     * Base32's padding is judged before its characters, so its index may follow characters beyond ASCII, and counts the
+     * units of what was read: UTF-16 units of characters, and octets of octets. Every other index is the same in both.
+     */
+    @Test
+    void theIndexOfBase32sPaddingCountsTheUnitsRead() {
+        assertRefused(PADDING, 7, () -> BASE32.parse("😀AAAAA=="));
+        assertRefused(PADDING, 7, () -> BASE32.parse(CharBuffer.wrap("😀AAAAA==")));
+        assertRefused(PADDING, 10, () -> BASE32.parse("xyz😀AAAAA==A", 3, 12));
+        assertOctetsRefused(BASE32, "😀AAAAA==", PADDING, 9);
+        assertOctetsRefused(BASE32, "éAAAAA==", PADDING, 7);
+        assertRefused(PADDING, 6, () -> BASE32.parse("éAAAAA=="));
     }
 
     static Stream<Arguments> textsTheJdkRefusesAroundTheThreshold() {

@@ -35,7 +35,7 @@ class ConfigurableParserTest {
         assertSame(encoding, parser.encoding());
         assertEquals(OptionalLong.empty(), parser.length());
         assertEquals(OptionalLong.empty(), parser.minLength());
-        assertEquals(OptionalLong.empty(), parser.maxLength());
+        assertEquals(OptionalLong.of(16_777_216), parser.maxLength());
         Random random = new Random(encoding.ordinal());
         for (int n = 0; n < 2_000; n++) {
             String text = EquivalenceTest.randomText(random, encoding.quantum * random.nextInt(4),
@@ -72,12 +72,32 @@ class ConfigurableParserTest {
         judged(BytesEncoding.BASE64.parser().minLength(0).build(), "", null, 0);
     }
 
-    /** Options beyond the octets an array can hold are coherent, and judged as numbers. */
     @Test
-    void anOptionBeyondAnArraysLengthIsJudgedAsANumber() {
-        judged(BytesEncoding.BASE64.parser().maxLength(Long.MAX_VALUE).build(), "TWFu", null, 3);
-        judged(BytesEncoding.BASE64.parser().minLength(Long.MAX_VALUE).build(), "TWFu", Constraint.MIN_LENGTH, 3);
-        judged(BytesEncoding.BASE64.parser().length(1L << 40).build(), "TWFu", Constraint.LENGTH, 3);
+    void anOptionIsOf128MebibytesAtMost() {
+        int most = 134_217_728;
+        judged(BytesEncoding.BASE64.parser().maxLength(most).build(), "TWFu", null, 3);
+        judged(BytesEncoding.BASE64.parser().minLength(most).maxLength(most).build(), "TWFu", Constraint.MIN_LENGTH, 3);
+        judged(BytesEncoding.BASE64.parser().length(most).build(), "TWFu", Constraint.LENGTH, 3);
+        for (long more : new long[] {most + 1L, 1L << 32, Long.MAX_VALUE}) {
+            String words = " is " + more + ", and it is 134217728 at most";
+            refusedNaming(BytesEncoding.BASE64.parser().maxLength(more), "maxLength" + words);
+            refusedNaming(BytesEncoding.BASE64.parser().minLength(more), "minLength" + words);
+            refusedNaming(BytesEncoding.BASE64.parser().length(more), "length" + words);
+        }
+    }
+
+    /** An exact length chooses one size, so it has no default maximum beside it; a minimum does not, and has. */
+    @Test
+    void theDefaultMaximumStandsUnlessItOrALengthIsSet() {
+        int most = 16_777_216;
+        assertEquals(OptionalLong.of(most), BytesEncoding.BASE16.parser().minLength(most).build().maxLength());
+        refusedNaming(BytesEncoding.BASE16.parser().minLength(most + 1),
+                "minLength 16777217 is above maxLength 16777216");
+        assertEquals(OptionalLong.empty(), BytesEncoding.BASE16.parser().length(most + 1).build().maxLength());
+        assertEquals(OptionalLong.empty(), BytesEncoding.BASE16.parser().length(1).build().maxLength());
+        assertEquals(OptionalLong.empty(),
+                BytesEncoding.BASE16.parser().minLength(most + 1).length(most + 2).build().maxLength());
+        assertEquals(OptionalLong.of(9), BytesEncoding.BASE16.parser().length(1).maxLength(9).build().maxLength());
     }
 
     /** The bounds are judged before the exact length, so a count outside both is refused by the bound. */
@@ -93,18 +113,50 @@ class ConfigurableParserTest {
                 List.of(Constraint.values()));
     }
 
-    /** Text not of the encoding is refused as such, though the count its length implies breaks an option too. */
+    /** A text whose count an option refuses is refused for that, whatever its form, and one admitted for its form. */
     @Test
-    void theTextIsJudgedBeforeItsCount() {
-        BytesParser one = BytesEncoding.BASE64.parser().length(1).build();
-        assertEquals(BytesSyntaxException.Reason.CHARACTER,
-                assertThrows(BytesSyntaxException.class, () -> one.parse("TW$=")).reason());
-        assertEquals(BytesSyntaxException.Reason.TRAILING,
-                assertThrows(BytesSyntaxException.class, () -> one.parse("TQ==TWFu")).reason());
-        assertEquals(BytesSyntaxException.Reason.LENGTH,
-                assertThrows(BytesSyntaxException.class, () -> one.parse("TWFuT")).reason());
-        assertEquals(BytesSyntaxException.Reason.PADDING, assertThrows(BytesSyntaxException.class,
-                () -> BytesEncoding.BASE32.parser().length(9).build().parse("MZXW6Y==")).reason());
+    void theCountIsJudgedBeforeTheText() {
+        record Malformed(BytesEncoding encoding, String text, int count, BytesSyntaxException.Reason reason) {
+        }
+        List<Malformed> texts = List.of(
+                new Malformed(BytesEncoding.BASE64, "TW$=", 2, BytesSyntaxException.Reason.CHARACTER),
+                new Malformed(BytesEncoding.BASE64, "TQ==TWFu", 6, BytesSyntaxException.Reason.TRAILING),
+                new Malformed(BytesEncoding.BASE64, "TWFuT", 3, BytesSyntaxException.Reason.LENGTH),
+                new Malformed(BytesEncoding.BASE64, "====", 1, BytesSyntaxException.Reason.PADDING),
+                new Malformed(BytesEncoding.BASE64URL, "éé", 3, BytesSyntaxException.Reason.LENGTH),
+                new Malformed(BytesEncoding.BASE64, "AAAé", 3, BytesSyntaxException.Reason.CHARACTER),
+                new Malformed(BytesEncoding.BASE64, "中中中中", 9, BytesSyntaxException.Reason.CHARACTER),
+                new Malformed(BytesEncoding.BASE64, "😀😀😀😀", 12, BytesSyntaxException.Reason.CHARACTER),
+                new Malformed(BytesEncoding.BASE64, "\uD83D\uD83D\uDE00\uDE00A", 8, BytesSyntaxException.Reason.CHARACTER),
+                new Malformed(BytesEncoding.BASE32, "MZXW6Y==", 3, BytesSyntaxException.Reason.PADDING),
+                new Malformed(BytesEncoding.BASE32, "A======", 0, BytesSyntaxException.Reason.LENGTH),
+                new Malformed(BytesEncoding.BASE32, "A=======", 1, BytesSyntaxException.Reason.PADDING),
+                new Malformed(BytesEncoding.BASE16, "ab==", 2, BytesSyntaxException.Reason.CHARACTER));
+        for (Malformed m : texts) {
+            for (CharSequence text : new CharSequence[] {m.text, new StringBuilder(m.text)}) {
+                for (int limit = 0; limit < 14; limit++) {
+                    int held = limit;
+                    BytesParser exact = m.encoding.parser().length(limit).build();
+                    if (limit == m.count) {
+                        assertEquals(m.reason,
+                                assertThrows(BytesSyntaxException.class, () -> exact.parse(text), m.text).reason());
+                    } else {
+                        BytesConstraintException refused = assertThrows(BytesConstraintException.class,
+                                () -> exact.parse(text), m.text + " at " + held);
+                        assertEquals(Constraint.LENGTH, refused.constraint());
+                        assertEquals(m.count, refused.count(), m.text);
+                    }
+                    assertFalse(exact.isValid(text), m.text);
+                    assertTrue(exact.tryParse(text).isEmpty(), m.text);
+                    BytesParser most = m.encoding.parser().maxLength(limit).build();
+                    assertThrows(refusal(limit < m.count),
+                            () -> most.parse(text), m.text);
+                    BytesParser least = m.encoding.parser().minLength(limit).build();
+                    assertThrows(refusal(limit > m.count),
+                            () -> least.parse(text), m.text);
+                }
+            }
+        }
     }
 
     @Test
@@ -113,10 +165,10 @@ class ConfigurableParserTest {
                 () -> BytesEncoding.BASE32.parser().minLength(2).build().parse("MY======"));
         assertEquals(Constraint.MIN_LENGTH, refused.constraint());
         assertEquals(1, refused.count());
-        assertEquals("1 octets are fewer than minLength 2", refused.getMessage());
-        assertEquals("5 octets are more than maxLength 4", assertThrows(BytesConstraintException.class,
+        assertEquals("1 octets by the text's size are fewer than minLength 2", refused.getMessage());
+        assertEquals("5 octets by the text's size are more than maxLength 4", assertThrows(BytesConstraintException.class,
                 () -> BytesEncoding.BASE16.parser().maxLength(4).build().parse("aabbccddee")).getMessage());
-        assertEquals("3 octets are not length 32", assertThrows(BytesConstraintException.class,
+        assertEquals("3 octets by the text's size are not length 32", assertThrows(BytesConstraintException.class,
                 () -> BytesEncoding.BASE64.parser().length(32).build().parse("TWFu")).getMessage());
     }
 
@@ -225,6 +277,10 @@ class ConfigurableParserTest {
         assertFalse(parser.isValid(text), text);
         assertTrue(parser.tryParse(text).isEmpty(), text);
         assertEquals(Optional.of(expected), parser.violation(new byte[count]), text);
+    }
+
+    private static Class<? extends IllegalArgumentException> refusal(boolean byAnOption) {
+        return byAnOption ? BytesConstraintException.class : BytesSyntaxException.class;
     }
 
     private static void refusedNaming(BytesParser.Builder builder, String words) {

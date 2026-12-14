@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.IntUnaryOperator;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
@@ -24,10 +25,8 @@ import org.junit.jupiter.api.TestFactory;
  * The hub's conformance suite, which {@link HubSuite} reads, every case judged through each entry point of
  * {@link BytesEncoding} and {@link BytesParser}: whole and over a range, as a {@code String}, which base64 of 24
  * characters or more hands to {@code java.util.Base64}, and as a {@code CharBuffer}, which the library always scans;
- * through the caller's refusal function; and as octets where the text is ASCII.
- *
- * <p>The hub's formats read no octets, so its README says nothing of a length counted in octets; the library's octet
- * read counts its length in octets, and an ASCII text is the one whose octets and characters are the same count.
+ * through the caller's refusal function; and as the octets of its UTF-8, for every text that has one, which one that
+ * holds a lone surrogate has not.
  */
 class HubVectorsTest {
 
@@ -87,44 +86,33 @@ class HubVectorsTest {
         String buffer = BEFORE + text + AFTER;
         int from = BEFORE.length();
         int to = from + text.length();
+        IntUnaryOperator whole = index -> Case.codePoints(text, index);
+        IntUnaryOperator ranged = index -> Case.codePoints(text, index - from);
         List<Read> reads = new ArrayList<>(List.of(
-                new Read("parser.parse(String)", true, () -> parser.parse(text), 0),
-                new Read("parser.parse(CharBuffer)", false, () -> parser.parse(CharBuffer.wrap(text)), 0),
-                new Read("parser.parse(String, from, to)", true, () -> parser.parse(buffer, from, to), from),
+                new Read("parser.parse(String)", true, () -> parser.parse(text), whole),
+                new Read("parser.parse(CharBuffer)", false, () -> parser.parse(CharBuffer.wrap(text)), whole),
+                new Read("parser.parse(String, from, to)", true, () -> parser.parse(buffer, from, to), ranged),
                 new Read("parser.parse(CharBuffer, from, to)", false,
-                        () -> parser.parse(CharBuffer.wrap(buffer), from, to), from)));
+                        () -> parser.parse(CharBuffer.wrap(buffer), from, to), ranged)));
         if (c.options() == null) {
-            reads.add(new Read("encoding.parse(String)", true, () -> encoding.parse(text), 0));
+            reads.add(new Read("encoding.parse(String)", true, () -> encoding.parse(text), whole));
             reads.add(new Read("encoding.parse(StringBuilder)", true,
-                    () -> encoding.parse(new StringBuilder(text)), 0));
+                    () -> encoding.parse(new StringBuilder(text)), whole));
             reads.add(new Read("encoding.parse(CharBuffer, from, to)", false,
-                    () -> encoding.parse(CharBuffer.wrap(buffer), from, to), from));
-        }
-        boolean ascii = text.chars().allMatch(ch -> ch < 0x80);
-        byte[] octetBuffer = buffer.getBytes(StandardCharsets.US_ASCII);
-        if (ascii) {
-            reads.add(new Read("parser.parse(byte[], from, to)", true,
-                    () -> parser.parse(octetBuffer, from, to), from));
+                    () -> encoding.parse(CharBuffer.wrap(buffer), from, to), ranged));
         }
         for (Read read : reads) {
             read.judge(c, text, encoding, differences);
         }
-        refusing("parser.parse(String, from, to, destination, offset, refusal)", c, encoding, text, from,
+        refusing("parser.parse(String, from, to, destination, offset, refusal)", c, encoding, text, ranged,
                 (destination, refusal) -> parser.parse(buffer, from, to, destination, 1, refusal), differences);
-        if (ascii) {
-            refusing("parser.parse(byte[], from, to, destination, offset, refusal)", c, encoding, text, from,
-                    (destination, refusal) -> parser.parse(octetBuffer, from, to, destination, 1, refusal),
-                    differences);
-        }
         boolean accepts = c.accepted() != null;
         quiet("parser.tryParse", parser.tryParse(text), accepts, c, differences);
         quiet("parser.tryParse(from, to)", parser.tryParse(buffer, from, to), accepts, c, differences);
         same("parser.isValid", parser.isValid(text), accepts, differences);
         same("parser.isValid(from, to)", parser.isValid(buffer, from, to), accepts, differences);
-        if (ascii) {
-            quiet("parser.tryParse(byte[], from, to)", parser.tryParse(octetBuffer, from, to), accepts, c,
-                    differences);
-            same("parser.isValid(byte[], from, to)", parser.isValid(octetBuffer, from, to), accepts, differences);
+        if (StandardCharsets.UTF_8.newEncoder().canEncode(text)) {
+            octets(c, parser, text, differences);
         }
         if (c.options() == null) {
             quiet("encoding.tryParse", encoding.tryParse(text), accepts, c, differences);
@@ -138,12 +126,34 @@ class HubVectorsTest {
             }
             written(encoding, read, c.written(), differences);
         } else if (c.refused().constraint() != null) {
-            Optional<BytesConstraintException.Constraint> broken = parser.violation(encoding.parse(text));
-            if (broken.map(b -> !names(b, c.refused().constraint())).orElse(true)) {
+            // The options are judged before the form, so only some of these texts hold octets to ask of.
+            Optional<byte[]> held = encoding.tryParse(text);
+            Optional<BytesConstraintException.Constraint> broken = held.flatMap(parser::violation);
+            if (held.isPresent() && broken.map(b -> !names(b, c.refused().constraint())).orElse(true)) {
                 differences.add(HubSuite.differs("parser.violation", c.refused().constraint(), broken));
             }
         }
         return differences;
+    }
+
+    /** Every read of the octets of {@code text}'s UTF-8, as a range of more. */
+    private static void octets(Case c, BytesParser parser, String text, List<String> differences) {
+        byte[] buffer = (BEFORE + text + AFTER).getBytes(StandardCharsets.UTF_8);
+        int from = BEFORE.length();
+        int to = buffer.length - AFTER.length();
+        IntUnaryOperator characters = index -> {
+            if ((buffer[index] & 0xC0) == 0x80) {
+                throw new IllegalArgumentException("the index " + index + " is inside a character");
+            }
+            return (int) new String(buffer, from, index - from, StandardCharsets.UTF_8).codePoints().count();
+        };
+        boolean accepts = c.accepted() != null;
+        new Read("parser.parse(byte[], from, to)", true, () -> parser.parse(buffer, from, to), characters)
+                .judge(c, text, parser.encoding(), differences);
+        refusing("parser.parse(byte[], from, to, destination, offset, refusal)", c, parser.encoding(), text, characters,
+                (destination, refusal) -> parser.parse(buffer, from, to, destination, 1, refusal), differences);
+        quiet("parser.tryParse(byte[], from, to)", parser.tryParse(buffer, from, to), accepts, c, differences);
+        same("parser.isValid(byte[], from, to)", parser.isValid(buffer, from, to), accepts, differences);
     }
 
     /** A read into the caller's array that answers a refusal through the caller's function. */
@@ -154,16 +164,17 @@ class HubVectorsTest {
 
     /**
      * Asks {@code into} with a refusal function that records what it is handed, and holds the record to the case: the
-     * reason and index a syntax refusal names, counted from the start of the caller's text, or the option broken.
+     * reason and index a syntax refusal names, which {@code characters} counts in the text's code points, or the option
+     * broken.
      */
-    private static void refusing(String name, Case c, BytesEncoding encoding, String text, int offset, Into into,
-                                 List<String> differences) {
+    private static void refusing(String name, Case c, BytesEncoding encoding, String text, IntUnaryOperator characters,
+                                 Into into, List<String> differences) {
         String[] answered = {null};
         BytesRefusal refusal = new BytesRefusal() {
             @Override
             public int syntax(CharSequence buffer, int from, int to, BytesEncoding read, Reason reason,
                               int index) {
-                answered[0] = reason + (index < 0 ? "" : " at " + Case.codePoints(text, index - offset));
+                answered[0] = reason + (index < 0 ? "" : " at " + characters.applyAsInt(index));
                 return -1;
             }
 
@@ -174,7 +185,8 @@ class HubVectorsTest {
                 return -1;
             }
         };
-        byte[] destination = new byte[text.length() + 2];
+        // Read as octets or as characters, a text holds fewer octets than its UTF-8 has bytes.
+        byte[] destination = new byte[3 * text.length() + 2];
         int end;
         try {
             end = into.parse(destination, refusal);
@@ -200,8 +212,11 @@ class HubVectorsTest {
         }
     }
 
-    /** One raising entry point, and whether it may hand the text to {@code java.util.Base64}. */
-    private record Read(String name, boolean mayDecode, Supplier<byte[]> call, int offset) {
+    /**
+     * One raising entry point, whether it may hand the text to {@code java.util.Base64}, and what counts an index into
+     * the sequence it reads in the text's code points.
+     */
+    private record Read(String name, boolean mayDecode, Supplier<byte[]> call, IntUnaryOperator characters) {
 
         void judge(Case c, String text, BytesEncoding encoding, List<String> differences) {
             byte[] octets;
@@ -237,7 +252,7 @@ class HubVectorsTest {
             if (e.reason() == Reason.DECODER && mayDecode && mayBeTheDecoders(encoding, text)) {
                 return;
             }
-            Integer index = e.index() < 0 ? null : Case.codePoints(text, e.index() - offset);
+            Integer index = e.index() < 0 ? null : characters.applyAsInt(e.index());
             if (!e.reason().name().equals(expected.reason()) || !Objects.equals(index, expected.index())) {
                 differences.add(name + " refused " + e.reason() + (index == null ? "" : " at " + index)
                         + ", expected " + answer(c));

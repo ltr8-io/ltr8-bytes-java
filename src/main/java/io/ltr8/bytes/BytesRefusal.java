@@ -12,7 +12,8 @@ import io.ltr8.bytes.BytesSyntaxException.Reason;
  * <p>Each method receives the sequence and the range the parse was given, so that a function capturing nothing
  * serves every call and nothing is allocated for a refusal it handles. The sequence must not be retained past the
  * call. {@link #constraint} throws what {@link BytesParser#parse(CharSequence)} throws unless it is overridden, so
- * that a caller of a parser with no option set writes one lambda. {@link #throwing()} is the refusal whose
+ * that a refusal may be one lambda. Every parser has a limit on the number of octets, so a caller that must not be thrown
+ * at overrides it, whatever its options. {@link #throwing()} is the refusal whose
  * exceptions are those {@code parse} throws.
  */
 @FunctionalInterface
@@ -40,10 +41,11 @@ public interface BytesRefusal {
     }
 
     /**
-     * Answers octets the parser's options refuse: the text over {@code [from, to)} of {@code text} is of its
-     * encoding and holds {@code count} octets, which break {@code constraint}, whose option is {@code limit}: the
-     * first option in judging order they break. Nothing is written to the caller's array first; a refusal that
-     * accepts the octets reads them through the encoding's own parse.
+     * Answers a text whose number of octets the parser's options refuse: the size of the text over {@code [from, to)} of
+     * {@code text} says it holds {@code count} octets, which break {@code constraint}, whose option is {@code limit}: the
+     * first option in judging order they break. It is judged before the form, so the text may be none of the encoding.
+     * Nothing of an ASCII text is written to the caller's array first; a refusal that accepts the octets reads them
+     * through a parser that admits them.
      *
      * @return the parse's result
      * @throws BytesConstraintException unless overridden, as {@code parse} throws it

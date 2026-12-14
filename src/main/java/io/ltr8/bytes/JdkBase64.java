@@ -19,7 +19,7 @@ import java.util.Base64;
  * and count part of it, over what the caller keeps there. It encodes into the caller's array from index 0, and only
  * all of an array of octets; the room after the text stays as it was ({@code WriteTextTest} holds it). Anything else is
  * decoded or encoded into an array of the JDK's and copied across: an allocation the size of the result, which costs
- * less than the scan it saves at every length these paths are taken from.
+ * less than the scan or the write it saves, but for a whole {@code String} of 24 to 44 characters ({@link #SHORTEST}).
  */
 final class JdkBase64 {
 
@@ -83,37 +83,19 @@ final class JdkBase64 {
 
     /**
      * The octets of a {@code String}'s or a {@code StringBuilder}'s text whose length is a whole number of quanta, in
-     * the array the JDK decodes them into, which is faster than decoding them into one made here; or, where the JDK
-     * refuses them, null, or a {@link BytesSyntaxException} where {@code refuse}, for the reason
-     * {@link Rfc4648#refusedByTheJdk} gives.
+     * the array the JDK decodes them into, which is faster than decoding them into one made here.
+     *
+     * @throws IllegalArgumentException the JDK's own, where it refuses them
      */
-    static byte[] decode(BytesEncoding encoding, CharSequence text, int from, int to, boolean refuse) {
-        try {
-            return decoder(encoding).decode(octets(text, from, to));
-        } catch (IllegalArgumentException refused) {
-            if (refuse) {
-                long judged = Rfc4648.refusedByTheJdk(encoding, text, from, to);
-                BytesSyntaxException.Reason reason = Rfc4648.reason(judged);
-                throw reason == BytesSyntaxException.Reason.DECODER
-                        ? new BytesSyntaxException(encoding, refused, text, from, to)
-                        : new BytesSyntaxException(encoding, reason, Rfc4648.index(judged), text, from, to);
-            }
-            return null;
-        }
+    static byte[] decode(BytesEncoding encoding, CharSequence text, int from, int to) {
+        return decoder(encoding).decode(octets(text, from, to));
     }
 
-    /** {@link #decode(BytesEncoding, CharSequence, int, int, boolean)} of octets, each of them a character. */
-    static byte[] decode(BytesEncoding encoding, byte[] text, int from, int to, boolean refuse) {
-        try {
-            // The JDK sizes the array it decodes into to the octets, so the buffer wraps all of it.
-            return from == 0 && to == text.length ? decoder(encoding).decode(text)
-                    : decoder(encoding).decode(ByteBuffer.wrap(text, from, to - from)).array();
-        } catch (IllegalArgumentException refused) {
-            if (refuse) {
-                throw new BytesSyntaxException(encoding, refused, new Rfc4648.Octets(text), from, to);
-            }
-            return null;
-        }
+    /** {@link #decode(BytesEncoding, CharSequence, int, int)} of octets, each of them a character. */
+    static byte[] decode(BytesEncoding encoding, byte[] text, int from, int to) {
+        // The JDK sizes the array it decodes into to the octets, so the buffer wraps all of it.
+        return from == 0 && to == text.length ? decoder(encoding).decode(text)
+                : decoder(encoding).decode(ByteBuffer.wrap(text, from, to - from)).array();
     }
 
     /**

@@ -1,6 +1,7 @@
 package io.ltr8.bytes;
 
 import static io.ltr8.bytes.AllocationProbe.sink;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.nio.CharBuffer;
@@ -65,6 +66,12 @@ class BytesParseAllocationTest {
         ledger.none("isValid ranged", () -> sink = encoding.isValid(buffer, from, to));
         ledger.throwsAtMost("parse refused, a character", BytesSyntaxException.class,
                 () -> sink = encoding.parse(refused), copied ? 9_940 : 4_930);
+        String refusedBuffer = "x=" + refused + ";";
+        ledger.throwsAtMost("parse ranged refused, a character", BytesSyntaxException.class,
+                () -> sink = encoding.parse(refusedBuffer, from, to), copied ? 10_050 : 4_950);
+        StringBuilder refusedBuilder = new StringBuilder(refused);
+        ledger.throwsAtMost("parse StringBuilder refused, a character", BytesSyntaxException.class,
+                () -> sink = encoding.parse(refusedBuilder), copied ? 10_050 : 4_950);
         ledger.throwsAtMost("parse refused, the length", BytesSyntaxException.class,
                 () -> sink = encoding.parse(wrongLength), 4_890);
         ledger.atMost("tryParse refused, a character", () -> sink = encoding.tryParse(refused),
@@ -158,9 +165,10 @@ class BytesParseAllocationTest {
         // encoder is given a copy of a part of the array.
         boolean hex = encoding == BytesEncoding.BASE16;
         Runnable written = written(encoding, text);
-        beyond(ledger, !hex, "text", () -> sink = encoding.text(OCTETS), written, 100);
+        long copy = encoding == BytesEncoding.BASE32 ? 90 : 80;
+        beyond(ledger, !hex, "text", () -> sink = encoding.text(OCTETS), written, copy);
         beyond(ledger, !hex, "text ranged, the whole array", () -> sink = encoding.text(OCTETS, 0, OCTETS.length),
-                written, 100);
+                written, copy);
         beyond(ledger, !hex, "text ranged, 30 octets of the 32", () -> sink = encoding.text(OCTETS, 1, 31),
                 written(encoding, encoding.text(OCTETS, 1, 31)), 130);
     }
@@ -231,6 +239,30 @@ class BytesParseAllocationTest {
                 kibibyte.length, textDestination, 0));
         ledger.atMost("writeText, the whole array from offset 3", () -> isink = encoding.writeText(kibibyte, 0,
                 kibibyte.length, textDestination, 3), 1_870);
+    }
+
+    /**
+     * The JDK decodes into the caller's array only where the octets fill it, and otherwise into an array of its own,
+     * which is seen here as allocated. Its vector code may write over the room after the octets, and does on some
+     * processors alone, so no test of that room holds it on the others.
+     */
+    @ParameterizedTest
+    @EnumSource(value = BytesEncoding.class, names = {"BASE64", "BASE64URL"})
+    void anArrayWithRoomAfterTheOctetsIsNotTheJdksToDecodeInto(BytesEncoding encoding) {
+        byte[] held = octets(1024);
+        String text = encoding.text(held);
+        byte[] ascii = text.getBytes(StandardCharsets.ISO_8859_1);
+        byte[] exact = new byte[held.length];
+        byte[] longer = new byte[held.length + 1];
+        BytesRefusal throwing = BytesRefusal.throwing();
+        long filled = AllocationProbe.bytesPerCall(() -> isink = encoding.parse(text, 0, text.length(), exact, 0,
+                throwing));
+        long room = AllocationProbe.bytesPerCall(() -> isink = encoding.parse(text, 0, text.length(), longer, 0,
+                throwing));
+        assertTrue(room >= filled + held.length, room + " against " + filled);
+        long octetsRoom = AllocationProbe.bytesPerCall(() -> isink = encoding.parse(ascii, 0, ascii.length, longer, 0,
+                throwing));
+        assertTrue(octetsRoom >= held.length, octetsRoom + " bytes");
     }
 
     /** Answers every refusal -1, and captures nothing, so that a refusal it answers is the parse's alone. */

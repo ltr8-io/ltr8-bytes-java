@@ -28,7 +28,7 @@ class CallerRefusalTest {
 
     private static final BytesParser FOUR = BytesEncoding.BASE16.parser().maxLength(4).build();
 
-    /** One lambda serves a parser with no option set; a constraint, unanswered, is the library's exception. */
+    /** One lambda serves a refusal of the form; a constraint, unanswered, is the library's exception. */
     @Test
     void aSyntaxLambdaLeavesTheConstraintToTheLibrary() {
         BytesRefusal lambda = (text, from, to, encoding, reason, index) -> -100 - reason.ordinal();
@@ -133,7 +133,7 @@ class CallerRefusalTest {
         assertEquals("6 TWé= CHARACTER 3 é", handed.toString());
     }
 
-    /** The length, then the options, then the room in the array; nothing is written when the room is short. */
+    /** The options, then the length, then the room in the array; nothing is written when the room is short. */
     @Test
     void aShortArrayIsRefusedBeforeAnythingIsWritten() {
         for (BytesEncoding encoding : BytesEncoding.values()) {

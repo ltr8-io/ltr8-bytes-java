@@ -117,8 +117,43 @@ final class Rfc4648 {
     }
 
     /**
+     * The number of octets the options are judged on: what the text's size says it holds, whether or not it is of the
+     * encoding. The bytes of its UTF-8, less the {@code =} that end it, as many as the encoding may have, are characters
+     * of 6, 5 or 4 bits, and the whole octets they make are counted. It is {@link #count} for every text of the encoding.
+     * A text is read through for it, so it is asked of one about to be refused alone; octets are not.
+     *
+     * <p>Only a text past the greatest option by far makes more than an {@code int} holds, and the greatest
+     * {@code int} is answered for it.
+     */
+    static int counted(BytesEncoding encoding, CharSequence text, int from, int to) {
+        int most = switch (encoding) {
+            case BASE64, BASE64URL -> 2;
+            case BASE32 -> 6;
+            case BASE16 -> 0;
+        };
+        int end = to;
+        while (end > from && to - end < most && text.charAt(end - 1) == PAD) {
+            end--;
+        }
+        long bytes = end - from;
+        for (int i = from; i < end && !(text instanceof Octets); i++) {
+            char c = text.charAt(i);
+            if (c >= 0x800) {
+                bytes += 2;
+                if (Character.isHighSurrogate(c) && i + 1 < end && Character.isLowSurrogate(text.charAt(i + 1))) {
+                    i++;
+                }
+            } else if (c >= 0x80) {
+                bytes++;
+            }
+        }
+        int bits = encoding == BytesEncoding.BASE16 ? 4 : encoding == BytesEncoding.BASE32 ? 5 : 6;
+        return (int) Math.min(bytes * bits / 8, Integer.MAX_VALUE);
+    }
+
+    /**
      * Whether the text over {@code [from, to)} is of {@code encoding}: {@link #ADMITTED}, its octets written to
-     * {@code octets} from {@code at} where that is not null, or the refusal, which {@link #inCodePoints} judges again
+     * {@code octets} from {@code at} where that is not null, or the refusal, whose length {@link #refusal} judges again
      * before it is given. With that, the one judge of why a text is refused.
      */
     static long scan(BytesEncoding encoding, CharSequence text, int from, int to, byte[] octets, int at) {
@@ -139,36 +174,34 @@ final class Rfc4648 {
     }
 
     /**
-     * The refusal {@link #scan} answered, judged again with the length in code points, which a refusal states. A
-     * scan judges the length in UTF-16 units, so that a text of ASCII costs nothing more and a verdict alone is
-     * never counted: the two units differ only where the text holds a surrogate pair, which is refused in either.
-     * Before the first character beyond ASCII the scanner answers the same in either unit, so only the length need
-     * be judged again; the pair, outside every alphabet, ends the scan where the length in UTF-16 units is wrong.
+     * Why a text is refused, its length judged in code points, which a refusal states. Elsewhere a length is judged in
+     * the text's own units, UTF-16's or octets, so that an accepted text is never counted: the two differ only where the
+     * text is beyond ASCII, which is refused in either. Before the first character beyond ASCII the scanner answers the
+     * same in either unit, and that character, outside every alphabet, ends the scan where the length in the text's own
+     * units is wrong.
      */
-    static long inCodePoints(BytesEncoding encoding, CharSequence text, int from, int to, long scanned) {
-        boolean whole = (to - from) % encoding.quantum == 0;
-        if (whole == (codePoints(text, from, to) % encoding.quantum == 0)) {
-            return scanned;
-        }
-        return whole ? refusal(Reason.LENGTH, -1) : characters(encoding, text, from, to, null, 0);
+    static long refusal(BytesEncoding encoding, CharSequence text, int from, int to) {
+        return codePoints(text, from, to) % encoding.quantum != 0 ? refusal(Reason.LENGTH, -1)
+                : characters(encoding, text, from, to, null, 0);
     }
 
     /**
-     * The refusal of a text the JDK's decoder was handed and refused. The JDK was handed it for its length in UTF-16
-     * units, and a refusal's length is in code points, which a surrogate pair makes fewer: so a text not whole in them
-     * is refused for that, one shorter in them than the JDK is given is scanned for its reason and index, writing
+     * The refusal of a text the JDK's decoder was handed and refused. The JDK was handed it for its length in the text's
+     * own units, and a refusal's length is in code points, which a character beyond ASCII makes fewer: so a text not whole
+     * in them is refused for that, one shorter in them than the JDK is given is scanned for its reason and index, writing
      * nothing, and any other is the decoder's, {@link Reason#DECODER}.
      */
     static long refusedByTheJdk(BytesEncoding encoding, CharSequence text, int from, int to) {
-        int count = codePoints(text, from, to);
-        if (count % encoding.quantum != 0) {
-            return refusal(Reason.LENGTH, -1);
-        }
-        return count < JdkBase64.SHORTEST ? characters(encoding, text, from, to, null, 0)
+        return codePoints(text, from, to) < JdkBase64.SHORTEST ? refusal(encoding, text, from, to)
+                : codePoints(text, from, to) % encoding.quantum != 0 ? refusal(Reason.LENGTH, -1)
                 : refusal(Reason.DECODER, -1);
     }
 
-    private static int codePoints(CharSequence text, int from, int to) {
+    /** The characters of a refused text; of octets, those that do not continue one, as UTF-8 writes them. */
+    static int codePoints(CharSequence text, int from, int to) {
+        if (text instanceof Octets octets) {
+            return octets.characters(from, to);
+        }
         // A String counts its own code points without reading a text of Latin-1 alone, the usual refused text.
         return text instanceof String s ? s.codePointCount(from, to) : Character.codePointCount(text, from, to);
     }
@@ -497,6 +530,14 @@ final class Rfc4648 {
         @Override
         public char charAt(int index) {
             return (char) (octets[index] & 0xFF);
+        }
+
+        private int characters(int from, int to) {
+            int characters = 0;
+            for (int i = from; i < to; i++) {
+                characters += (octets[i] & 0xC0) != 0x80 ? 1 : 0;
+            }
+            return characters;
         }
 
         @Override
