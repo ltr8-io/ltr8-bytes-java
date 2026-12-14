@@ -59,19 +59,29 @@ public final class HubSuite {
     /**
      * What a hub's README lists for a format, which a case naming anything else breaches: each reason, read or
      * written, with whether it names an index where a text is read; and the constraints, those that are no option
-     * being rules of the format's parser.
+     * being rules of the format's parser. {@code writes} is whether the format writes: where it does, every text
+     * accepted has its {@code written}, and where it does not, none has.
      */
     public record Format(Set<String> options, Map<String, Boolean> reasons, Set<String> constraints,
-                         boolean whether) {
+                         boolean whether, boolean writes) {
 
         public Format(Set<String> options, Map<String, Boolean> reasons, Set<String> constraints) {
-            this(options, reasons, constraints, false);
+            this(options, reasons, constraints, false, true);
         }
 
         /** A format that answers only whether a text is of it: {@code accepted} is a boolean, and only options refuse. */
         public static Format whether(Set<String> options) {
-            return new Format(options, Map.of(), Set.of(), true);
+            return new Format(options, Map.of(), Set.of(), true, false);
         }
+
+        /** This format, which writes nothing. */
+        public Format writingNothing() {
+            return new Format(options, reasons, constraints, whether, false);
+        }
+    }
+
+    /** How many cases of the suite the port is asked, and how many each capability it lacks takes from it. */
+    public record Counts(int run, Map<String, Integer> skipped) {
     }
 
     /** A refusal: exactly one of a reason, with an index or none, a constraint, and the options. */
@@ -163,17 +173,20 @@ public final class HubSuite {
      * The tests of every file of {@code hub}'s suite, each case judged by {@code judge} but those a capability in
      * {@code lacks} marks, which are skipped, and a last test of the totals. {@code lacks} is the port's declarations,
      * which the hub's {@code docs/differences.md} states.
+     *
+     * <p>{@code counts} is what the suite at the pin comes to, so that a case lost on its way to the judge fails.
      */
-    public static List<DynamicTest> tests(String hub, Map<String, Format> formats, Set<String> lacks, Judge judge) {
-        return tests(hub, formats, c -> List.of(), lacks, judge);
+    public static List<DynamicTest> tests(String hub, Map<String, Format> formats, Set<String> lacks, Counts counts,
+                                          Judge judge) {
+        return tests(hub, formats, c -> List.of(), lacks, counts, judge);
     }
 
     /**
-     * As {@link #tests(String, Map, Set, Judge)}, where {@code marks} answers the capabilities of the hub's own that a
-     * case's content marks, as its README states them.
+     * As {@link #tests(String, Map, Set, Counts, Judge)}, where {@code marks} answers the capabilities of the hub's own
+     * that a case's content marks, as its README states them.
      */
     public static List<DynamicTest> tests(String hub, Map<String, Format> formats, Function<Case, List<String>> marks,
-                                          Set<String> lacks, Judge judge) {
+                                          Set<String> lacks, Counts counts, Judge judge) {
         long start = System.nanoTime();
         Path cases = casesDirectory(hub);
         String refused = version(cases);
@@ -216,6 +229,11 @@ public final class HubSuite {
                 fail(report + (totals.files != expected ? " of the " + expected + " the suite holds" : "")
                         + (faults.isEmpty() ? "" : "\n  " + String.join("\n  ", faults))
                         + (totals.run == 0 ? "\n  fault of the suite: no case in any file" : ""));
+            }
+            Counts counted = new Counts(totals.run, totals.skipped);
+            if (!counted.equals(counts)) {
+                fail(report + "\n  fault of the reader: it counts " + counted + ", and the suite at the pin comes to "
+                        + counts);
             }
         }));
         return tests;
@@ -465,6 +483,9 @@ public final class HubSuite {
                 : !answers.equals(List.of("refused")) && !answers.equals(List.of("accepted"))
                         && !answers.equals(List.of("accepted", "written"))) {
             faults.add(where + " holds " + subjects + " with " + answers + ", which the contract does not admit");
+        } else if (answers.contains("accepted") && answers.contains("written") != format.writes()) {
+            faults.add(where + (format.writes() ? " is accepted with no written, and its format writes"
+                    : " holds written, and its format writes nothing"));
         }
         String input = object.containsKey("input") ? text(object.get("input"), where + ": its input", faults) : null;
         byte[] octets = null;

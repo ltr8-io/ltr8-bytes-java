@@ -3,6 +3,7 @@ package io.ltr8.bytes;
 import io.ltr8.bytes.BytesSyntaxException.Reason;
 import io.ltr8.vectors.HubSuite;
 import io.ltr8.vectors.HubSuite.Case;
+import io.ltr8.vectors.HubSuite.Counts;
 import io.ltr8.vectors.HubSuite.Format;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
@@ -49,9 +50,12 @@ class HubVectorsTest {
         return new Format(LENGTHS, indexed, LENGTHS);
     }
 
+    /** What the suite at {@code SUITE_PIN} comes to: the cases asked, and none skipped. It changes with the pin. */
+    private static final Counts COUNTS = new Counts(3256, Map.of());
+
     @TestFactory
     List<DynamicTest> everyCaseOfTheHubsSuiteHolds() {
-        return HubSuite.tests("ltr8-bytes", FORMATS, Set.of(), HubVectorsTest::judge);
+        return HubSuite.tests("ltr8-bytes", FORMATS, Set.of(), COUNTS, HubVectorsTest::judge);
     }
 
     private static List<String> judge(Case c) {
