@@ -186,7 +186,8 @@ final class Rfc4648 {
      * the text's own units, UTF-16's or octets, so that an accepted text is never counted: the two differ only where the
      * text is beyond ASCII, which is refused in either. Before the first character beyond ASCII the scanner answers the
      * same in either unit, and that character, outside every alphabet, ends the scan where the length in the text's own
-     * units is wrong.
+     * units is wrong. So a scanner may be given a range that is no whole number of quanta, and reads none of what follows
+     * it ({@code OctetRangeTest}).
      */
     static long refusal(BytesEncoding encoding, CharSequence text, int from, int to) {
         return codePoints(text, from, to) % encoding.quantum != 0 ? refusal(Reason.LENGTH, -1)
@@ -290,9 +291,14 @@ final class Rfc4648 {
         return ADMITTED;
     }
 
-    /** An octet at a time, its two characters judged together: twice as fast as one character at a time. */
+    /**
+     * An octet at a time, its two characters judged together: twice as fast as one character at a time. A refused text is
+     * whole in characters and not always in its own units, octets or UTF-16's, so its last unit may have none after it.
+     * Where that one is reached, every unit before it is of the alphabet, so it counts no character and is refused.
+     */
     private static long base16(CharSequence text, int from, int to, byte[] octets, int at) {
-        for (int i = from; i < to; i += 2, at++) {
+        int paired = to - (to - from) % 2;
+        for (int i = from; i < paired; i += 2, at++) {
             char c = charAt(text, i);
             char d = charAt(text, i + 1);
             int high = c < BASE16_VALUES.length ? BASE16_VALUES[c] : -1;
@@ -304,7 +310,7 @@ final class Rfc4648 {
                 octets[at] = (byte) (high << 4 | low);
             }
         }
-        return ADMITTED;
+        return paired == to ? ADMITTED : refusal(Reason.CHARACTER, paired);
     }
 
     /** The length of the run of {@code =} that ends the text. */
