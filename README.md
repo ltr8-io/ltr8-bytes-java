@@ -33,6 +33,8 @@ of octets is judged before both (see [The limit on the number of octets](#the-li
 | `BASE32` | `A`-`Z` `2`-`7` | 8 | required: the run of `=` that ends the text is 0, 1, 3, 4 or 6 long | upper case only |
 | `BASE16` | `0`-`9` `A`-`F` `a`-`f` | 2 | none | either, mixed included; written in lower case |
 
+A minor version may add an encoding; a caller that matches every encoding keeps a default arm.
+
 - **Base64 and base64url** are judged from the left: a `=` that begins a quantum, or follows its first character, or
   follows its second without a second `=`, is refused, and so is any character after the padding. Each refuses the
   other's two characters (`+` `/` against `-` `_`).
@@ -52,6 +54,8 @@ A refusal is a `BytesSyntaxException` with a reason and an index into the caller
 | `PADDING` | padding that cannot end the text: in base64, misplaced within its quantum; in base32, a run of a length §6 has no quantum for | the quantum's first `=`; in base32 the run's first `=` |
 | `TRAILING` | a character after the padding, in base64 and base64url | the first character after it |
 | `DECODER` | base64 or base64url that `java.util.Base64` judged and refused; its exception is the cause | -1 |
+
+A minor version may add a reason; a caller that matches every reason keeps a default arm.
 
 A `parse` of base64 or base64url text of 24 characters or more held in a `String` or a `StringBuilder`, or of 64 or
 more held as octets, is decoded by `java.util.Base64` (see [Speed](#speed)) once its length is judged and the options
@@ -109,6 +113,7 @@ A text of more than 128 MiB of octets is a stream's, and no parser here reads it
 `constraint()` is `MAX_LENGTH`, whatever else is wrong with it, and a text not of the encoding with a
 `BytesSyntaxException`. `tryParse` and `isValid` answer the same for both. A caller that must tell them apart uses
 `parse`, or a `BytesRefusal`, whose `constraint` is called for the one and `syntax` for the other.
+A minor version may add a constraint; a caller that matches every constraint keeps a default arm.
 
 **The number is counted from the text's size**: the bytes of its UTF-8, less the `=` that end it, up to two in base64
 and base64url and six in base32, are so many characters of 6, 5 or 4 bits, and the whole octets they hold are counted.
