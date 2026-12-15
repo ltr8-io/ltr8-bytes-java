@@ -19,8 +19,11 @@ import java.lang.management.ManagementFactory;
  * link the call sites and initialise the classes, once per JVM.
  *
  * <p><b>Beyond the value</b> is a difference: the bytes of the call less the bytes of building the same value
- * directly, by its constructor or factory over fresh copies of the same strings, measured the same way. What is left
- * is what the call allocates and drops.
+ * directly, as the call builds it, measured the same way. What is left is what the call allocates and drops, and what
+ * the JDK spends on the value, which differs from one JDK to the next, cancels.
+ *
+ * <p>Each figure is asserted exactly: a ceiling lets a smaller figure go stale and a larger one pass. They hold for
+ * one object layout, which the build's {@code parseAllocation} task sets.
  */
 final class AllocationProbe {
 
@@ -65,9 +68,24 @@ final class AllocationProbe {
     }
 
     /**
-     * The claims of one test, each measured, printed and asserted as it is made. A ceiling is the measured figure
-     * with a quarter again of headroom, for another JDK's object layout.
+     * The frames below each measured call: the test runner's own stack is under them, and differs with its version,
+     * so the frames are made up to this many and a stack trace is the same size on every runner. A parameterized
+     * test's runner is some 145 frames deep. Every call is measured from here, not a thrown refusal alone, since a
+     * {@code tryParse} of base64 builds the JDK decoder's exception and drops it.
      */
+    static final int CALLER_DEPTH = 200;
+
+    private static long measured(Runnable work) {
+        return fromDepth(CALLER_DEPTH, () -> bytesPerCall(work));
+    }
+
+    private static long fromDepth(int depth, java.util.function.LongSupplier measure) {
+        int below = stackDepth();
+        assertTrue(below < depth, "the runner's stack is " + below + " frames deep, past " + depth);
+        return below + 1 == depth ? measure.getAsLong() : fromDepth(depth, measure);
+    }
+
+    /** The claims of one test, each measured, printed and asserted as it is made. */
     static final class Ledger {
 
         /** Prints the heading the rows that follow are read under. */
@@ -83,11 +101,9 @@ final class AllocationProbe {
             assertEquals(0, beyond, entry + " allocated " + beyond + " bytes beyond its value");
         }
 
-        /** A successful call that allocates its value and at most {@code ceiling} bytes besides. */
-        void beyondAtMost(String entry, Runnable call, Runnable value, long ceiling) {
-            long beyond = beyond(entry, call, value);
-            assertTrue(beyond <= ceiling, entry + " allocated " + beyond + " bytes beyond its value, over the "
-                    + ceiling + " claimed");
+        /** A successful call that allocates its value and {@code expected} bytes besides. */
+        void beyond(String entry, Runnable call, Runnable value, long expected) {
+            assertEquals(expected, beyond(entry, call, value), entry + ": bytes beyond its value");
         }
 
         /** A call that returns no value, or refuses without throwing, and allocates nothing. */
@@ -96,18 +112,33 @@ final class AllocationProbe {
             assertEquals(0, total, entry + " allocated " + total + " bytes");
         }
 
-        /** A call that returns no value, or refuses without throwing, and allocates at most {@code ceiling}. */
-        void atMost(String entry, Runnable call, long ceiling) {
-            long total = total(entry, call);
-            assertTrue(total <= ceiling, entry + " allocated " + total + " bytes, over the " + ceiling + " claimed");
+        /** A call that returns no value, or refuses without throwing, and allocates {@code expected} bytes. */
+        void exactly(String entry, Runnable call, long expected) {
+            assertEquals(expected, total(entry, call), entry + ": bytes");
         }
 
         /**
-         * A throwing form's refusal, at most {@code ceiling}: the exception, its message and its stack trace, the
-         * last growing with the caller's stack. The row reports the depth of the frame that calls the entry point,
-         * taken on the first call, which is not counted.
+         * A throwing form's refusal, {@code expected} bytes: the exception, its message and its stack trace, the
+         * last growing with the caller's stack, which is {@link AllocationProbe#CALLER_DEPTH} frames deep.
          */
-        void throwsAtMost(String entry, Class<? extends RuntimeException> refusal, Runnable call, long ceiling) {
+        void throwsExactly(String entry, Class<? extends RuntimeException> refusal, Runnable call, long expected) {
+            assertEquals(expected, thrown(entry, refusal, call), entry + ": bytes");
+        }
+
+        /**
+         * A throwing form's refusal that builds a value before it refuses, as a decode builds the JDK's text, and
+         * allocates {@code expected} bytes besides.
+         */
+        void throwsBeyond(String entry, Class<? extends RuntimeException> refusal, Runnable call, Runnable value,
+                long expected) {
+            long total = thrown(entry, refusal, call);
+            long own = measured(value);
+            System.out.printf("%-72s %6d %6d %6d%n", "  beyond the value it builds first", total, own, total - own);
+            assertEquals(expected, total - own, entry + ": bytes beyond the value it builds first");
+        }
+
+        /** The row reports the depth of the frame that calls the entry point, taken on the first call. */
+        private long thrown(String entry, Class<? extends RuntimeException> refusal, Runnable call) {
             assertThrows(refusal, call::run, entry);
             int[] callerDepth = new int[1];
             Runnable caught = () -> {
@@ -120,21 +151,21 @@ final class AllocationProbe {
                     sink = e;
                 }
             };
-            long total = bytesPerCall(caught);
+            long total = measured(caught);
             System.out.printf("%-72s %6d %6s %6d%n", entry + " [caller " + callerDepth[0] + " frames deep]", total,
                     "-", total);
-            assertTrue(total <= ceiling, entry + " allocated " + total + " bytes, over the " + ceiling + " claimed");
+            return total;
         }
 
         private long beyond(String entry, Runnable call, Runnable value) {
-            long total = bytesPerCall(call);
-            long own = bytesPerCall(value);
+            long total = measured(call);
+            long own = measured(value);
             System.out.printf("%-72s %6d %6d %6d%n", entry, total, own, total - own);
             return total - own;
         }
 
         private long total(String entry, Runnable call) {
-            long total = bytesPerCall(call);
+            long total = measured(call);
             System.out.printf("%-72s %6d %6s %6d%n", entry, total, "-", total);
             return total;
         }

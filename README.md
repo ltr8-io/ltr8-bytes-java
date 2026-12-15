@@ -190,46 +190,47 @@ reads in place. Each is measured.
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `BytesEncoding.parse`: base32, base16, and any text read in place | `byte[]` (48) | 0 | 3,936 for a character, 3,904 for the length | |
-| the same, base64 and base64url, a whole `String` | `byte[]` (48) | 64: the copy (1,384 for 1,024 octets) | 7,776 for a character (base64url 8 more): the copy, the JDK's exception and the library's (10,088 for 1,024 octets); 3,904 for the length (base64url 8 more) | |
-| the same, a range of a `String`, or a `StringBuilder` | `byte[]` (48) | 152: the range as a `String`, and its copy (2,792 for 1,024 octets) | 7,864 for a character (base64url 8 more): as above, and the `String` of the range | |
+| `BytesEncoding.parse`: base32, base16, and any text read in place | `byte[]` (48) | 0 | 5,312 for a character, 5,280 for the length | |
+| the same, base64 and base64url, a whole `String` | `byte[]` (48) | 64: the copy (1,384 for 1,024 octets) | 10,528 for a character (base64url 8 more): the copy, the JDK's exception and the library's (12,840 for 1,024 octets); 5,280 for the length (base64url 8 more) | |
+| the same, a range of a `String`, or a `StringBuilder` | `byte[]` (48) | 152: the range as a `String`, and its copy (2,792 for 1,024 octets) | 10,616 for a character (base64url 8 more): as above, and the `String` of the range | |
 | `BytesEncoding.tryParse`: base32, base16, and any text read in place | `Optional<byte[]>` | 16: the `Optional` | | 0 for the length; 48 for a character: the array, sized before the scan finds it |
-| the same, base64 and base64url, a whole `String` | `Optional<byte[]>` | 80: the copy and the `Optional` (1,400 for 1,024 octets) | | 0 for the length; 3,880 for a character: the copy and the JDK's exception, caught (6,192 for 1,024 octets) |
+| the same, base64 and base64url, a whole `String` | `Optional<byte[]>` | 80: the copy and the `Optional` (1,400 for 1,024 octets) | | 0 for the length; 5,256 for a character: the copy and the JDK's exception, caught (7,568 for 1,024 octets) |
 | the same, a range of a `String` | `Optional<byte[]>` | 168 | | |
 | `BytesEncoding.isValid` | `boolean` | 0 | | 0 |
 | `BytesParser.BASE64.parse` and the other three | `byte[]` (48) | as `BytesEncoding.parse` | as `BytesEncoding.parse` | |
 | the same, `.tryParse` | `Optional<byte[]>` | as `BytesEncoding.tryParse` | | as `BytesEncoding.tryParse` |
 | the same, `.isValid` | `boolean` | 0 | | 0 |
-| `length(16)` parser, `.parse` of 32 octets | | | 3,648 | |
+| `length(16)` parser, `.parse` of 32 octets | | | 5,024 | |
 | the same parser, `.tryParse` and `.isValid` | | | | 0: the count is refused before anything is copied or made |
 | the same parser, `.violation` | `Optional<Constraint>` | | | 0: one `Optional` held for each constraint |
-| `BytesEncoding.text`, base64, base64url and base32 | `String` (88 base64, 96 base32) | the text's length rounded up to 8, plus 16: the array it is built in, which `String` copies (64, 72); base64 of part of an array also copies the part (40 more for 30 of 32 octets) | | |
+| `BytesEncoding.text`, base64, base64url and base32 | `String` (88 base64, 96 base32) | base64: 0 beyond the JDK encoder's own `String`, but for part of an array, which it copies (48 for 30 of 32 octets); base32: the array it is built in, which `String` copies (72) | | |
 | the same, base16 | `String` (104) | 0: `HexFormat` builds the `String` on the array it writes | | |
 | `count`, of characters or of octets | `int` | 0 | | |
-| `parse` into the caller's array: base32, base16, and any text read in place | the end | 0 | 3,888 for a character | 0 with a refusal that captures nothing |
-| the same, base64 and base64url, a whole `String`, into an array its octets fill | the end | 64: the copy | 7,728 for a character (base64url 8 more) | 3,832: the copy and the JDK's exception |
-| the same, into an array with room after the octets, or from an offset | the end | 112: the copy and the JDK's array (2,424 for 1,024 octets) | | 3,880 |
+| `parse` into the caller's array: base32, base16, and any text read in place | the end | 0 | 5,264 for a character | 0 with a refusal that captures nothing |
+| the same, base64 and base64url, a whole `String`, into an array its octets fill | the end | 64: the copy | 10,480 for a character (base64url 8 more) | 5,208: the copy and the JDK's exception |
+| the same, into an array with room after the octets, or from an offset | the end | 112: the copy and the JDK's array (2,424 for 1,024 octets) | | 5,256 |
 | the same, a range of a `String` into the array from offset 3 | the end | 200: the range, its copy and the JDK's array | | |
 | the same, a `StringBuilder` into an array its octets fill | the end | 152 | | |
 | the `length(16)` parser, into the caller's array | | | | 0 with a refusal that captures nothing |
-| `parse(byte[], from, to)`, whole or ranged, below 64 characters | `byte[]` (48) | 0 | 3,952 for a character (base64url 8 more) | |
+| `parse(byte[], from, to)`, whole or ranged, below 64 characters | `byte[]` (48) | 0 | 5,328 for a character (base64url 8 more) | |
 | the same, octets the JDK decodes: 1,024, whole | `byte[]` (1,040) | 0 | | |
 | the same, ranged | `byte[]` (1,040) | 112: the JDK's two `ByteBuffer`s; the array they wrap is the value | | |
 | `tryParse(byte[], from, to)` | `Optional<byte[]>` | 16 | | 0 for the length; 48 for a character |
 | `isValid(byte[], from, to)` | `boolean` | 0 | | 0 |
 | `parse(byte[], ...)` into the caller's array, below 64 characters | the end | 0 | | 16: the `CharSequence` the refusal is handed |
-| the same, octets the JDK decodes: 1,024, whole, into an array they fill | the end | 0 | | 3,784 for a character: the JDK's exception and the `CharSequence` |
+| the same, octets the JDK decodes: 1,024, whole, into an array they fill | the end | 0 | | 5,160 for a character: the JDK's exception and the `CharSequence` |
 | the same, into an array with room after the octets, or from an offset | the end | 1,040: the JDK's array | | |
 | the same, ranged | the end | 1,152: the JDK's array and its two `ByteBuffer`s | | |
 | `writeText`: base32, base16, base64 of fewer than 24 octets, and all of an array written from index 0 | the end | 0 | | |
 | the same, base64 and base64url of part of an array or from an offset | the end | 168 for 30 octets, 1,496 for 1,024: the JDK's array and its two `ByteBuffer`s | | |
 
-Measured on JDK 25.0.2 (Oracle HotSpot, 64-bit, arm64), with compressed oops and class pointers and without compact
-object headers, **in the interpreter** (`-Xint`). The interpreter allocates exactly what the bytecode does, the same
-on every run; compiled code only allocates less. So each figure is the most a call allocates.
+Measured **in the interpreter** (`-Xint`), with compressed oops and class pointers and without compact object
+headers, the same on JDK 21 to 26 (and on 27, where `parseAllocation` turns compact headers off). The interpreter
+allocates exactly what the bytecode does, the same on every run; compiled code only allocates less. So each figure is
+the most a call allocates. A refusal that is thrown, or that the JDK throws and the library catches, is measured with
+its caller 200 frames deep, since its stack trace grows with the stack.
 
-`BytesParseAllocationTest` holds every figure, asserting zero where it is zero and otherwise a ceiling a quarter above
-it. `./gradlew parseAllocation` runs it, and `test` runs it.
+`BytesParseAllocationTest` asserts every figure exactly. `./gradlew parseAllocation` runs it, and `test` runs it.
 
 ## Speed
 
