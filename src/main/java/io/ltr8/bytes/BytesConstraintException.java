@@ -1,13 +1,13 @@
 package io.ltr8.bytes;
 
 /**
- * Thrown by {@link BytesParser#parse} when the parser's options refuse the number of octets the text's size says it
- * holds: a different type from {@link BytesSyntaxException} so that text not of the encoding and octets of the wrong
- * number are told apart. {@link #constraint()} names the option and {@link #count()} is the number refused; the message
- * is for reading, and may change.
+ * Thrown by {@link BytesParser#parse} when the parser's options refuse the number of octets the text's code points say
+ * it holds: a different type from {@link BytesSyntaxException} so that text not of the encoding and octets of the wrong
+ * number are told apart. {@link #constraint()} names the option and {@link #count()} is the number refused; the
+ * message is for reading, and may change.
  *
- * <p>The number is counted from the text's size and padding and is judged first, so the text may be none of the encoding,
- * and no octet is decoded.
+ * <p>The number is counted from the text's code points and padding and is judged first, so the text may be none of
+ * the encoding, and no octet is decoded.
  */
 public final class BytesConstraintException extends IllegalArgumentException {
 
@@ -33,7 +33,7 @@ public final class BytesConstraintException extends IllegalArgumentException {
     private final int count;
 
     BytesConstraintException(Constraint constraint, int count, long limit) {
-        super(count + " octets by the text's size " + switch (constraint) {
+        super(count + " octets by the text's code points " + switch (constraint) {
             case MIN_LENGTH -> "are fewer than minLength " + limit;
             case MAX_LENGTH -> "are more than maxLength " + limit;
             case LENGTH -> "are not length " + limit;
@@ -48,8 +48,9 @@ public final class BytesConstraintException extends IllegalArgumentException {
     }
 
     /**
-     * The number of octets refused, counted from the text's size: what a text of the encoding holds. A character beyond
-     * ASCII, which no encoding has, counts as many as its UTF-8 has bytes.
+     * The number of octets refused, counted from the text's code points: what a text of the encoding holds. A character
+     * beyond ASCII, which no encoding has, counts one, as every code point does; octets that are no UTF-8 count one
+     * for each maximal subpart of an ill-formed sequence.
      */
     public int count() {
         return count;

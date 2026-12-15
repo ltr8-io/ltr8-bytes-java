@@ -29,14 +29,13 @@ public interface BytesRefusal {
     int syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason, int index);
 
     /**
-     * Answers text that {@link java.util.Base64} judged and refused, as {@link Reason#DECODER} says: {@code refused}
-     * is the JDK's exception, which {@code parse} makes its exception's cause. Unless overridden, it is
+     * Answers text that {@link java.util.Base64} judged and refused, as {@link Reason#DECODER} says. The JDK's
+     * exception is not given, since its message names a character of the text. Unless overridden, it is
      * {@link #syntax} of {@link Reason#DECODER} at index -1.
      *
      * @return the parse's result
      */
-    default int decoder(CharSequence text, int from, int to, BytesEncoding encoding,
-            IllegalArgumentException refused) {
+    default int decoder(CharSequence text, int from, int to, BytesEncoding encoding) {
         return syntax(text, from, to, encoding, Reason.DECODER, -1);
     }
 
@@ -56,7 +55,7 @@ public interface BytesRefusal {
 
     /**
      * The refusal that throws a {@link BytesSyntaxException} for text not of the encoding and a
-     * {@link BytesConstraintException} for octets the options refuse, each with the reason, index, cause, constraint,
+     * {@link BytesConstraintException} for octets the options refuse, each with the reason, index, constraint,
      * count and message {@link BytesParser#parse(CharSequence)} gives, and returns nothing.
      */
     static BytesRefusal throwing() {

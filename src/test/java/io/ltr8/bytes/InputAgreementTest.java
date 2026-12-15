@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.bytes.BytesConstraintException.Constraint;
 import io.ltr8.bytes.BytesSyntaxException.Reason;
-import java.io.ByteArrayOutputStream;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -20,11 +19,11 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Every form agrees with {@link BytesParser#parse(CharSequence)} on every verdict, over a {@code String}, a
- * {@code StringBuilder}, a {@link CharBuffer} and the octets of the text's UTF-8 in a {@code byte[]}, whole and as a range
- * of a larger buffer, with no option set and with options: the octets, or the refusal's type, reason, index, constraint
- * and count, and its message where the text is the same held either way, as ASCII is. {@link Reason#DECODER} is given only
- * where {@link JdkBase64} decodes that kind of text ({@link ReasonTest} says exactly where), and a {@code CharBuffer},
- * which is always scanned, gives the reason and index of every other.
+ * {@code StringBuilder}, a {@link CharBuffer} and the octets of the text's UTF-8, where it has one, in a {@code byte[]},
+ * whole and as a range of a larger buffer, with no option set and with options: the octets, or the refusal's type,
+ * reason, index, constraint and count, and its message where the text is the same held either way, as ASCII is.
+ * {@link Reason#DECODER} is given only where {@link JdkBase64} decodes that kind of text ({@link ReasonTest} says exactly
+ * where), and a {@code CharBuffer}, which is always scanned, gives the reason and index of every other.
  */
 class InputAgreementTest {
 
@@ -94,6 +93,8 @@ class InputAgreementTest {
             assertEquals(-1, count, text);
         }
         boolean ascii = text.chars().allMatch(c -> c < 0x80);
+        // A text that holds a lone surrogate has no UTF-8, and its octets would be read as another text's.
+        boolean utf8 = StandardCharsets.UTF_8.newEncoder().canEncode(text);
         byte[] octets = octets(text);
         if (ascii) {
             assertEquals(count, encoding.count(octets, 0, octets.length), text);
@@ -132,7 +133,7 @@ class InputAgreementTest {
                 assertRecorded(parser, expected, sequence, at, end, offset, count);
             }
             int octetsFrom = octets(before).length;
-            for (byte[] array : List.of(octets, bufferOctets)) {
+            for (byte[] array : utf8 ? List.of(octets, bufferOctets) : List.<byte[]>of()) {
                 int at = array == octets ? 0 : octetsFrom;
                 int end = at + octets.length;
                 boolean worded = ascii && ofOctets.reason != Reason.DECODER;
@@ -157,7 +158,9 @@ class InputAgreementTest {
         if (parser.length().isEmpty() && parser.minLength().isEmpty()) {
             BytesEncoding facade = parser.encoding();
             assertEquals(asString, outcome(() -> facade.parse(text)), text);
-            assertEquals(admitted, facade.isValid(octets, 0, octets.length), text);
+            if (utf8) {
+                assertEquals(admitted, facade.isValid(octets, 0, octets.length), text);
+            }
             assertEquals(asString, into(ascii, 0, count, destination -> facade.parse(text, 0, text.length(),
                     destination, 0, BytesRefusal.throwing())), text);
         }
@@ -239,19 +242,9 @@ class InputAgreementTest {
         }
     }
 
-    /** The octets of {@code text}'s UTF-8, and of a lone surrogate, which has none, the three its form would have. */
+    /** The octets of {@code text}'s UTF-8; a lone surrogate's are the JDK's {@code ?}, and are never read. */
     private static byte[] octets(String text) {
-        ByteArrayOutputStream octets = new ByteArrayOutputStream();
-        text.codePoints().forEach(c -> {
-            if (Character.getType(c) == Character.SURROGATE) {
-                octets.write(0xED);
-                octets.write(c >> 6 & 0x3F | 0x80);
-                octets.write(c & 0x3F | 0x80);
-            } else {
-                octets.writeBytes(Character.toString(c).getBytes(StandardCharsets.UTF_8));
-            }
-        });
-        return octets.toByteArray();
+        return text.getBytes(StandardCharsets.UTF_8);
     }
 
     /** Valid texts of every count to 200 octets, each changed at a place or two, and random texts. */

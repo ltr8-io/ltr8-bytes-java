@@ -141,6 +141,62 @@ class LengthLimitTest {
         assertTrue(text.read <= text.length + 2 * 8, () -> text.read + " characters were read");
     }
 
+    /**
+     * A text refused for its form is read once, for its length in code points, and not again for the options where its
+     * length in units settles them.
+     */
+    @ParameterizedTest
+    @EnumSource(BytesEncoding.class)
+    void aTextRefusedForItsFormIsNotReadForTheOptions(BytesEncoding encoding) {
+        int length = 1 << 20;
+        for (BytesParser parser : new BytesParser[] {encoding.parser().build(), encoding.parser().minLength(4).build(),
+                encoding.parser().maxLength(length).build()}) {
+            Counted text = new Counted('$', length);
+            assertThrows(BytesSyntaxException.class, () -> parser.parse(text));
+            assertTrue(text.read <= length + 64, () -> text.read + " characters were read");
+        }
+    }
+
+    /** The bounds settle the option from the length in units, so the count the refusal reports is the one read. */
+    @ParameterizedTest
+    @EnumSource(BytesEncoding.class)
+    void aTextAnOptionRefusesIsReadOnceForItsCount(BytesEncoding encoding) {
+        int length = 1 << 20;
+        Counted text = new Counted('\u00E9', length);
+        assertEquals(Constraint.LENGTH, assertThrows(BytesConstraintException.class,
+                () -> encoding.parser().length(4).build().parse(text)).constraint());
+        assertTrue(text.read <= length + 2 * 8, () -> text.read + " characters were read");
+    }
+
+    /** {@code first}, then {@code length - 1} of {@code A}, a character of every encoding, each read counted. */
+    private static final class Counted implements CharSequence {
+
+        private final char first;
+        private final int length;
+        private long read;
+
+        Counted(char first, int length) {
+            this.first = first;
+            this.length = length;
+        }
+
+        @Override
+        public int length() {
+            return length;
+        }
+
+        @Override
+        public char charAt(int index) {
+            read++;
+            return index == 0 ? first : 'A';
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            throw new AssertionError("a text was copied to judge it");
+        }
+    }
+
     /** The one character, {@code length} times. */
     private record Same(char character, int length) implements CharSequence {
 
@@ -155,12 +211,15 @@ class LengthLimitTest {
         }
     }
 
-    /** The bits of 400,000,000 characters pass an {@code int}, and so do the octets of 1,000,000,000 of three bytes. */
+    /**
+     * The bits of 400,000,000 characters pass an {@code int}, and so do those of 1,000,000,000 characters of three octets
+     * of UTF-8, each counted one code point.
+     */
     @Test
     void theNumberOfOctetsOfTheLongestTextsDoesNotOverflow() {
         refused(300_000_000, assertThrows(BytesConstraintException.class,
                 () -> BytesParser.BASE64.parse(new Same('A', 400_000_000))));
-        refused(Integer.MAX_VALUE, assertThrows(BytesConstraintException.class,
+        refused(750_000_000, assertThrows(BytesConstraintException.class,
                 () -> BytesParser.BASE64.parse(new Same('\u4E2D', 1_000_000_000))));
     }
 

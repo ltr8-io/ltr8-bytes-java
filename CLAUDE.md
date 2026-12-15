@@ -2,7 +2,9 @@
 
 A Java library, `io.ltr8.bytes`, for the base encodings of RFC 4648: base64, base64url, base32 and base16. Its runtime
 dependencies are of the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside the family.
-It has none.
+It has one, ltr8-unicode-units (`io.ltr8:ltr8-unicode-units` 1.0.0, module `io.ltr8.unicode.units`): a refused
+text's length in code points is that library's, and this one holds no copy of it. Where the JDK answers
+that question alike and faster, ltr8-unicode-units takes the JDK's answer itself; this library does not go round it.
 
 The value is the octets, a `byte[]`: the JDK's type, so the library defines none. `BytesEncoding` names the four
 encodings and reads text, a `CharSequence` or ASCII octets, to octets and writes octets back, and `BytesParser` judges
@@ -161,11 +163,17 @@ Each is easy to break silently; the test that holds it is named.
   as characters or as octets. Before a text is read its length is judged in its own units, UTF-16's or octets, so that
   an accepted text is never counted; a text refused is counted again in code points, by the scanner or where
   `java.util.Base64` refused it, before a reason is given (`ReasonTest.theLengthIsCountedInCodePointsOnEveryPath`,
-  `InputAgreementTest`). The JDK takes text whose padding is missing, so it never sees a length that is not whole in
-  the text's own units (`ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).
+  `InputAgreementTest`). Octets are counted by ltr8-unicode-units, each maximal subpart of an ill-formed sequence one;
+  the JDK's UTF-8 decoder is not alike, since it writes one U+FFFD for the first two octets of an encoded surrogate
+  (`OctetRangeTest`, `HubVectorsTest`'s `no-utf8`). The JDK takes text whose padding is missing, so it never sees a
+  length that is not whole in the text's own units (`ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).
 - **A read of a range reads nothing outside it.** A refused text is whole in characters and may not be in its own
   units, octets or UTF-16's, so a scanner that takes more than one unit at a time asks whether the last is there
   (`OctetRangeTest`, over octets that are no UTF-8).
+- **A refusal holds nothing of the text, and is safe to log**, as every port's does: base64 is how keys and tokens
+  travel. Its message states the reason, the index and the text's length or count, and quotes nothing; it has no cause,
+  and `BytesRefusal.decoder` is not given the JDK's exception, whose message names a character of the text
+  (`RefusalHoldsNothingOfTheTextTest`, `ReasonTest.theMessageNamesTheEncodingTheIndexAndTheLength`).
 - **The JDK's decoder accepts exactly what the scanner accepts.** It is taken for speed alone, so a text it reads
   differently from the scanner is a defect; its refusal is `DECODER` at no index, the one difference the hub's
   `docs/differences.md` lists (`JdkPathTest`, `ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).
@@ -185,9 +193,11 @@ Each is easy to break silently; the test that holds it is named.
   `CharSequenceInputTest`).
 - **The options are judged before the form, on the number of octets the text's size says it holds**, in the order
   minimum, maximum, exact length; `build()` refuses options that admit nothing (`ConfigurableParserTest`,
-  `ConstraintEquivalenceTest`, `LengthLimitTest`). The number counts UTF-8 bytes, and is counted only for a text about
-  to be refused: an accepted text is ASCII, so its own units tell it. A text an option refuses in its own units is
-  refused with no more of it read, and no array is made (`LengthLimitTest`, `BytesParseAllocationTest`).
+  `ConstraintEquivalenceTest`, `LengthLimitTest`). The number counts code points, as every limit of the library's own
+  does, and is counted only for a text about to be refused: an accepted text is ASCII, so its own units tell it. A
+  text an option refuses in its own units is refused with no more of it read, and no array is made (`LengthLimitTest`,
+  `BytesParseAllocationTest`). A thrown refusal is not read for the options where the range of code points its units
+  allow settles them, and is otherwise counted once, never by a bound and then a count (`LengthLimitTest`).
 - **Every read has a limit**, 16 MiB of octets unless an option sets another, and 128 MiB at most. The suite holds no
   text of either size, so this port's tests do (`LengthLimitTest`).
 - **A parse into the caller's array judges the options, the length and the room before it writes**: an array too
@@ -195,10 +205,13 @@ Each is easy to break silently; the test that holds it is named.
 - **Every verdict and every text written is `LegacyBytesCodec`'s**, the test oracle of a length check, then
   `java.util.Base64`, a scan for base32 and `HexFormat`; it is never fixed, and where it is wrong the library
   reproduces it under a reason of its own (`EquivalenceTest`).
-- **The allocation figures the README states hold**, measured in the interpreter: exactly where a figure is zero, and
-  otherwise under a ceiling above it (`BytesParseAllocationTest`, run by `parseAllocation`). The value a call is
-  measured against is built as the call builds it, so that what the JDK spends on it cancels.
-- **The public surface is exactly the settled one**, the module requiring nothing but `java.base`
-  (`PublicSurfaceTest`).
+- **The allocation figures the README states hold**, measured in the interpreter, each exactly
+  (`BytesParseAllocationTest`, run by `parseAllocation`). The value a call is measured against is built as the call
+  builds it, so that what the JDK spends on it cancels. They are of one object layout, which `parseAllocation` sets,
+  since JDK 27's default differs, and every call is measured from a stack made up to a fixed depth, since a refusal's
+  stack trace grows with the runner's, which is not. A refusal's message is built without `String.format`, whose
+  `Formatter` allocates differently on each JDK.
+- **The public surface is exactly the settled one**, the module requiring `java.base` and `io.ltr8.unicode.units`
+  alone, neither transitively (`PublicSurfaceTest`).
 - **Every case of the hub's suite runs and passes, skipping none** (`HubVectorsTest`). A failing case is a defect of
   the library or of the case, and either is a hub issue; neither the reader nor the case is bent to pass.

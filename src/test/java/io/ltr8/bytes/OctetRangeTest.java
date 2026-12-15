@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.bytes.BytesConstraintException.Constraint;
 import io.ltr8.bytes.BytesSyntaxException.Reason;
+import io.ltr8.unicode.units.CodePoints;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -21,9 +22,10 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * A read of a range reads nothing outside it, and refuses what is no text by the library's own refusal alone. A refused
- * text's length is judged in characters, of which an octet from 80 to BF is none, so a range of another number of octets
- * than whole quanta is scanned too. In an array that is the range and no more, an index outside it raises; in larger
- * arrays that differ about the range, an octet read from outside could change an answer.
+ * text's length is judged in characters, as UTF-8 decodes the octets, each maximal subpart of an ill-formed sequence
+ * one, so a range of another number of octets than whole quanta is scanned too. In an array that is the range and no
+ * more, an index outside it raises; in larger arrays that differ about the range, an octet read from outside could
+ * change an answer.
  */
 class OctetRangeTest {
 
@@ -112,25 +114,31 @@ class OctetRangeTest {
 
     @Test
     void anOddNumberOfOctetsThatIsAnEvenNumberOfCharactersIsRefusedInBase16() {
-        for (String[] each : new String[][] {{"303464626266bf", "CHARACTER 6"}, {"80", "CHARACTER 0"},
-                {"303480", "CHARACTER 2"}, {"308030", "CHARACTER 1"}, {"803030", "CHARACTER 0"},
-                {"30343080", "LENGTH -1"}}) {
+        for (String[] each : new String[][] {{"3034646262e282", "CHARACTER 5"}, {"e282", "LENGTH -1"},
+                {"30e282", "CHARACTER 1"}, {"e28230", "CHARACTER 0"}, {"303430f09f98", "CHARACTER 3"},
+                {"30343080", "CHARACTER 3"}, {"80", "LENGTH -1"}, {"3080e282", "LENGTH -1"}}) {
             String answer = readEverywhere(BytesEncoding.BASE16, HexFormat.of().parseHex(each[0]));
             assertEquals(each[1], answer.substring(0, answer.indexOf(',')), each[0]);
         }
     }
 
-    /** A whole quantum and octets that continue a character, or a short one and as many as fill it, in any place. */
+    /**
+     * Characters cut short, each of two or three octets and one character, in any place of a whole quantum, a short
+     * one, and one they fill.
+     */
     @ParameterizedTest
     @EnumSource(BytesEncoding.class)
-    void octetsThatCountNoCharacterAreRefusedWhereverTheyStand(BytesEncoding encoding) {
-        for (String text : List.of("", "AA", "AA==", "AAA=", "AAAA", "AA======", "AAAAAAA=", "AAAAAAAA")) {
-            for (int more = 1; more <= 9; more++) {
-                for (int at = 0; at <= text.length(); at++) {
-                    byte[] octets = (text.substring(0, at) + "\u0080".repeat(more) + text.substring(at))
-                            .getBytes(StandardCharsets.ISO_8859_1);
-                    String answer = readEverywhere(encoding, octets);
-                    assertEquals(text.length() % encoding.quantum != 0, answer.startsWith("LENGTH"), answer);
+    void octetsOfACharacterCutShortCountOneWhereverTheyStand(BytesEncoding encoding) {
+        for (String cut : List.of("\u00E2\u0082", "\u00F0\u009F\u0098", "\u00F0\u009F")) {
+            for (String text : List.of("", "AA", "AA==", "AAA=", "AAAA", "AA======", "AAAAAAA=", "AAAAAAAA")) {
+                for (int more = 1; more <= 9; more++) {
+                    for (int at = 0; at <= text.length(); at++) {
+                        byte[] octets = (text.substring(0, at) + cut.repeat(more) + text.substring(at))
+                                .getBytes(StandardCharsets.ISO_8859_1);
+                        String answer = readEverywhere(encoding, octets);
+                        assertEquals((text.length() + more) % encoding.quantum != 0, answer.startsWith("LENGTH"),
+                                answer);
+                    }
                 }
             }
         }
@@ -164,10 +172,8 @@ class OctetRangeTest {
                     Arrays.fill(octets, length - pads, length, (byte) '=');
                 }
                 String answer = readEverywhere(encoding, octets);
-                int characters = 0;
-                for (byte octet : octets) {
-                    characters += octet < (byte) 0xC0 ? 0 : 1;
-                }
+                // Not the JDK's decoder, which writes one U+FFFD for the first two octets of an encoded surrogate.
+                int characters = CodePoints.length(octets);
                 assertEquals(characters % encoding.quantum != 0, answer.startsWith("LENGTH"), () -> hex(octets));
                 reasons.add(answer.split(" ")[0]);
             }

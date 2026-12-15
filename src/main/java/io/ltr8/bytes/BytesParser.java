@@ -16,7 +16,7 @@ import java.util.stream.Stream;
  * of more than 16 MiB of octets is refused</b>, 16,777,216, unless {@link Builder#maxLength} sets another limit, of 128 MiB
  * at most, or {@link Builder#length} an exact number. The limit is this library's own and no standard's.
  *
- * <p>The number is counted from the text's size and padding, and is judged before the text's form, in the order
+ * <p>The number is counted from the text's code points and padding, and is judged before the text's form, in the order
  * {@link Constraint} declares, the bounds before the exact length. So a text an option refuses is refused for that,
  * whatever else is wrong with it, and before an octet is decoded.
  *
@@ -96,7 +96,7 @@ public final class BytesParser {
             try {
                 return JdkBase64.decode(encoding, text, from, to);
             } catch (IllegalArgumentException refused) {
-                refused(text, from, to, BytesRefusal.throwing(), refused);
+                refusedByTheJdk(text, from, to, BytesRefusal.throwing());
             }
         }
         byte[] octets = count < 0 ? NOWHERE : new byte[count];
@@ -176,7 +176,7 @@ public final class BytesParser {
             try {
                 return JdkBase64.decode(encoding, text, from, to);
             } catch (IllegalArgumentException refused) {
-                refused(new Octets(text), from, to, BytesRefusal.throwing(), refused);
+                refusedByTheJdk(new Octets(text), from, to, BytesRefusal.throwing());
             }
         }
         byte[] octets = count < 0 ? NOWHERE : new byte[count];
@@ -273,9 +273,8 @@ public final class BytesParser {
             BytesRefusal refusal) {
         Objects.checkFromIndexSize(offset, count, destination.length);
         if (JdkBase64.decodes(encoding, text, from, to)) {
-            IllegalArgumentException refused = JdkBase64.decode(encoding, text, from, to, count, destination,
-                    offset);
-            return refused == null ? offset + count : refused(text, from, to, refusal, refused);
+            return JdkBase64.decode(encoding, text, from, to, count, destination, offset) ? offset + count
+                    : refusedByTheJdk(text, from, to, refusal);
         }
         return Rfc4648.scan(encoding, text, from, to, destination, offset) == Rfc4648.ADMITTED ? offset + count
                 : refused(text, from, to, refusal);
@@ -292,9 +291,8 @@ public final class BytesParser {
             BytesRefusal refusal) {
         Objects.checkFromIndexSize(offset, count, destination.length);
         if (JdkBase64.decodes(encoding, from, to)) {
-            IllegalArgumentException refused = JdkBase64.decode(encoding, text, from, to, count, destination,
-                    offset);
-            return refused == null ? offset + count : refused(new Octets(text), from, to, refusal, refused);
+            return JdkBase64.decode(encoding, text, from, to, count, destination, offset) ? offset + count
+                    : refusedByTheJdk(new Octets(text), from, to, refusal);
         }
         return Rfc4648.admits(encoding, text, from, to, destination, offset) ? offset + count
                 : refusal == NONE ? -1 : refused(new Octets(text), from, to, refusal);
@@ -308,22 +306,22 @@ public final class BytesParser {
         if (refusal == NONE) {
             return -1;
         }
-        int count = Rfc4648.counted(encoding, text, from, to);
-        Constraint broken = judge(count);
+        int count = counted(text, from, to);
+        Constraint broken = count < 0 ? null : judge(count);
         return broken != null ? refusal.constraint(text, from, to, broken, count, limit(broken))
                 : report(text, from, to, refusal, Rfc4648.refusal(encoding, text, from, to));
     }
 
-    /** {@link #refused(CharSequence, int, int, BytesRefusal)} of a text the JDK's decoder refused, as {@code byTheJdk}. */
-    private int refused(CharSequence text, int from, int to, BytesRefusal refusal, IllegalArgumentException byTheJdk) {
-        int count = Rfc4648.counted(encoding, text, from, to);
-        Constraint broken = judge(count);
+    /** {@link #refused(CharSequence, int, int, BytesRefusal)} of a text the JDK's decoder refused. */
+    private int refusedByTheJdk(CharSequence text, int from, int to, BytesRefusal refusal) {
+        int count = counted(text, from, to);
+        Constraint broken = count < 0 ? null : judge(count);
         if (broken != null) {
             return refusal.constraint(text, from, to, broken, count, limit(broken));
         }
         long judged = Rfc4648.refusedByTheJdk(encoding, text, from, to);
         return Rfc4648.reason(judged) == BytesSyntaxException.Reason.DECODER
-                ? refusal.decoder(text, from, to, encoding, byTheJdk) : report(text, from, to, refusal, judged);
+                ? refusal.decoder(text, from, to, encoding) : report(text, from, to, refusal, judged);
     }
 
     private int report(CharSequence text, int from, int to, BytesRefusal refusal, long scanned) {
@@ -331,6 +329,18 @@ public final class BytesParser {
             throw new IllegalStateException("a text the scanner admits was refused as " + encoding.label);
         }
         return refusal.syntax(text, from, to, encoding, Rfc4648.reason(scanned), Rfc4648.index(scanned));
+    }
+
+    /**
+     * The number of octets a refused text's code points count, or -1 where its length in its own units shows that no
+     * option can break, which reads none of it. Any other text is counted once, which a refusal needs for its count
+     * wherever an option breaks. One that no option breaks then holds no more code points than they admit: n of them
+     * are read in at most 4n octets, or 2n UTF-16 units.
+     */
+    private int counted(CharSequence text, int from, int to) {
+        long within = Rfc4648.countedWithin(encoding, text, from, to);
+        return judge((int) (within >>> 32)) == null && judge((int) within) == null ? -1
+                : Rfc4648.counted(encoding, text, from, to);
     }
 
     private Constraint judge(int count) {

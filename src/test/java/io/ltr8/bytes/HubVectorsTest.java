@@ -1,6 +1,7 @@
 package io.ltr8.bytes;
 
 import io.ltr8.bytes.BytesSyntaxException.Reason;
+import io.ltr8.unicode.units.CodePoints;
 import io.ltr8.vectors.HubSuite;
 import io.ltr8.vectors.HubSuite.Case;
 import io.ltr8.vectors.HubSuite.Counts;
@@ -308,12 +309,13 @@ class HubVectorsTest {
         return encoding.quantum == 4 && characters >= 24 && characters % 4 == 0;
     }
 
-    /** The same of octets: 64 of them or more, and a whole number of quanta both in octets and in characters. */
+    /**
+     * The same of octets: 64 of them or more, and a whole number of quanta both in octets and in characters, each
+     * maximal subpart of an ill-formed sequence one. The JDK's decoder is not asked: it writes one U+FFFD for the
+     * first two octets of an encoded surrogate.
+     */
     private static boolean mayBeTheDecoders(BytesEncoding encoding, byte[] text, int from, int to) {
-        int characters = 0;
-        for (int i = from; i < to; i++) {
-            characters += (text[i] & 0xC0) == 0x80 ? 0 : 1;
-        }
+        int characters = CodePoints.length(text, from, to);
         return encoding.quantum == 4 && to - from >= 64 && (to - from) % 4 == 0 && characters >= 24
                 && characters % 4 == 0;
     }

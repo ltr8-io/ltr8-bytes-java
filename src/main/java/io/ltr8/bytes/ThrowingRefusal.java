@@ -17,10 +17,4 @@ final class ThrowingRefusal implements BytesRefusal {
     public int syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason, int index) {
         throw new BytesSyntaxException(encoding, reason, index, text, from, to);
     }
-
-    @Override
-    public int decoder(CharSequence text, int from, int to, BytesEncoding encoding,
-            IllegalArgumentException refused) {
-        throw new BytesSyntaxException(encoding, refused, text, from, to);
-    }
 }

@@ -15,7 +15,7 @@ import java.util.Optional;
  * <p>Text is any {@link CharSequence}, and every form also takes a range {@code [from, to)} of a larger buffer; text
  * held as ASCII octets is read from a range of a {@code byte[]}. It is read in place by index, but where base64 or
  * base64url text long enough to gain by it is decoded by {@link java.util.Base64}'s faster decoder, which takes a
- * {@code String}'s or a {@code StringBuilder}'s text as a copy in octets, and by a thrown refusal, which quotes it.
+ * {@code String}'s or a {@code StringBuilder}'s text as a copy in octets.
  * The octets read are written into a new array, or into the caller's from an offset, {@link #count} saying how many
  * there are before they are read; the text written goes into a new {@code String}, or into the caller's array from
  * an offset, {@link #textLength} saying how long it is. The sequence must not change during a call, and nothing

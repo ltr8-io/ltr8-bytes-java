@@ -113,16 +113,16 @@ class JdkPathTest {
             int from = sequence == text ? 0 : 2;
             for (int offset : new int[] {0, 3}) {
                 byte[] decoded = new byte[offset + count];
-                IllegalArgumentException refused = JdkBase64.decode(encoding, sequence, from, from + text.length(),
-                        count, decoded, offset);
-                assertEquals(hex, refused != null ? null
+                boolean admitted = JdkBase64.decode(encoding, sequence, from, from + text.length(), count, decoded,
+                        offset);
+                assertEquals(hex, !admitted ? null
                         : HexFormat.of().formatHex(decoded, offset, decoded.length),
                         () -> encoding + " " + sequence.getClass().getSimpleName() + " \"" + text + "\"");
                 byte[] octets = ascii(sequence.toString());
                 byte[] fromOctets = new byte[offset + count];
-                refused = JdkBase64.decode(encoding, octets, from, from + text.length(), count, fromOctets,
+                admitted = JdkBase64.decode(encoding, octets, from, from + text.length(), count, fromOctets,
                         offset);
-                assertEquals(hex, refused != null ? null
+                assertEquals(hex, !admitted ? null
                         : HexFormat.of().formatHex(fromOctets, offset, fromOctets.length),
                         () -> encoding + " octets \"" + text + "\"");
             }

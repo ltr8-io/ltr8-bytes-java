@@ -123,11 +123,11 @@ class ConfigurableParserTest {
                 new Malformed(BytesEncoding.BASE64, "TQ==TWFu", 6, BytesSyntaxException.Reason.TRAILING),
                 new Malformed(BytesEncoding.BASE64, "TWFuT", 3, BytesSyntaxException.Reason.LENGTH),
                 new Malformed(BytesEncoding.BASE64, "====", 1, BytesSyntaxException.Reason.PADDING),
-                new Malformed(BytesEncoding.BASE64URL, "éé", 3, BytesSyntaxException.Reason.LENGTH),
+                new Malformed(BytesEncoding.BASE64URL, "éé", 1, BytesSyntaxException.Reason.LENGTH),
                 new Malformed(BytesEncoding.BASE64, "AAAé", 3, BytesSyntaxException.Reason.CHARACTER),
-                new Malformed(BytesEncoding.BASE64, "中中中中", 9, BytesSyntaxException.Reason.CHARACTER),
-                new Malformed(BytesEncoding.BASE64, "😀😀😀😀", 12, BytesSyntaxException.Reason.CHARACTER),
-                new Malformed(BytesEncoding.BASE64, "\uD83D\uD83D\uDE00\uDE00A", 8, BytesSyntaxException.Reason.CHARACTER),
+                new Malformed(BytesEncoding.BASE64, "中中中中", 3, BytesSyntaxException.Reason.CHARACTER),
+                new Malformed(BytesEncoding.BASE64, "😀😀😀😀", 3, BytesSyntaxException.Reason.CHARACTER),
+                new Malformed(BytesEncoding.BASE64, "\uD83D\uD83D\uDE00\uDE00A", 3, BytesSyntaxException.Reason.CHARACTER),
                 new Malformed(BytesEncoding.BASE32, "MZXW6Y==", 3, BytesSyntaxException.Reason.PADDING),
                 new Malformed(BytesEncoding.BASE32, "A======", 0, BytesSyntaxException.Reason.LENGTH),
                 new Malformed(BytesEncoding.BASE32, "A=======", 1, BytesSyntaxException.Reason.PADDING),
@@ -165,10 +165,11 @@ class ConfigurableParserTest {
                 () -> BytesEncoding.BASE32.parser().minLength(2).build().parse("MY======"));
         assertEquals(Constraint.MIN_LENGTH, refused.constraint());
         assertEquals(1, refused.count());
-        assertEquals("1 octets by the text's size are fewer than minLength 2", refused.getMessage());
-        assertEquals("5 octets by the text's size are more than maxLength 4", assertThrows(BytesConstraintException.class,
-                () -> BytesEncoding.BASE16.parser().maxLength(4).build().parse("aabbccddee")).getMessage());
-        assertEquals("3 octets by the text's size are not length 32", assertThrows(BytesConstraintException.class,
+        assertEquals("1 octets by the text's code points are fewer than minLength 2", refused.getMessage());
+        assertEquals("5 octets by the text's code points are more than maxLength 4",
+                assertThrows(BytesConstraintException.class,
+                        () -> BytesEncoding.BASE16.parser().maxLength(4).build().parse("aabbccddee")).getMessage());
+        assertEquals("3 octets by the text's code points are not length 32", assertThrows(BytesConstraintException.class,
                 () -> BytesEncoding.BASE64.parser().length(32).build().parse("TWFu")).getMessage());
     }
 

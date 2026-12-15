@@ -63,7 +63,7 @@ class PublicSurfaceTest {
     @Test
     void theRefusalIsFunctionalOnItsSyntaxMethod() {
         assertEquals(Set.of("syntax(CharSequence,int,int,BytesEncoding,Reason,int)",
-                "decoder(CharSequence,int,int,BytesEncoding,IllegalArgumentException)",
+                "decoder(CharSequence,int,int,BytesEncoding)",
                 "constraint(CharSequence,int,int,Constraint,int,long)", "throwing()"),
                 publicMembers(BytesRefusal.class));
         assertTrue(BytesRefusal.class.isAnnotationPresent(FunctionalInterface.class));
@@ -116,7 +116,7 @@ class PublicSurfaceTest {
     }
 
     @Test
-    void theModuleExportsTheOnePackageAndRequiresOnlyTheBase() throws Exception {
+    void theModuleExportsTheOnePackageAndRequiresTheBaseAndUnicodeUnitsAlone() throws Exception {
         ModuleDescriptor module;
         try (InputStream in = Files.newInputStream(root().resolve("module-info.class"))) {
             module = ModuleDescriptor.read(in);
@@ -124,8 +124,11 @@ class PublicSurfaceTest {
         assertEquals("io.ltr8.bytes", module.name());
         assertEquals(Set.of("io.ltr8.bytes"),
                 module.exports().stream().map(ModuleDescriptor.Exports::source).collect(Collectors.toSet()));
-        assertEquals(Set.of("java.base"),
+        assertEquals(Set.of("java.base", "io.ltr8.unicode.units"),
                 module.requires().stream().map(ModuleDescriptor.Requires::name).collect(Collectors.toSet()));
+        // No type of ltr8-unicode-units is in this surface, so a caller is not handed the module.
+        assertTrue(module.requires().stream().noneMatch(r -> r.modifiers().contains(ModuleDescriptor.Requires.Modifier
+                .TRANSITIVE)));
     }
 
     private static Path root() throws Exception {
