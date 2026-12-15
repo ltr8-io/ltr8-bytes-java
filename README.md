@@ -69,7 +69,8 @@ a code point here: a text whose length in them is wrong, or is under 24, is refu
 **A refusal holds nothing of the text, and is safe to log**: base64 is how API keys, tokens and key material travel.
 Its message states the reason, the index, and the text's length or count of octets, and quotes none of it. It has no
 cause: `java.util.Base64`'s exception, whose message names a character of the text, is dropped, and
-`BytesRefusal.decoder` is not given it.
+`BytesRefusal.decoder` is not given it. A caller that wants to show the text it refused quotes it itself, with
+ltr8-unicode-units' `io.ltr8.unicode.units.Quote`.
 
 ## Use
 
@@ -158,11 +159,19 @@ int written = BytesEncoding.BASE64.writeText(octets, 0, octets.length, out, offs
 A parse into the caller's array judges the options, then the text's length, then the room in the array, and only
 then writes: an array too short is an `IndexOutOfBoundsException` before anything is written, and a text refused
 after that may leave some octets written. It takes a `BytesRefusal`, which it calls in place of throwing, handing it
-the reason and index, the JDK's exception where the JDK refused (`decoder`, which is `syntax` of `DECODER` unless
-overridden), or the constraint, count and option. What it returns is the parse's result, so a caller reads -1 as
-refused, or it throws the caller's own exception: one exception, not the library's and then the caller's. Its
-`constraint` throws the library's `BytesConstraintException` unless overridden. Every parser has a limit, so a lambda
-throws for a text past it, and a caller that must not be thrown at overrides `constraint` too.
+the reason and index (`syntax`; `decoder` where the JDK refused, which is `syntax` of `DECODER` unless overridden), or
+the constraint, count and option (`constraint`). What it returns is the parse's result, so a caller reads -1 as
+refused, or it throws the caller's own exception: one exception, not the library's and then the caller's. `syntax`
+and `constraint` are both required, since every parser has a limit, and `BytesRefusal.of` takes one function for
+each:
+
+```java
+BytesRefusal refused = BytesRefusal.of(
+        (text, from, to, encoding, reason, index) -> -1,       // not of the encoding
+        (text, from, to, constraint, count, limit) -> -1);     // a number of octets the options refuse
+int end = sha256.parse(in, from, to, octets, at, refused);                // -1 where refused
+```
+
 `BytesRefusal.throwing()` throws what `parse` throws. There is no value function: the value is the
 caller's array. Over octets, a refusal is handed them as a `CharSequence` whose every character is the octet of its
 value, made only for it.

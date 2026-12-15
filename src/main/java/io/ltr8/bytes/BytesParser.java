@@ -43,7 +43,8 @@ public final class BytesParser {
     public static final BytesParser BASE16 = BytesEncoding.BASE16.parser().build();
 
     /** The answer of {@code tryParse} to every refusal, which no octets' end is, so that none allocates. */
-    private static final BytesRefusal NONE = (text, from, to, encoding, reason, index) -> -1;
+    private static final BytesRefusal NONE = BytesRefusal.of((text, from, to, encoding, reason, index) -> -1,
+            (text, from, to, constraint, count, limit) -> -1);
 
     /** The array a refused count is read into, which a read never reaches: the count is refused first. */
     private static final byte[] NOWHERE = new byte[0];

@@ -49,7 +49,7 @@ class PublicSurfaceTest {
         }
         assertEquals(Set.of("BytesEncoding", "BytesParser", "BytesParser$Builder", "BytesSyntaxException",
                 "BytesSyntaxException$Reason", "BytesConstraintException", "BytesConstraintException$Constraint",
-                "BytesRefusal"), exported);
+                "BytesRefusal", "BytesRefusal$SyntaxFunction", "BytesRefusal$ConstraintFunction"), exported);
     }
 
     @Test
@@ -60,13 +60,26 @@ class PublicSurfaceTest {
                 publicMembers(BytesEncoding.class));
     }
 
+    /** A refusal is no lambda: one would throw for a text past the limit every parser has. */
     @Test
-    void theRefusalIsFunctionalOnItsSyntaxMethod() {
+    void theRefusalRequiresItsSyntaxAndConstraintMethods() throws Exception {
         assertEquals(Set.of("syntax(CharSequence,int,int,BytesEncoding,Reason,int)",
                 "decoder(CharSequence,int,int,BytesEncoding)",
-                "constraint(CharSequence,int,int,Constraint,int,long)", "throwing()"),
+                "constraint(CharSequence,int,int,Constraint,int,long)", "throwing()",
+                "of(SyntaxFunction,ConstraintFunction)"),
                 publicMembers(BytesRefusal.class));
-        assertTrue(BytesRefusal.class.isAnnotationPresent(FunctionalInterface.class));
+        assertFalse(BytesRefusal.class.isAnnotationPresent(FunctionalInterface.class));
+        for (String required : List.of("syntax", "constraint")) {
+            assertTrue(Arrays.stream(BytesRefusal.class.getMethods())
+                    .filter(method -> method.getName().equals(required))
+                    .allMatch(method -> Modifier.isAbstract(method.getModifiers())), required);
+        }
+        assertEquals(Set.of("syntax(CharSequence,int,int,BytesEncoding,Reason,int)"),
+                publicMembers(BytesRefusal.SyntaxFunction.class));
+        assertEquals(Set.of("constraint(CharSequence,int,int,Constraint,int,long)"),
+                publicMembers(BytesRefusal.ConstraintFunction.class));
+        assertTrue(BytesRefusal.SyntaxFunction.class.isAnnotationPresent(FunctionalInterface.class));
+        assertTrue(BytesRefusal.ConstraintFunction.class.isAnnotationPresent(FunctionalInterface.class));
     }
 
     @Test

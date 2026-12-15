@@ -2,6 +2,7 @@ package io.ltr8.bytes;
 
 import io.ltr8.bytes.BytesConstraintException.Constraint;
 import io.ltr8.bytes.BytesSyntaxException.Reason;
+import java.util.Objects;
 
 /**
  * Answers a refusal of a parse into the caller's array, given as arguments and not as an exception: what the parse
@@ -11,12 +12,10 @@ import io.ltr8.bytes.BytesSyntaxException.Reason;
  *
  * <p>Each method receives the sequence and the range the parse was given, so that a function capturing nothing
  * serves every call and nothing is allocated for a refusal it handles. The sequence must not be retained past the
- * call. {@link #constraint} throws what {@link BytesParser#parse(CharSequence)} throws unless it is overridden, so
- * that a refusal may be one lambda. Every parser has a limit on the number of octets, so a caller that must not be thrown
- * at overrides it, whatever its options. {@link #throwing()} is the refusal whose
- * exceptions are those {@code parse} throws.
+ * call. {@link #syntax} and {@link #constraint} are both required, since every parser has a limit on the number of
+ * octets, whatever its options: {@link #of} makes a refusal of one function for each. {@link #throwing()} is the
+ * refusal whose exceptions are those {@link BytesParser#parse(CharSequence)} throws.
  */
-@FunctionalInterface
 public interface BytesRefusal {
 
     /**
@@ -47,10 +46,43 @@ public interface BytesRefusal {
      * through a parser that admits them.
      *
      * @return the parse's result
-     * @throws BytesConstraintException unless overridden, as {@code parse} throws it
      */
-    default int constraint(CharSequence text, int from, int to, Constraint constraint, int count, long limit) {
-        throw new BytesConstraintException(constraint, count, limit);
+    int constraint(CharSequence text, int from, int to, Constraint constraint, int count, long limit);
+
+    /** {@link BytesRefusal#syntax} as a function of its own, for {@link #of}. */
+    @FunctionalInterface
+    interface SyntaxFunction {
+
+        /** As {@link BytesRefusal#syntax}. */
+        int syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason, int index);
+    }
+
+    /** {@link BytesRefusal#constraint} as a function of its own, for {@link #of}. */
+    @FunctionalInterface
+    interface ConstraintFunction {
+
+        /** As {@link BytesRefusal#constraint}. */
+        int constraint(CharSequence text, int from, int to, Constraint constraint, int count, long limit);
+    }
+
+    /**
+     * The refusal that answers text not of the encoding with {@code syntax}, the JDK decoder's refusal among it, and
+     * octets the options refuse with {@code constraint}.
+     */
+    static BytesRefusal of(SyntaxFunction syntax, ConstraintFunction constraint) {
+        Objects.requireNonNull(syntax, "syntax");
+        Objects.requireNonNull(constraint, "constraint");
+        return new BytesRefusal() {
+            @Override
+            public int syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason, int index) {
+                return syntax.syntax(text, from, to, encoding, reason, index);
+            }
+
+            @Override
+            public int constraint(CharSequence text, int from, int to, Constraint broken, int count, long limit) {
+                return constraint.constraint(text, from, to, broken, count, limit);
+            }
+        };
     }
 
     /**
