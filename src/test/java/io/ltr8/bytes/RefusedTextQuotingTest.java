@@ -26,11 +26,11 @@ class RefusedTextQuotingTest {
      * (U+200B), the separators, a lone high and a lone low surrogate, and the Hangul fillers, which are default
      * ignorable: each escaped. U+00E9 is written as it is.
      */
-    private static final String MIXED = "\u0007\u0085​󠀁  \uD800ᅟㅤﾠ"
-            + "\uDC00é";
+    private static final String MIXED = "\u0007\u0085\u200B\uDB40\uDC01\u2028\u2029\uD800\u115F\u3164\uFFA0"
+            + "\uDC00\u00E9";
 
     private static final String QUOTED = "\"\\u0007\\u0085\\u200B\\u{E0001}\\u2028\\u2029\\uD800\\u115F\\u3164"
-            + "\\uFFA0\\uDC00é\"";
+            + "\\uFFA0\\uDC00\u00E9\"";
 
     @Test
     void aRefusedTextIsQuotedByTheUnitsQuotation() {
@@ -45,10 +45,10 @@ class RefusedTextQuotingTest {
         byte[] octets = {'T', 'W', 'F', (byte) 0xE2, (byte) 0x82};
         BytesSyntaxException refused = assertThrows(BytesSyntaxException.class,
                 () -> BASE64.parse(octets, 0, octets.length));
-        assertEquals("expected a base64 character at index 3 in \"TWF�\"", refused.getMessage());
-        byte[] accented = "TQé".getBytes(StandardCharsets.UTF_8);
+        assertEquals("expected a base64 character at index 3 in \"TWF\uFFFD\"", refused.getMessage());
+        byte[] accented = "TQ\u00E9".getBytes(StandardCharsets.UTF_8);
         refused = assertThrows(BytesSyntaxException.class, () -> BASE64.parse(accented, 0, accented.length));
-        assertEquals("expected base64 in a multiple of 4 characters, found 3 in \"TQé\"", refused.getMessage());
+        assertEquals("expected base64 in a multiple of 4 characters, found 3 in \"TQ\u00E9\"", refused.getMessage());
     }
 
     /**
