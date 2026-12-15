@@ -71,15 +71,15 @@ class BytesParseAllocationTest {
         ledger.none("isValid", () -> sink = encoding.isValid(text));
         ledger.none("isValid ranged", () -> sink = encoding.isValid(buffer, from, to));
         ledger.throwsExactly("parse refused, a character", BytesSyntaxException.class,
-                () -> sink = encoding.parse(refused), (copied ? 10_528 : 5_312) + named);
+                () -> sink = encoding.parse(refused), (copied ? 10_208 : 4_992) + named);
         String refusedBuffer = "x=" + refused + ";";
         ledger.throwsExactly("parse ranged refused, a character", BytesSyntaxException.class,
-                () -> sink = encoding.parse(refusedBuffer, from, to), (copied ? 10_616 : 5_312) + named);
+                () -> sink = encoding.parse(refusedBuffer, from, to), (copied ? 10_296 : 4_992) + named);
         StringBuilder refusedBuilder = new StringBuilder(refused);
         ledger.throwsExactly("parse StringBuilder refused, a character", BytesSyntaxException.class,
-                () -> sink = encoding.parse(refusedBuilder), (copied ? 10_616 : 5_312) + named);
+                () -> sink = encoding.parse(refusedBuilder), (copied ? 10_296 : 4_992) + named);
         ledger.throwsExactly("parse refused, the length", BytesSyntaxException.class,
-                () -> sink = encoding.parse(wrongLength), 5_280 + named);
+                () -> sink = encoding.parse(wrongLength), 4_960 + named);
         ledger.exactly("tryParse refused, a character", () -> sink = encoding.tryParse(refused),
                 copied ? 5_256 : 48);
         ledger.none("tryParse refused, the length", () -> sink = encoding.tryParse(wrongLength));
@@ -93,7 +93,7 @@ class BytesParseAllocationTest {
                 copied ? 80 : 16);
         ledger.none("ready-made parser .isValid", () -> sink = readyMade.isValid(text));
         ledger.throwsExactly("ready-made parser .parse refused", BytesSyntaxException.class,
-                () -> sink = readyMade.parse(refused), (copied ? 10_528 : 5_312) + named);
+                () -> sink = readyMade.parse(refused), (copied ? 10_208 : 4_992) + named);
         ledger.exactly("ready-made parser .tryParse refused", () -> sink = readyMade.tryParse(refused),
                 copied ? 5_256 : 48);
         ledger.none("ready-made parser .isValid refused", () -> sink = readyMade.isValid(refused));
@@ -134,7 +134,7 @@ class BytesParseAllocationTest {
                 text, 0, text.length(), destination, 0, Answer.REFUSED));
         ledger.throwsExactly("parse into an array refused, a character, throwing", BytesSyntaxException.class,
                 () -> isink = encoding.parse(refused, 0, refused.length(), exact, 0, BytesRefusal.throwing()),
-                (copied ? 10_480 : 5_264) + named);
+                (copied ? 10_160 : 4_944) + named);
 
         // Octets, read in place: below the length the JDK decodes them from, which a SHA-256 digest is.
         ledger.noneBeyond("parse octets", () -> sink = encoding.parse(ascii, 0, ascii.length), octets);
@@ -157,7 +157,7 @@ class BytesParseAllocationTest {
         ledger.none("isValid octets refused, a character", () -> sink = encoding.isValid(asciiRefused, 0,
                 asciiRefused.length));
         ledger.throwsExactly("parse octets refused, a character", BytesSyntaxException.class,
-                () -> sink = encoding.parse(asciiRefused, 0, asciiRefused.length), 5_328 + named);
+                () -> sink = encoding.parse(asciiRefused, 0, asciiRefused.length), 5_008 + named);
 
         // The text written into the caller's array: base64's of 24 octets or more by the JDK's encoder, which
         // writes into the array only from its start and only all of an array of octets.
@@ -220,7 +220,7 @@ class BytesParseAllocationTest {
         ledger.beyond("tryParse", () -> sink = encoding.tryParse(text), octets, 1_400);
         ledger.throwsExactly("parse refused, a character at the end", BytesSyntaxException.class,
                 () -> sink = encoding.parse(refused),
-                encoding == BytesEncoding.BASE64URL ? 12_848 : 12_840);
+                encoding == BytesEncoding.BASE64URL ? 12_528 : 12_520);
         ledger.exactly("tryParse refused, a character at the end", () -> sink = encoding.tryParse(refused), 7_568);
         ledger.none("isValid refused, a character at the end", () -> sink = encoding.isValid(refused));
 

@@ -3,6 +3,7 @@ package io.ltr8.bytes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.function.Supplier;
@@ -145,7 +146,8 @@ final class LegacyBytesCodec {
     /**
      * The words the old read gave for the refusal the library reports as {@code refused}: what a caller replacing the
      * old read with this library rebuilds from the reason, the index and the text, and so the proof that nothing the
-     * old words said is lost. Where the JDK's decoder judged the text, its words are the cause's, as they were.
+     * old words said is lost. Where the JDK's decoder judged the text, its words are the JDK's, which a caller has
+     * from the decoder: the refusal keeps none of them, since they name a character of the text.
      */
     static String words(BytesEncoding encoding, BytesSyntaxException refused, String text) {
         int index = refused.index();
@@ -166,7 +168,15 @@ final class LegacyBytesCodec {
                 case BASE16 -> throw new AssertionError("base16 has no padding");
             };
             case TRAILING -> "Input byte array has incorrect ending byte at " + index;
-            case DECODER -> refused.getCause().getMessage();
+            case DECODER -> {
+                try {
+                    (encoding == BytesEncoding.BASE64 ? Base64.getDecoder() : Base64.getUrlDecoder())
+                            .decode(text.getBytes(StandardCharsets.ISO_8859_1));
+                    throw new AssertionError("the JDK's decoder admits " + text);
+                } catch (IllegalArgumentException jdk) {
+                    yield jdk.getMessage();
+                }
+            }
         };
     }
 }

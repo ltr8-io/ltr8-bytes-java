@@ -16,9 +16,9 @@ https://ltr8.io. Nothing is released.
 - Java 21 or later: the jar is compiled with `--release 21`.
 - JPMS module `io.ltr8.bytes`, exporting `io.ltr8.bytes`.
 - One dependency, [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) (`io.ltr8:ltr8-unicode-units`,
-  module `io.ltr8.unicode.units`), which counts a refused text's characters and its UTF-8 and quotes it, and none
-  outside the ltr8 libraries. It is not yet released, so neither is this library: until it is, the build compiles it from its
-  source (see [Building](#building)).
+  module `io.ltr8.unicode.units`), which counts a refused text's code points, and none outside the ltr8 libraries.
+  It is not yet released, so neither is this library: until it is, the build compiles it from its source (see
+  [Building](#building)).
 
 The coordinates are `io.ltr8:ltr8-bytes`.
 
@@ -54,7 +54,7 @@ A refusal is a `BytesSyntaxException` with a reason and an index into the caller
 | `CHARACTER` | a character outside the alphabet where one of it belongs | that character |
 | `PADDING` | padding that cannot end the text: in base64, misplaced within its quantum; in base32, a run of a length §6 has no quantum for | the quantum's first `=`; in base32 the run's first `=` |
 | `TRAILING` | a character after the padding, in base64 and base64url | the first character after it |
-| `DECODER` | base64 or base64url that `java.util.Base64` judged and refused; its exception is the cause | -1 |
+| `DECODER` | base64 or base64url that `java.util.Base64` judged and refused | -1 |
 
 A `parse` of base64 or base64url text of 24 characters or more held in a `String` or a `StringBuilder`, or of 64 or
 more held as octets, is decoded by `java.util.Base64` (see [Speed](#speed)) once its length is judged and the options
@@ -63,10 +63,10 @@ index there. Every other text is scanned by this library and refused for one of 
 a code point here: a text whose length in them is wrong, or is under 24, is refused for one of the four however many
 `char`s hold it.
 
-A refusal's message quotes the text as every ltr8 library quotes text it refused, by ltr8-unicode-units' quotation:
-in double quotes, its first 40 code points, each control, separator and invisible character escaped, and `...` where
-more follow. Octets are quoted as the text UTF-8 decodes them to. The message holds nothing more of the text. A
-`DECODER` refusal's cause is `java.util.Base64`'s own exception, whose message may name a character of the text.
+**A refusal holds nothing of the text, and is safe to log**: base64 is how API keys, tokens and key material travel.
+Its message states the reason, the index, and the text's length or count of octets, and quotes none of it. It has no
+cause: `java.util.Base64`'s exception, whose message names a character of the text, is dropped, and
+`BytesRefusal.decoder` is not given it.
 
 ## Use
 
@@ -190,9 +190,9 @@ reads in place. Each is measured.
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `BytesEncoding.parse`: base32, base16, and any text read in place | `byte[]` (48) | 0 | 5,312 for a character, 5,280 for the length | |
-| the same, base64 and base64url, a whole `String` | `byte[]` (48) | 64: the copy (1,384 for 1,024 octets) | 10,528 for a character (base64url 8 more): the copy, the JDK's exception and the library's (12,840 for 1,024 octets); 5,280 for the length (base64url 8 more) | |
-| the same, a range of a `String`, or a `StringBuilder` | `byte[]` (48) | 152: the range as a `String`, and its copy (2,792 for 1,024 octets) | 10,616 for a character (base64url 8 more): as above, and the `String` of the range | |
+| `BytesEncoding.parse`: base32, base16, and any text read in place | `byte[]` (48) | 0 | 4,992 for a character, 4,960 for the length | |
+| the same, base64 and base64url, a whole `String` | `byte[]` (48) | 64: the copy (1,384 for 1,024 octets) | 10,208 for a character (base64url 8 more): the copy, the JDK's exception and the library's (12,520 for 1,024 octets); 4,960 for the length (base64url 8 more) | |
+| the same, a range of a `String`, or a `StringBuilder` | `byte[]` (48) | 152: the range as a `String`, and its copy (2,792 for 1,024 octets) | 10,296 for a character (base64url 8 more): as above, and the `String` of the range | |
 | `BytesEncoding.tryParse`: base32, base16, and any text read in place | `Optional<byte[]>` | 16: the `Optional` | | 0 for the length; 48 for a character: the array, sized before the scan finds it |
 | the same, base64 and base64url, a whole `String` | `Optional<byte[]>` | 80: the copy and the `Optional` (1,400 for 1,024 octets) | | 0 for the length; 5,256 for a character: the copy and the JDK's exception, caught (7,568 for 1,024 octets) |
 | the same, a range of a `String` | `Optional<byte[]>` | 168 | | |
@@ -206,13 +206,13 @@ reads in place. Each is measured.
 | `BytesEncoding.text`, base64, base64url and base32 | `String` (88 base64, 96 base32) | base64: 0 beyond the JDK encoder's own `String`, but for part of an array, which it copies (48 for 30 of 32 octets); base32: the array it is built in, which `String` copies (72) | | |
 | the same, base16 | `String` (104) | 0: `HexFormat` builds the `String` on the array it writes | | |
 | `count`, of characters or of octets | `int` | 0 | | |
-| `parse` into the caller's array: base32, base16, and any text read in place | the end | 0 | 5,264 for a character | 0 with a refusal that captures nothing |
-| the same, base64 and base64url, a whole `String`, into an array its octets fill | the end | 64: the copy | 10,480 for a character (base64url 8 more) | 5,208: the copy and the JDK's exception |
+| `parse` into the caller's array: base32, base16, and any text read in place | the end | 0 | 4,944 for a character | 0 with a refusal that captures nothing |
+| the same, base64 and base64url, a whole `String`, into an array its octets fill | the end | 64: the copy | 10,160 for a character (base64url 8 more) | 5,208: the copy and the JDK's exception |
 | the same, into an array with room after the octets, or from an offset | the end | 112: the copy and the JDK's array (2,424 for 1,024 octets) | | 5,256 |
 | the same, a range of a `String` into the array from offset 3 | the end | 200: the range, its copy and the JDK's array | | |
 | the same, a `StringBuilder` into an array its octets fill | the end | 152 | | |
 | the `length(16)` parser, into the caller's array | | | | 0 with a refusal that captures nothing |
-| `parse(byte[], from, to)`, whole or ranged, below 64 characters | `byte[]` (48) | 0 | 5,328 for a character (base64url 8 more) | |
+| `parse(byte[], from, to)`, whole or ranged, below 64 characters | `byte[]` (48) | 0 | 5,008 for a character (base64url 8 more) | |
 | the same, octets the JDK decodes: 1,024, whole | `byte[]` (1,040) | 0 | | |
 | the same, ranged | `byte[]` (1,040) | 112: the JDK's two `ByteBuffer`s; the array they wrap is the value | | |
 | `tryParse(byte[], from, to)` | `Optional<byte[]>` | 16 | | 0 for the length; 48 for a character |

@@ -2,7 +2,6 @@ package io.ltr8.bytes;
 
 import io.ltr8.bytes.BytesSyntaxException.Reason;
 import io.ltr8.unicode.units.CodePoints;
-import io.ltr8.unicode.units.Quote;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HexFormat;
@@ -222,11 +221,6 @@ final class Rfc4648 {
     static int codePoints(CharSequence text, int from, int to) {
         return text instanceof Octets octets ? CodePoints.length(octets.octets, from, to)
                 : CodePoints.length(text, from, to);
-    }
-
-    /** The quotation of a refused text; of octets, of the text UTF-8 decodes them to, counted as {@link #codePoints}. */
-    static String quote(CharSequence text, int from, int to) {
-        return text instanceof Octets octets ? Quote.of(octets.octets, from, to) : Quote.of(text, from, to);
     }
 
     /**

@@ -11,6 +11,7 @@ import static io.ltr8.bytes.BytesSyntaxException.Reason.PADDING;
 import static io.ltr8.bytes.BytesSyntaxException.Reason.TRAILING;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -120,8 +121,8 @@ class ReasonTest {
     }
 
     /**
-     * A base64 text of whole quanta that the JDK's decoder judges is refused for {@code DECODER}, its exception the
-     * cause, and every other is refused by the scanner, with its reason and index: by its length on either side of
+     * A base64 text of whole quanta that the JDK's decoder judges is refused for {@code DECODER}, with no cause, and
+     * every other is refused by the scanner, with its reason and index: by its length on either side of
      * the threshold, by the kind of sequence, and by the length of the range, not of the buffer that holds it.
      */
     @Test
@@ -152,8 +153,7 @@ class ReasonTest {
         BytesSyntaxException refused = assertThrows(BytesSyntaxException.class,
                 () -> BASE64.parse("A".repeat(20) + "TW=A"));
         assertEquals(DECODER, refused.reason());
-        assertEquals("Input byte array has wrong 4-byte ending unit", refused.getCause().getMessage());
-        assertEquals(IllegalArgumentException.class, refused.getCause().getClass());
+        assertNull(refused.getCause());
     }
 
     /**
@@ -315,27 +315,25 @@ class ReasonTest {
         BytesSyntaxException refused = assertThrows(BytesSyntaxException.class, parse);
         assertEquals(reason, refused.reason());
         assertEquals(index, refused.index());
-        assertEquals(reason == DECODER, refused.getCause() != null);
+        assertNull(refused.getCause());
     }
 
     @Test
-    void theMessageNamesTheEncodingAndQuotesAtMostFortyCharactersEscaped() {
+    void theMessageNamesTheEncodingTheIndexAndTheLength() {
         BytesSyntaxException refused = assertThrows(BytesSyntaxException.class, () -> BASE64.parse("TW\n="));
-        assertEquals("expected a base64 character at index 2 in \"TW\\u000A=\"", refused.getMessage());
+        assertEquals("expected a base64 character at index 2", refused.getMessage());
         String longText = "A".repeat(44) + "$AAA";
         refused = assertThrows(BytesSyntaxException.class, () -> BASE64.parse(CharBuffer.wrap(longText)));
-        assertEquals("expected a base64 character at index 44 in \"" + "A".repeat(40) + "...\"",
-                refused.getMessage());
+        assertEquals("expected a base64 character at index 44", refused.getMessage());
         refused = assertThrows(BytesSyntaxException.class, () -> BASE64.parse(longText));
-        assertEquals("expected base64, which java.util.Base64 refuses in \"" + "A".repeat(40) + "...\"",
-                refused.getMessage());
-        assertEquals("expected base32 in a multiple of 8 characters, found 3 in \"MY=\"",
+        assertEquals("expected base64, which java.util.Base64 refuses", refused.getMessage());
+        assertEquals("expected base32 in a multiple of 8 characters, found 3",
                 assertThrows(BytesSyntaxException.class, () -> BASE32.parse("MY=")).getMessage());
-        assertEquals("expected base16 in a multiple of 2 characters, found 5 in \"4d61\uD83D\uDE00\"",
-                assertThrows(BytesSyntaxException.class, () -> BASE16.parse("4d61😀")).getMessage());
-        assertEquals("padding that cannot end base32 at index 6 in \"MZXW6Y==\"",
+        assertEquals("expected base16 in a multiple of 2 characters, found 5",
+                assertThrows(BytesSyntaxException.class, () -> BASE16.parse("4d61\uD83D\uDE00")).getMessage());
+        assertEquals("padding that cannot end base32 at index 6",
                 assertThrows(BytesSyntaxException.class, () -> BASE32.parse("MZXW6Y==")).getMessage());
-        assertEquals("expected the end of the base64url after its padding, found more at index 4 in \"-_==-_-_\"",
+        assertEquals("expected the end of the base64url after its padding, found more at index 4",
                 assertThrows(BytesSyntaxException.class, () -> BASE64URL.parse("-_==-_-_")).getMessage());
     }
 }

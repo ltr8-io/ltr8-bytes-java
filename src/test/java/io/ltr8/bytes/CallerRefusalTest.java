@@ -45,9 +45,9 @@ class CallerRefusalTest {
         assertEquals(thrown.count(), refused.count());
     }
 
-    /** The JDK's refusal reaches the caller as {@code DECODER} at -1, unless it asks for the JDK's exception. */
+    /** The JDK's refusal reaches the caller as {@code DECODER} at -1, by {@code decoder} where it overrides it. */
     @Test
-    void theDecodersRefusalIsDecoderAtNoIndexOrTheJdksException() {
+    void theDecodersRefusalIsDecoderAtNoIndex() {
         String text = "A".repeat(40) + "A$AA";
         byte[] octets = text.getBytes(StandardCharsets.US_ASCII);
         BytesRefusal lambda = (sequence, from, to, encoding, reason, index) -> reason == Reason.DECODER ? index : 0;
@@ -61,9 +61,7 @@ class CallerRefusalTest {
             }
 
             @Override
-            public int decoder(CharSequence sequence, int from, int to, BytesEncoding encoding,
-                    IllegalArgumentException refused) {
-                assertEquals("Illegal base64 character 24", refused.getMessage());
+            public int decoder(CharSequence sequence, int from, int to, BytesEncoding encoding) {
                 return -7;
             }
         };

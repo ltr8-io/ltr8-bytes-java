@@ -3,10 +3,9 @@ package io.ltr8.bytes;
 /**
  * Thrown when text is not of the {@link BytesEncoding} it is read in. {@link #reason()} and {@link #index()} say what
  * was wrong and where, and are the same in every port of this library, but where the reason is {@link Reason#DECODER};
- * the message is for reading, and may change. It quotes the text as every {@code ltr8} library quotes text it refused,
- * by ltr8-unicode-units' quotation: its first 40 code points, octets as the text UTF-8 decodes them to, each control,
- * separator and invisible character escaped. It holds nothing more of the text. The cause of a {@link Reason#DECODER}
- * refusal is {@link java.util.Base64}'s own exception, whose message may name a character of the text.
+ * the message is for reading, and may change. <b>A refusal holds nothing of the text, and is safe to log</b>: base64 is
+ * how keys and tokens travel. Its message states the reason, the index and the text's length, and it has no cause, so
+ * that {@link java.util.Base64}'s exception, whose message names a character of the text, is not kept.
  *
  * <p><b>A long base64 or base64url text is refused for {@link Reason#DECODER}</b>, with no index, where its length
  * is right: a {@code parse} of one held in a {@code String}, a {@code StringBuilder} or a {@code byte[]} is decoded
@@ -62,9 +61,8 @@ public final class BytesSyntaxException extends IllegalArgumentException {
 
         /**
          * The text was judged by the JDK's built-in decoder, {@link java.util.Base64}, which refused it and names no
-         * character: given only for base64 and base64url, the decoder's {@link IllegalArgumentException} the cause.
-         * Which of the other reasons the text breaks is not judged, and a port without such a decoder gives that one
-         * instead. The index is -1.
+         * character: given only for base64 and base64url. Which of the other reasons the text breaks is not judged,
+         * and a port without such a decoder gives that one instead. The index is -1.
          */
         DECODER
     }
@@ -76,13 +74,6 @@ public final class BytesSyntaxException extends IllegalArgumentException {
         super(message(encoding, reason, index, text, from, to));
         this.reason = reason;
         this.index = index;
-    }
-
-    BytesSyntaxException(BytesEncoding encoding, IllegalArgumentException cause, CharSequence text, int from,
-            int to) {
-        super(message(encoding, Reason.DECODER, -1, text, from, to), cause);
-        this.reason = Reason.DECODER;
-        this.index = -1;
     }
 
     /** Why the text was refused. */
@@ -97,15 +88,14 @@ public final class BytesSyntaxException extends IllegalArgumentException {
 
     private static String message(BytesEncoding encoding, Reason reason, int index, CharSequence text, int from,
             int to) {
-        String quoted = " in " + Rfc4648.quote(text, from, to);
         return switch (reason) {
             case LENGTH -> "expected " + encoding.label + " in a multiple of " + encoding.quantum + " characters, found "
-                    + Rfc4648.codePoints(text, from, to) + quoted;
-            case CHARACTER -> "expected a " + encoding.label + " character at index " + index + quoted;
-            case PADDING -> "padding that cannot end " + encoding.label + " at index " + index + quoted;
+                    + Rfc4648.codePoints(text, from, to);
+            case CHARACTER -> "expected a " + encoding.label + " character at index " + index;
+            case PADDING -> "padding that cannot end " + encoding.label + " at index " + index;
             case TRAILING -> "expected the end of the " + encoding.label + " after its padding, found more at index "
-                    + index + quoted;
-            case DECODER -> "expected " + encoding.label + ", which java.util.Base64 refuses" + quoted;
+                    + index;
+            case DECODER -> "expected " + encoding.label + ", which java.util.Base64 refuses";
         };
     }
 }

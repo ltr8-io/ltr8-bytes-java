@@ -63,7 +63,7 @@ class PublicSurfaceTest {
     @Test
     void theRefusalIsFunctionalOnItsSyntaxMethod() {
         assertEquals(Set.of("syntax(CharSequence,int,int,BytesEncoding,Reason,int)",
-                "decoder(CharSequence,int,int,BytesEncoding,IllegalArgumentException)",
+                "decoder(CharSequence,int,int,BytesEncoding)",
                 "constraint(CharSequence,int,int,Constraint,int,long)", "throwing()"),
                 publicMembers(BytesRefusal.class));
         assertTrue(BytesRefusal.class.isAnnotationPresent(FunctionalInterface.class));

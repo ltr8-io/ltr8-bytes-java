@@ -3,9 +3,8 @@
 A Java library, `io.ltr8.bytes`, for the base encodings of RFC 4648: base64, base64url, base32 and base16. Its runtime
 dependencies are of the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside the family.
 It has one, ltr8-unicode-units (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), not yet released: a
-refused text's length in code points and in UTF-8, and its quotation, are that library's, and this one holds no copy
-of them. Where the JDK answers one of those questions alike and faster, ltr8-unicode-units takes the JDK's answer
-itself; this library does not go round it.
+refused text's length in code points is that library's, and this one holds no copy of it. Where the JDK answers
+that question alike and faster, ltr8-unicode-units takes the JDK's answer itself; this library does not go round it.
 
 The value is the octets, a `byte[]`: the JDK's type, so the library defines none. `BytesEncoding` names the four
 encodings and reads text, a `CharSequence` or ASCII octets, to octets and writes octets back, and `BytesParser` judges
@@ -184,10 +183,10 @@ Each is easy to break silently; the test that holds it is named.
 - **A read of a range reads nothing outside it.** A refused text is whole in characters and may not be in its own
   units, octets or UTF-16's, so a scanner that takes more than one unit at a time asks whether the last is there
   (`OctetRangeTest`, over octets that are no UTF-8).
-- **A refusal's message holds nothing of the text beyond its quotation**, ltr8-unicode-units' `Quote.of` of the text
-  read, 40 code points at most, octets as the text UTF-8 decodes them to; not the JDK's message, which may name a
-  character of the text past those. The cause of `DECODER` is the JDK's exception, which keeps that message
-  (`RefusedTextQuotingTest`, `ReasonTest.theMessageNamesTheEncodingAndQuotesAtMostFortyCharactersEscaped`).
+- **A refusal holds nothing of the text, and is safe to log**, as every port's does: base64 is how keys and tokens
+  travel. Its message states the reason, the index and the text's length or count, and quotes nothing; it has no cause,
+  and `BytesRefusal.decoder` is not given the JDK's exception, whose message names a character of the text
+  (`RefusalHoldsNothingOfTheTextTest`, `ReasonTest.theMessageNamesTheEncodingTheIndexAndTheLength`).
 - **The JDK's decoder accepts exactly what the scanner accepts.** It is taken for speed alone, so a text it reads
   differently from the scanner is a defect; its refusal is `DECODER` at no index, the one difference the hub's
   `docs/differences.md` lists (`JdkPathTest`, `ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).

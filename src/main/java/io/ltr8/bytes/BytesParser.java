@@ -96,7 +96,7 @@ public final class BytesParser {
             try {
                 return JdkBase64.decode(encoding, text, from, to);
             } catch (IllegalArgumentException refused) {
-                refused(text, from, to, BytesRefusal.throwing(), refused);
+                refusedByTheJdk(text, from, to, BytesRefusal.throwing());
             }
         }
         byte[] octets = count < 0 ? NOWHERE : new byte[count];
@@ -176,7 +176,7 @@ public final class BytesParser {
             try {
                 return JdkBase64.decode(encoding, text, from, to);
             } catch (IllegalArgumentException refused) {
-                refused(new Octets(text), from, to, BytesRefusal.throwing(), refused);
+                refusedByTheJdk(new Octets(text), from, to, BytesRefusal.throwing());
             }
         }
         byte[] octets = count < 0 ? NOWHERE : new byte[count];
@@ -273,9 +273,8 @@ public final class BytesParser {
             BytesRefusal refusal) {
         Objects.checkFromIndexSize(offset, count, destination.length);
         if (JdkBase64.decodes(encoding, text, from, to)) {
-            IllegalArgumentException refused = JdkBase64.decode(encoding, text, from, to, count, destination,
-                    offset);
-            return refused == null ? offset + count : refused(text, from, to, refusal, refused);
+            return JdkBase64.decode(encoding, text, from, to, count, destination, offset) ? offset + count
+                    : refusedByTheJdk(text, from, to, refusal);
         }
         return Rfc4648.scan(encoding, text, from, to, destination, offset) == Rfc4648.ADMITTED ? offset + count
                 : refused(text, from, to, refusal);
@@ -292,9 +291,8 @@ public final class BytesParser {
             BytesRefusal refusal) {
         Objects.checkFromIndexSize(offset, count, destination.length);
         if (JdkBase64.decodes(encoding, from, to)) {
-            IllegalArgumentException refused = JdkBase64.decode(encoding, text, from, to, count, destination,
-                    offset);
-            return refused == null ? offset + count : refused(new Octets(text), from, to, refusal, refused);
+            return JdkBase64.decode(encoding, text, from, to, count, destination, offset) ? offset + count
+                    : refusedByTheJdk(new Octets(text), from, to, refusal);
         }
         return Rfc4648.admits(encoding, text, from, to, destination, offset) ? offset + count
                 : refusal == NONE ? -1 : refused(new Octets(text), from, to, refusal);
@@ -314,8 +312,8 @@ public final class BytesParser {
                 : report(text, from, to, refusal, Rfc4648.refusal(encoding, text, from, to));
     }
 
-    /** {@link #refused(CharSequence, int, int, BytesRefusal)} of a text the JDK's decoder refused, as {@code byTheJdk}. */
-    private int refused(CharSequence text, int from, int to, BytesRefusal refusal, IllegalArgumentException byTheJdk) {
+    /** {@link #refused(CharSequence, int, int, BytesRefusal)} of a text the JDK's decoder refused. */
+    private int refusedByTheJdk(CharSequence text, int from, int to, BytesRefusal refusal) {
         int count = counted(text, from, to);
         Constraint broken = count < 0 ? null : judge(count);
         if (broken != null) {
@@ -323,7 +321,7 @@ public final class BytesParser {
         }
         long judged = Rfc4648.refusedByTheJdk(encoding, text, from, to);
         return Rfc4648.reason(judged) == BytesSyntaxException.Reason.DECODER
-                ? refusal.decoder(text, from, to, encoding, byTheJdk) : report(text, from, to, refusal, judged);
+                ? refusal.decoder(text, from, to, encoding) : report(text, from, to, refusal, judged);
     }
 
     private int report(CharSequence text, int from, int to, BytesRefusal refusal, long scanned) {

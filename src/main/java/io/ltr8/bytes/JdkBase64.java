@@ -100,11 +100,11 @@ final class JdkBase64 {
 
     /**
      * Decodes a {@code String}'s or a {@code StringBuilder}'s text whose length is a whole number of quanta into
-     * {@code destination} from {@code offset}, which has room for its {@code count} octets; the JDK's refusal, or
-     * null. The refusal is returned and not thrown, so that a caller's function it is handed is called outside this
-     * catch.
+     * {@code destination} from {@code offset}, which has room for its {@code count} octets; whether the JDK decoded it.
+     * Its refusal is caught and dropped, since its message names a character of the text, and so that a caller's
+     * function is called outside this catch.
      */
-    static IllegalArgumentException decode(BytesEncoding encoding, CharSequence text, int from, int to, int count,
+    static boolean decode(BytesEncoding encoding, CharSequence text, int from, int to, int count,
             byte[] destination, int offset) {
         return decode(encoding, octets(text, from, to), count, destination, offset);
     }
@@ -118,7 +118,7 @@ final class JdkBase64 {
     }
 
     /** {@link #decode(BytesEncoding, CharSequence, int, int, int, byte[], int)} of octets. */
-    static IllegalArgumentException decode(BytesEncoding encoding, byte[] text, int from, int to, int count,
+    static boolean decode(BytesEncoding encoding, byte[] text, int from, int to, int count,
             byte[] destination, int offset) {
         if (from == 0 && to == text.length) {
             return decode(encoding, text, count, destination, offset);
@@ -126,13 +126,13 @@ final class JdkBase64 {
         try {
             ByteBuffer decoded = decoder(encoding).decode(ByteBuffer.wrap(text, from, to - from));
             System.arraycopy(decoded.array(), 0, destination, offset, decoded.remaining());
-            return null;
+            return true;
         } catch (IllegalArgumentException refused) {
-            return refused;
+            return false;
         }
     }
 
-    private static IllegalArgumentException decode(BytesEncoding encoding, byte[] text, int count,
+    private static boolean decode(BytesEncoding encoding, byte[] text, int count,
             byte[] destination, int offset) {
         try {
             // The JDK has no decode that refuses without throwing, so a refusal is caught: the price of its speed.
@@ -142,9 +142,9 @@ final class JdkBase64 {
                 byte[] decoded = decoder(encoding).decode(text);
                 System.arraycopy(decoded, 0, destination, offset, decoded.length);
             }
-            return null;
+            return true;
         } catch (IllegalArgumentException refused) {
-            return refused;
+            return false;
         }
     }
 
