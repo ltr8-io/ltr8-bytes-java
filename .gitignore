@@ -5,5 +5,3 @@ build/
 .claude/settings.local.json
 .suite/
 .suite.*/
-.units/
-.units.*/

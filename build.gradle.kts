@@ -18,7 +18,7 @@ java {
 }
 
 dependencies {
-    implementation("io.ltr8:ltr8-unicode-units:1.0.0-SNAPSHOT")
+    implementation("io.ltr8:ltr8-unicode-units:1.0.0")
     testImplementation(platform("org.junit:junit-bom:6.0.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")

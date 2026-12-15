@@ -2,8 +2,8 @@
 
 A Java library, `io.ltr8.bytes`, for the base encodings of RFC 4648: base64, base64url, base32 and base16. Its runtime
 dependencies are of the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside the family.
-It has one, ltr8-unicode-units (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), not yet released: a
-refused text's length in code points is that library's, and this one holds no copy of it. Where the JDK answers
+It has one, ltr8-unicode-units (`io.ltr8:ltr8-unicode-units` 1.0.0, module `io.ltr8.unicode.units`): a refused
+text's length in code points is that library's, and this one holds no copy of it. Where the JDK answers
 that question alike and faster, ltr8-unicode-units takes the JDK's answer itself; this library does not go round it.
 
 The value is the octets, a `byte[]`: the JDK's type, so the library defines none. `BytesEncoding` names the four
@@ -42,7 +42,6 @@ pull request such a message names is that repository's (`litterat/ltr8-io-tson-j
 ## Build
 
 ```
-scripts/fetch-units.sh           # ltr8-unicode-units at the commit UNITS_PIN names, into .units/
 scripts/fetch-suite.sh           # the conformance suite at the hub commit SUITE_PIN names, into .suite/
 ./gradlew build                  # compiles, generates the Javadoc (doclint) and runs the tests
 ./gradlew test --tests "io.ltr8.bytes.<a test class>"
@@ -58,15 +57,6 @@ JDKs on the development machine are installed with SDKMAN, one directory a versi
 `~/.sdkman/candidates/java/` (list it for what is there): `JAVA_HOME=~/.sdkman/candidates/java/<version> ./gradlew build`.
 
 The module is `io.ltr8.bytes`, and exports the one package of that name.
-
-ltr8-unicode-units is built from its source until it is released. `scripts/fetch-units.sh` copies
-ltr8-io/ltr8-unicode-units-java at the commit `UNITS_PIN` names into `.units/`, from the sibling
-`../ltr8-unicode-units-java` when that holds the commit and otherwise from GitHub, and `settings.gradle.kts` includes
-`.units/` as a build, so that `io.ltr8:ltr8-unicode-units:1.0.0-SNAPSHOT` resolves to it. The settings refuse a
-`.units/` that is missing or at another commit, before any task runs. CI runs the script before the build. `.units/`
-is ignored by git and is in no jar. Moving `UNITS_PIN` is a change of its own, with the tests run at the new commit.
-The script, and the settings' lines that include `.units/`, are the same in every ltr8 library that depends on
-ltr8-unicode-units this way: nothing in them names this library.
 
 The tests include the project's conformance suite, which `HubVectorsTest` reads through `io.ltr8.vectors.HubSuite` from
 `.suite/cases/`: the hub's `conformance/cases/` at the commit `SUITE_PIN` names, whose `README.md` is the contract the
@@ -132,10 +122,7 @@ Run these and report the results; fix what fails.
 
 ## Releasing
 
-A release waits for the owner's word for that version, and it is the one thing here that does. It waits for
-ltr8-unicode-units' release too: a POM that names a snapshot is no release, so nothing is published to Maven Central
-until ltr8-unicode-units is, and the release's pull request then takes out `UNITS_PIN`, `scripts/fetch-units.sh`,
-the settings' `includeBuild` and CI's fetch, and names the version released. It goes to Maven
+A release waits for the owner's word for that version, and it is the one thing here that does. It goes to Maven
 Central as one signed archive, and once published it is permanent. The version released is the project's: every port
 releases it, each by its own steps, under the rules of the hub's `docs/releasing.md`. Only Gradle's own plugins take
 part; the upload is `curl`.
