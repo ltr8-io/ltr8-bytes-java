@@ -3,7 +3,6 @@ package io.ltr8.bytes;
 import io.ltr8.bytes.BytesSyntaxException.Reason;
 import io.ltr8.unicode.units.CodePoints;
 import io.ltr8.unicode.units.Quote;
-import io.ltr8.unicode.units.Utf8;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HexFormat;
@@ -129,14 +128,30 @@ final class Rfc4648 {
 
     /**
      * The number of octets the options are judged on: what the text's size says it holds, whether or not it is of the
-     * encoding. The bytes of its UTF-8, less the {@code =} that end it, as many as the encoding may have, are characters
-     * of 6, 5 or 4 bits, and the whole octets they make are counted. It is {@link #count} for every text of the encoding.
-     * A text is read through for it, so it is asked of one about to be refused alone; octets are not.
-     *
-     * <p>Only a text past the greatest option by far makes more than an {@code int} holds, and the greatest
-     * {@code int} is answered for it.
+     * encoding. Its code points, less the {@code =} that end it, as many as the encoding may have, are characters of
+     * 6, 5 or 4 bits, and the whole octets they make are counted; octets are counted as {@link #codePoints} counts
+     * them. It is {@link #count} for every text of the encoding, which is ASCII, so it is asked only of a refused text
+     * whose length in its own units, by {@link #countedWithin}, leaves an option open, and reads it through.
      */
     static int counted(BytesEncoding encoding, CharSequence text, int from, int to) {
+        int end = sized(encoding, text, from, to);
+        return (int) ((long) codePoints(text, from, end) * bits(encoding) / 8);
+    }
+
+    /**
+     * The fewest and the most octets {@link #counted} can be from the text's length in its own units alone, read from
+     * none of it, as {@code [fewest, most]} packed high and low: n UTF-16 units are n code points at most and half as
+     * many at least, a pair each, and n octets a quarter as many at least, four to a character. Where an option
+     * admits or refuses both, it is settled without a read; otherwise the text is counted.
+     */
+    static long countedWithin(BytesEncoding encoding, CharSequence text, int from, int to) {
+        long units = sized(encoding, text, from, to) - from;
+        long fewest = Math.ceilDiv(units, text instanceof Octets ? 4 : 2) * bits(encoding) / 8;
+        return fewest << 32 | units * bits(encoding) / 8;
+    }
+
+    /** The end of the characters a size counts: before the {@code =} that end the text, as many as it may have. */
+    private static int sized(BytesEncoding encoding, CharSequence text, int from, int to) {
         int most = switch (encoding) {
             case BASE64, BASE64URL -> 2;
             case BASE32 -> 6;
@@ -146,9 +161,11 @@ final class Rfc4648 {
         while (end > from && to - end < most && charAt(text, end - 1) == PAD) {
             end--;
         }
-        long bytes = text instanceof Octets ? end - from : Utf8.length(text, from, end);
-        int bits = encoding == BytesEncoding.BASE16 ? 4 : encoding == BytesEncoding.BASE32 ? 5 : 6;
-        return (int) Math.min(bytes * bits / 8, Integer.MAX_VALUE);
+        return end;
+    }
+
+    private static int bits(BytesEncoding encoding) {
+        return encoding == BytesEncoding.BASE16 ? 4 : encoding == BytesEncoding.BASE32 ? 5 : 6;
     }
 
     /**

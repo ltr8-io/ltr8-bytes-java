@@ -93,7 +93,7 @@ class BytesParseAllocationTest {
         ledger.none("ready-made parser .isValid refused", () -> sink = readyMade.isValid(refused));
 
         ledger.throwsAtMost("length(16) parser .parse refused, 32 octets", BytesConstraintException.class,
-                () -> sink = sixteen.parse(text), 4_530);
+                () -> sink = sixteen.parse(text), 4_560);
         ledger.none("length(16) parser .tryParse refused", () -> sink = sixteen.tryParse(text));
         ledger.none("length(16) parser .isValid refused", () -> sink = sixteen.isValid(text));
         ledger.none("length(16) parser .violation", () -> sink = sixteen.violation(OCTETS));

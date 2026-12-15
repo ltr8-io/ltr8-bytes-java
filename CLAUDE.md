@@ -207,9 +207,11 @@ Each is easy to break silently; the test that holds it is named.
   `CharSequenceInputTest`).
 - **The options are judged before the form, on the number of octets the text's size says it holds**, in the order
   minimum, maximum, exact length; `build()` refuses options that admit nothing (`ConfigurableParserTest`,
-  `ConstraintEquivalenceTest`, `LengthLimitTest`). The number counts UTF-8 bytes, and is counted only for a text about
-  to be refused: an accepted text is ASCII, so its own units tell it. A text an option refuses in its own units is
-  refused with no more of it read, and no array is made (`LengthLimitTest`, `BytesParseAllocationTest`).
+  `ConstraintEquivalenceTest`, `LengthLimitTest`). The number counts code points, as every limit of the library's own
+  does, and is counted only for a text about to be refused: an accepted text is ASCII, so its own units tell it. A
+  text an option refuses in its own units is refused with no more of it read, and no array is made (`LengthLimitTest`,
+  `BytesParseAllocationTest`). A thrown refusal is not read for the options where the range of code points its units
+  allow settles them, and is otherwise counted once, never by a bound and then a count (`LengthLimitTest`).
 - **Every read has a limit**, 16 MiB of octets unless an option sets another, and 128 MiB at most. The suite holds no
   text of either size, so this port's tests do (`LengthLimitTest`).
 - **A parse into the caller's array judges the options, the length and the room before it writes**: an array too

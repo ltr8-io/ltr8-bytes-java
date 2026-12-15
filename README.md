@@ -118,15 +118,20 @@ A text of more than 128 MiB of octets is a stream's, and no parser here reads it
 `BytesSyntaxException`. `tryParse` and `isValid` answer the same for both. A caller that must tell them apart uses
 `parse`, or a `BytesRefusal`, whose `constraint` is called for the one and `syntax` for the other.
 
-**The number is counted from the text's size**: the bytes of its UTF-8, less the `=` that end it, up to two in base64
-and base64url and six in base32, are so many characters of 6, 5 or 4 bits, and the whole octets they hold are counted.
-For a text of the encoding it is the number of octets read. For any other it says only which refusal comes first:
+**The number is counted from the text's code points**: its code points, less the `=` that end it, up to two in
+base64 and base64url and six in base32, are so many characters of 6, 5 or 4 bits, and the whole octets they hold are
+counted. A lone surrogate is one code point, and octets that are no UTF-8 count one for each maximal subpart. For a
+text of the encoding, which is ASCII, it is the number of octets read. For any other it says only which refusal comes
+first:
 `TW$=` counts two, so a `length` of 2 refuses its `$` and a `length` of 3 refuses its count. `exception.count()` is
 that number.
 
-An accepted text is not read for this. `tryParse` and `isValid` refuse a text past the limit from its length and its
-last characters. A `parse` refuses it as soon, and then reads through it once for the number it reports, unless it is
-held as octets, and copies none of it.
+An accepted text is not read for this: it is ASCII, so its length is its code points. `tryParse` and `isValid` refuse
+a text past the limit from its length and its last characters. A `parse` refuses it as soon, and then reads through it
+once, octets as well, for the number it reports, and copies none of it. A text refused for its form is not read for
+the options where its length in its own units settles them: n units hold n code points at most, and n UTF-16 units n/2
+at least, n octets n/4. Any other is counted once, and where no option refuses it, it holds no more code points than
+the options admit, m of them, so the count reads at most 4m octets of it, or 2m UTF-16 units.
 
 ### Into the caller's array, and from octets
 
@@ -195,7 +200,7 @@ reads in place. Each is measured.
 | `BytesParser.BASE64.parse` and the other three | `byte[]` (48) | as `BytesEncoding.parse` | as `BytesEncoding.parse` | |
 | the same, `.tryParse` | `Optional<byte[]>` | as `BytesEncoding.tryParse` | | as `BytesEncoding.tryParse` |
 | the same, `.isValid` | `boolean` | 0 | | 0 |
-| `length(16)` parser, `.parse` of 32 octets | | | 3,640 | |
+| `length(16)` parser, `.parse` of 32 octets | | | 3,648 | |
 | the same parser, `.tryParse` and `.isValid` | | | | 0: the count is refused before anything is copied or made |
 | the same parser, `.violation` | `Optional<Constraint>` | | | 0: one `Optional` held for each constraint |
 | `BytesEncoding.text`, base64, base64url and base32 | `String` (88 base64, 96 base32) | the text's length rounded up to 8, plus 16: the array it is built in, which `String` copies (64, 72); base64 of part of an array also copies the part (40 more for 30 of 32 octets) | | |
