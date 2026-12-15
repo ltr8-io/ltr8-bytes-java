@@ -174,6 +174,9 @@ Each is easy to break silently; the test that holds it is named.
   travel. Its message states the reason, the index and the text's length or count, and quotes nothing; it has no cause,
   and `BytesRefusal.decoder` is not given the JDK's exception, whose message names a character of the text
   (`RefusalHoldsNothingOfTheTextTest`, `ReasonTest.theMessageNamesTheEncodingTheIndexAndTheLength`).
+- **`BytesRefusal.syntax` and `constraint` are required**, with no default that throws, so that a refusal written to
+  answer never throws, though every parser has a limit; `BytesRefusal.of` takes one function for each
+  (`PublicSurfaceTest`, `CallerRefusalTest.aRefusalMadeByOfNeverThrowsForALongText`).
 - **The JDK's decoder accepts exactly what the scanner accepts.** It is taken for speed alone, so a text it reads
   differently from the scanner is a defect; its refusal is `DECODER` at no index, the one difference the hub's
   `docs/differences.md` lists (`JdkPathTest`, `ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).

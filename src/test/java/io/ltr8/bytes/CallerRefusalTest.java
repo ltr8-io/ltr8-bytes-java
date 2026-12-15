@@ -28,21 +28,31 @@ class CallerRefusalTest {
 
     private static final BytesParser FOUR = BytesEncoding.BASE16.parser().maxLength(4).build();
 
-    /** One lambda serves a refusal of the form; a constraint, unanswered, is the library's exception. */
+    /** {@code of} answers each kind of refusal with its own function, the JDK decoder's with the syntax one. */
     @Test
-    void aSyntaxLambdaLeavesTheConstraintToTheLibrary() {
-        BytesRefusal lambda = (text, from, to, encoding, reason, index) -> -100 - reason.ordinal();
+    void ofRoutesEachKindToItsOwnFunction() {
+        BytesRefusal routed = BytesRefusal.of((text, from, to, encoding, reason, index) -> -100 - reason.ordinal(),
+                (text, from, to, constraint, count, limit) -> -200 - constraint.ordinal());
         byte[] destination = new byte[8];
-        assertEquals(-100 - Reason.CHARACTER.ordinal(), FOUR.parse("zz", 0, 2, destination, 0, lambda));
-        assertEquals(-100 - Reason.LENGTH.ordinal(), FOUR.parse("abc", 0, 3, destination, 0, lambda));
-        assertEquals(3, FOUR.parse("ab", 0, 2, destination, 2, lambda));
-        BytesConstraintException refused = assertThrows(BytesConstraintException.class,
-                () -> FOUR.parse("aabbccddee", 0, 10, destination, 0, lambda));
-        BytesConstraintException thrown = assertThrows(BytesConstraintException.class,
-                () -> FOUR.parse("aabbccddee"));
-        assertEquals(thrown.getMessage(), refused.getMessage());
-        assertEquals(thrown.constraint(), refused.constraint());
-        assertEquals(thrown.count(), refused.count());
+        assertEquals(-100 - Reason.CHARACTER.ordinal(), FOUR.parse("zz", 0, 2, destination, 0, routed));
+        assertEquals(-100 - Reason.LENGTH.ordinal(), FOUR.parse("abc", 0, 3, destination, 0, routed));
+        assertEquals(3, FOUR.parse("ab", 0, 2, destination, 2, routed));
+        assertEquals(-200 - Constraint.MAX_LENGTH.ordinal(), FOUR.parse("aabbccddee", 0, 10, destination, 0, routed));
+        String decoded = "A".repeat(40) + "A$AA";
+        assertEquals(-100 - Reason.DECODER.ordinal(),
+                BytesEncoding.BASE64.parse(decoded, 0, decoded.length(), new byte[33], 0, routed));
+    }
+
+    /** Every parser has a limit, and a refusal made by {@code of} answers a text past it as it says, never throwing. */
+    @Test
+    void aRefusalMadeByOfNeverThrowsForALongText() {
+        BytesRefusal never = BytesRefusal.of((text, from, to, encoding, reason, index) -> -1,
+                (text, from, to, constraint, count, limit) -> -2);
+        String past = "ab".repeat((16 << 20) + 1);
+        byte[] octets = past.getBytes(StandardCharsets.US_ASCII);
+        assertEquals(-2, BytesEncoding.BASE16.parse(past, 0, past.length(), new byte[0], 0, never));
+        assertEquals(-2, BytesEncoding.BASE16.parse(octets, 0, octets.length, new byte[0], 0, never));
+        assertEquals(-2, BytesEncoding.BASE64.parse(past, 0, past.length(), new byte[0], 0, never));
     }
 
     /** The JDK's refusal reaches the caller as {@code DECODER} at -1, by {@code decoder} where it overrides it. */
@@ -50,7 +60,11 @@ class CallerRefusalTest {
     void theDecodersRefusalIsDecoderAtNoIndex() {
         String text = "A".repeat(40) + "A$AA";
         byte[] octets = text.getBytes(StandardCharsets.US_ASCII);
-        BytesRefusal lambda = (sequence, from, to, encoding, reason, index) -> reason == Reason.DECODER ? index : 0;
+        BytesRefusal lambda = BytesRefusal.of(
+                (sequence, from, to, encoding, reason, index) -> reason == Reason.DECODER ? index : 0,
+                (sequence, from, to, constraint, count, limit) -> {
+                    throw new AssertionError(constraint);
+                });
         byte[] destination = new byte[33];
         assertEquals(-1, BytesEncoding.BASE64.parse(text, 0, text.length(), destination, 0, lambda));
         BytesRefusal cause = new BytesRefusal() {
@@ -63,6 +77,12 @@ class CallerRefusalTest {
             @Override
             public int decoder(CharSequence sequence, int from, int to, BytesEncoding encoding) {
                 return -7;
+            }
+
+            @Override
+            public int constraint(CharSequence sequence, int from, int to, Constraint constraint, int count,
+                    long limit) {
+                throw new AssertionError(constraint);
             }
         };
         assertEquals(-7, BytesEncoding.BASE64.parse(text, 0, text.length(), destination, 0, cause));
@@ -122,11 +142,13 @@ class CallerRefusalTest {
     void aRefusalOverOctetsIsHandedTheOctetsAsText() {
         byte[] text = "<TWé=>".getBytes(StandardCharsets.ISO_8859_1);
         StringBuilder handed = new StringBuilder();
-        BytesRefusal recording = (sequence, from, to, encoding, reason, index) -> {
+        BytesRefusal recording = BytesRefusal.of((sequence, from, to, encoding, reason, index) -> {
             handed.append(sequence.length()).append(' ').append(sequence.subSequence(from, to)).append(' ')
                     .append(reason).append(' ').append(index).append(' ').append(sequence.charAt(index));
             return -1;
-        };
+        }, (sequence, from, to, constraint, count, limit) -> {
+            throw new AssertionError(constraint);
+        });
         assertEquals(-1, BytesEncoding.BASE64.parse(text, 1, 5, new byte[2], 0, recording));
         assertEquals("6 TWé= CHARACTER 3 é", handed.toString());
     }
@@ -190,7 +212,8 @@ class CallerRefusalTest {
 
     /** Every read of {@code text}, which spells {@code octets}, or is refused where they are null. */
     private static void assertRoomLeft(BytesEncoding encoding, String text, byte[] octets, byte filler) {
-        BytesRefusal refusal = (sequence, from, to, refusing, reason, index) -> -1;
+        BytesRefusal refusal = BytesRefusal.of((sequence, from, to, refusing, reason, index) -> -1,
+                (sequence, from, to, constraint, count, limit) -> -1);
         int count = encoding.count(text, 0, text.length());
         String buffer = "x=" + text + ";";
         for (int offset : new int[] {0, 3}) {
