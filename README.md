@@ -15,7 +15,10 @@ https://ltr8.io. Nothing is released.
 
 - Java 21 or later: the jar is compiled with `--release 21`.
 - JPMS module `io.ltr8.bytes`, exporting `io.ltr8.bytes`.
-- No dependencies.
+- One dependency, [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) (`io.ltr8:ltr8-unicode-units`,
+  module `io.ltr8.unicode.units`), which counts a refused text's characters and its UTF-8 and quotes it, and none
+  outside the ltr8 libraries. It is not yet released, so neither is this library: until it is, the build compiles it from its
+  source (see [Building](#building)).
 
 The coordinates are `io.ltr8:ltr8-bytes`.
 
@@ -59,6 +62,11 @@ of its parser admit its count of octets, so its refusal is `DECODER`, which name
 index there. Every other text is scanned by this library and refused for one of the other four reasons. A character is
 a code point here: a text whose length in them is wrong, or is under 24, is refused for one of the four however many
 `char`s hold it.
+
+A refusal's message quotes the text as every ltr8 library quotes text it refused, by ltr8-unicode-units' quotation:
+in double quotes, its first 40 code points, each control, separator and invisible character escaped, and `...` where
+more follow. Octets are quoted as the text UTF-8 decodes them to. The message holds nothing more of the text. A
+`DECODER` refusal's cause is `java.util.Base64`'s own exception, whose message may name a character of the text.
 
 ## Use
 
@@ -124,7 +132,10 @@ held as octets, and copies none of it.
 
 A serializer holds encoded text as ASCII octets in a buffer of its own, and writes octets into one. Every read also
 takes a range of a `byte[]`, read in place. It gives the verdict of the same text as characters, and the reason, since
-the length is counted in characters of the octets' UTF-8; but `DECODER` is given from 64 octets and not 24 characters.
+the length is counted in the characters UTF-8 decodes the octets to; but `DECODER` is given from 64 octets and not 24
+characters. Octets that are no UTF-8 are counted as ltr8-unicode-units counts them, each maximal subpart of an
+ill-formed sequence (Unicode §3.9) one character, the one U+FFFD a decoder puts in its place: the octet BF alone is
+one character, and `E2 82`, a character cut short, is one.
 An index counts octets. It is the same as in characters, but for base32's `PADDING` after a character beyond ASCII.
 Both sides take the caller's array at an offset, its length known first:
 
@@ -175,8 +186,8 @@ reads in place. Each is measured.
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
 | `BytesEncoding.parse`: base32, base16, and any text read in place | `byte[]` (48) | 0 | 3,936 for a character, 3,904 for the length | |
-| the same, base64 and base64url, a whole `String` | `byte[]` (48) | 64: the copy (1,384 for 1,024 octets) | 7,944 for a character (base64url 8 more): the copy, the JDK's exception and the library's (10,256 for 1,024 octets); 3,904 for the length (base64url 8 more) | |
-| the same, a range of a `String`, or a `StringBuilder` | `byte[]` (48) | 152: the range as a `String`, and its copy (2,792 for 1,024 octets) | 8,032 for a character (base64url 8 more): as above, and the `String` of the range | |
+| the same, base64 and base64url, a whole `String` | `byte[]` (48) | 64: the copy (1,384 for 1,024 octets) | 7,776 for a character (base64url 8 more): the copy, the JDK's exception and the library's (10,088 for 1,024 octets); 3,904 for the length (base64url 8 more) | |
+| the same, a range of a `String`, or a `StringBuilder` | `byte[]` (48) | 152: the range as a `String`, and its copy (2,792 for 1,024 octets) | 7,864 for a character (base64url 8 more): as above, and the `String` of the range | |
 | `BytesEncoding.tryParse`: base32, base16, and any text read in place | `Optional<byte[]>` | 16: the `Optional` | | 0 for the length; 48 for a character: the array, sized before the scan finds it |
 | the same, base64 and base64url, a whole `String` | `Optional<byte[]>` | 80: the copy and the `Optional` (1,400 for 1,024 octets) | | 0 for the length; 3,880 for a character: the copy and the JDK's exception, caught (6,192 for 1,024 octets) |
 | the same, a range of a `String` | `Optional<byte[]>` | 168 | | |
@@ -191,7 +202,7 @@ reads in place. Each is measured.
 | the same, base16 | `String` (104) | 0: `HexFormat` builds the `String` on the array it writes | | |
 | `count`, of characters or of octets | `int` | 0 | | |
 | `parse` into the caller's array: base32, base16, and any text read in place | the end | 0 | 3,888 for a character | 0 with a refusal that captures nothing |
-| the same, base64 and base64url, a whole `String`, into an array its octets fill | the end | 64: the copy | 7,896 for a character (base64url 8 more) | 3,832: the copy and the JDK's exception |
+| the same, base64 and base64url, a whole `String`, into an array its octets fill | the end | 64: the copy | 7,728 for a character (base64url 8 more) | 3,832: the copy and the JDK's exception |
 | the same, into an array with room after the octets, or from an offset | the end | 112: the copy and the JDK's array (2,424 for 1,024 octets) | | 3,880 |
 | the same, a range of a `String` into the array from offset 3 | the end | 200: the range, its copy and the JDK's array | | |
 | the same, a `StringBuilder` into an array its octets fill | the end | 152 | | |
@@ -281,10 +292,17 @@ At 16 octets (24 characters) the figures move by a third between JVMs.
 ## Building
 
 ```
+scripts/fetch-units.sh           # fetches ltr8-unicode-units, which the build compiles from its source
 scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
 ./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-bytes:1.0.0-SNAPSHOT in ~/.m2
 ```
+
+ltr8-unicode-units is not yet released, so the build takes it from its source: `scripts/fetch-units.sh` copies
+[ltr8-unicode-units-java](https://github.com/ltr8-io/ltr8-unicode-units-java) at the commit the file `UNITS_PIN`
+names into `.units/`, from a clone beside this repository, `../ltr8-unicode-units-java`, when it holds that commit,
+and otherwise from GitHub, and Gradle builds it as part of this build. Without it, or at another commit, the build
+stops and says to run the script.
 
 The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK. To test on
 another, run the build with `JAVA_HOME` set to it.

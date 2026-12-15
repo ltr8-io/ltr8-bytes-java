@@ -36,6 +36,11 @@ jobs:
       - name: Fetch the conformance suite
         run: scripts/fetch-suite.sh
 
+      # ltr8-unicode-units is not yet released, and the build includes its source from .units/, refusing to start
+      # without it. As with the suite, the script takes the commit UNITS_PIN names from GitHub.
+      - name: Fetch ltr8-unicode-units
+        run: scripts/fetch-units.sh
+
       # Compiles for 21 whichever JDK runs it, generates the Javadoc under doclint, and runs the tests on this JDK.
       - name: Build and test
         run: ./gradlew build

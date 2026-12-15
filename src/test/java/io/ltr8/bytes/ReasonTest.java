@@ -327,8 +327,8 @@ class ReasonTest {
         assertEquals("expected a base64 character at index 44 in \"" + "A".repeat(40) + "...\"",
                 refused.getMessage());
         refused = assertThrows(BytesSyntaxException.class, () -> BASE64.parse(longText));
-        assertEquals("expected base64, which java.util.Base64 refuses in \"" + "A".repeat(40)
-                + "...\": Illegal base64 character 24", refused.getMessage());
+        assertEquals("expected base64, which java.util.Base64 refuses in \"" + "A".repeat(40) + "...\"",
+                refused.getMessage());
         assertEquals("expected base32 in a multiple of 8 characters, found 3 in \"MY=\"",
                 assertThrows(BytesSyntaxException.class, () -> BASE32.parse("MY=")).getMessage());
         assertEquals("expected base16 in a multiple of 2 characters, found 5 in \"4d61\uD83D\uDE00\"",

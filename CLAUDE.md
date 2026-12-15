@@ -2,7 +2,10 @@
 
 A Java library, `io.ltr8.bytes`, for the base encodings of RFC 4648: base64, base64url, base32 and base16. Its runtime
 dependencies are of the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside the family.
-It has none.
+It has one, ltr8-unicode-units (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), not yet released: a
+refused text's length in code points and in UTF-8, and its quotation, are that library's, and this one holds no copy
+of them. Where the JDK answers one of those questions alike and faster, ltr8-unicode-units takes the JDK's answer
+itself; this library does not go round it.
 
 The value is the octets, a `byte[]`: the JDK's type, so the library defines none. `BytesEncoding` names the four
 encodings and reads text, a `CharSequence` or ASCII octets, to octets and writes octets back, and `BytesParser` judges
@@ -40,6 +43,7 @@ pull request such a message names is that repository's (`litterat/ltr8-io-tson-j
 ## Build
 
 ```
+scripts/fetch-units.sh           # ltr8-unicode-units at the commit UNITS_PIN names, into .units/
 scripts/fetch-suite.sh           # the conformance suite at the hub commit SUITE_PIN names, into .suite/
 ./gradlew build                  # compiles, generates the Javadoc (doclint) and runs the tests
 ./gradlew test --tests "io.ltr8.bytes.<a test class>"
@@ -55,6 +59,15 @@ JDKs on the development machine are installed with SDKMAN, one directory a versi
 `~/.sdkman/candidates/java/` (list it for what is there): `JAVA_HOME=~/.sdkman/candidates/java/<version> ./gradlew build`.
 
 The module is `io.ltr8.bytes`, and exports the one package of that name.
+
+ltr8-unicode-units is built from its source until it is released. `scripts/fetch-units.sh` copies
+ltr8-io/ltr8-unicode-units-java at the commit `UNITS_PIN` names into `.units/`, from the sibling
+`../ltr8-unicode-units-java` when that holds the commit and otherwise from GitHub, and `settings.gradle.kts` includes
+`.units/` as a build, so that `io.ltr8:ltr8-unicode-units:1.0.0-SNAPSHOT` resolves to it. The settings refuse a
+`.units/` that is missing or at another commit, before any task runs. CI runs the script before the build. `.units/`
+is ignored by git and is in no jar. Moving `UNITS_PIN` is a change of its own, with the tests run at the new commit.
+The script, and the settings' lines that include `.units/`, are the same in every ltr8 library that depends on
+ltr8-unicode-units this way: nothing in them names this library.
 
 The tests include the project's conformance suite, which `HubVectorsTest` reads through `io.ltr8.vectors.HubSuite` from
 `.suite/cases/`: the hub's `conformance/cases/` at the commit `SUITE_PIN` names, whose `README.md` is the contract the
@@ -120,7 +133,10 @@ Run these and report the results; fix what fails.
 
 ## Releasing
 
-A release waits for the owner's word for that version, and it is the one thing here that does. It goes to Maven
+A release waits for the owner's word for that version, and it is the one thing here that does. It waits for
+ltr8-unicode-units' release too: a POM that names a snapshot is no release, so nothing is published to Maven Central
+until ltr8-unicode-units is, and the release's pull request then takes out `UNITS_PIN`, `scripts/fetch-units.sh`,
+the settings' `includeBuild` and CI's fetch, and names the version released. It goes to Maven
 Central as one signed archive, and once published it is permanent. The version released is the project's: every port
 releases it, each by its own steps, under the rules of the hub's `docs/releasing.md`. Only Gradle's own plugins take
 part; the upload is `curl`.
@@ -161,11 +177,17 @@ Each is easy to break silently; the test that holds it is named.
   as characters or as octets. Before a text is read its length is judged in its own units, UTF-16's or octets, so that
   an accepted text is never counted; a text refused is counted again in code points, by the scanner or where
   `java.util.Base64` refused it, before a reason is given (`ReasonTest.theLengthIsCountedInCodePointsOnEveryPath`,
-  `InputAgreementTest`). The JDK takes text whose padding is missing, so it never sees a length that is not whole in
-  the text's own units (`ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).
+  `InputAgreementTest`). Octets are counted by ltr8-unicode-units, each maximal subpart of an ill-formed sequence one;
+  the JDK's UTF-8 decoder is not alike, since it writes one U+FFFD for the first two octets of an encoded surrogate
+  (`OctetRangeTest`, `HubVectorsTest`'s `no-utf8`). The JDK takes text whose padding is missing, so it never sees a
+  length that is not whole in the text's own units (`ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).
 - **A read of a range reads nothing outside it.** A refused text is whole in characters and may not be in its own
   units, octets or UTF-16's, so a scanner that takes more than one unit at a time asks whether the last is there
   (`OctetRangeTest`, over octets that are no UTF-8).
+- **A refusal's message holds nothing of the text beyond its quotation**, ltr8-unicode-units' `Quote.of` of the text
+  read, 40 code points at most, octets as the text UTF-8 decodes them to; not the JDK's message, which may name a
+  character of the text past those. The cause of `DECODER` is the JDK's exception, which keeps that message
+  (`RefusedTextQuotingTest`, `ReasonTest.theMessageNamesTheEncodingAndQuotesAtMostFortyCharactersEscaped`).
 - **The JDK's decoder accepts exactly what the scanner accepts.** It is taken for speed alone, so a text it reads
   differently from the scanner is a defect; its refusal is `DECODER` at no index, the one difference the hub's
   `docs/differences.md` lists (`JdkPathTest`, `ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).
@@ -198,7 +220,7 @@ Each is easy to break silently; the test that holds it is named.
 - **The allocation figures the README states hold**, measured in the interpreter: exactly where a figure is zero, and
   otherwise under a ceiling above it (`BytesParseAllocationTest`, run by `parseAllocation`). The value a call is
   measured against is built as the call builds it, so that what the JDK spends on it cancels.
-- **The public surface is exactly the settled one**, the module requiring nothing but `java.base`
-  (`PublicSurfaceTest`).
+- **The public surface is exactly the settled one**, the module requiring `java.base` and `io.ltr8.unicode.units`
+  alone, neither transitively (`PublicSurfaceTest`).
 - **Every case of the hub's suite runs and passes, skipping none** (`HubVectorsTest`). A failing case is a defect of
   the library or of the case, and either is a hub issue; neither the reader nor the case is bent to pass.

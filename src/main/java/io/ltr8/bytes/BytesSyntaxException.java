@@ -3,7 +3,10 @@ package io.ltr8.bytes;
 /**
  * Thrown when text is not of the {@link BytesEncoding} it is read in. {@link #reason()} and {@link #index()} say what
  * was wrong and where, and are the same in every port of this library, but where the reason is {@link Reason#DECODER};
- * the message is for reading, and may change.
+ * the message is for reading, and may change. It quotes the text as every {@code ltr8} library quotes text it refused,
+ * by ltr8-unicode-units' quotation: its first 40 code points, octets as the text UTF-8 decodes them to, each control,
+ * separator and invisible character escaped. It holds nothing more of the text. The cause of a {@link Reason#DECODER}
+ * refusal is {@link java.util.Base64}'s own exception, whose message may name a character of the text.
  *
  * <p><b>A long base64 or base64url text is refused for {@link Reason#DECODER}</b>, with no index, where its length
  * is right: a {@code parse} of one held in a {@code String}, a {@code StringBuilder} or a {@code byte[]} is decoded
@@ -30,7 +33,8 @@ public final class BytesSyntaxException extends IllegalArgumentException {
 
         /**
          * The text's length, counted in code points, is not a whole number of its encoding's quanta: 4 characters in
-         * base64 and base64url, 8 in base32, 2 in base16. The index is -1.
+         * base64 and base64url, 8 in base32, 2 in base16. Octets are counted in the characters UTF-8 decodes them to,
+         * each maximal subpart of an ill-formed sequence one. The index is -1.
          */
         LENGTH,
 
@@ -76,7 +80,7 @@ public final class BytesSyntaxException extends IllegalArgumentException {
 
     BytesSyntaxException(BytesEncoding encoding, IllegalArgumentException cause, CharSequence text, int from,
             int to) {
-        super(message(encoding, Reason.DECODER, -1, text, from, to) + ": " + cause.getMessage(), cause);
+        super(message(encoding, Reason.DECODER, -1, text, from, to), cause);
         this.reason = Reason.DECODER;
         this.index = -1;
     }
@@ -93,7 +97,7 @@ public final class BytesSyntaxException extends IllegalArgumentException {
 
     private static String message(BytesEncoding encoding, Reason reason, int index, CharSequence text, int from,
             int to) {
-        String quoted = " in " + Quoting.quote(text, from, to);
+        String quoted = " in " + Rfc4648.quote(text, from, to);
         return switch (reason) {
             case LENGTH -> "expected " + encoding.label + " in a multiple of " + encoding.quantum + " characters, found "
                     + Rfc4648.codePoints(text, from, to) + quoted;
