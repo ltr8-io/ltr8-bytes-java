@@ -25,7 +25,10 @@ public final class BytesSyntaxException extends IllegalArgumentException {
 
     private static final long serialVersionUID = 1L;
 
-    /** What was wrong with the text, with the index each reports. */
+    /**
+     * What was wrong with the text, with the index each reports. A minor version may add a reason;
+     * a caller that matches every reason keeps a default arm.
+     */
     public enum Reason {
 
         /**

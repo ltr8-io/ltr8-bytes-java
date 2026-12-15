@@ -21,6 +21,8 @@ import java.util.Optional;
  * an offset, {@link #textLength} saying how long it is. The sequence must not change during a call, and nothing
  * retains it after the call returns. Every function refuses a null argument with a {@link NullPointerException}
  * naming it.
+ *
+ * <p>A minor version may add an encoding; a caller that matches every encoding keeps a default arm.
  */
 public enum BytesEncoding {
 
