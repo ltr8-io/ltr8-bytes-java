@@ -19,7 +19,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 /** A {@link BytesParser}'s options: what each admits and refuses, the order they are judged in, and the builder. */
 class ConfigurableParserTest {
 
-    static BytesParser readyMade(BytesEncoding encoding) {
+    static BytesParser<byte[]> readyMade(BytesEncoding encoding) {
         return switch (encoding) {
             case BASE64 -> BytesParser.BASE64;
             case BASE64URL -> BytesParser.BASE64URL;
@@ -31,7 +31,7 @@ class ConfigurableParserTest {
     @ParameterizedTest
     @EnumSource(BytesEncoding.class)
     void theReadyMadeParserIsItsEncodingWithNoOptionSet(BytesEncoding encoding) {
-        BytesParser parser = readyMade(encoding);
+        BytesParser<byte[]> parser = readyMade(encoding);
         assertSame(encoding, parser.encoding());
         assertEquals(OptionalLong.empty(), parser.length());
         assertEquals(OptionalLong.empty(), parser.minLength());
@@ -52,9 +52,9 @@ class ConfigurableParserTest {
 
     @Test
     void eachOptionAdmitsItsCountsAndRefusesTheRest() {
-        BytesParser exact = BytesEncoding.BASE16.parser().length(2).build();
-        BytesParser atLeast = BytesEncoding.BASE16.parser().minLength(2).build();
-        BytesParser atMost = BytesEncoding.BASE16.parser().maxLength(2).build();
+        BytesParser<byte[]> exact = BytesEncoding.BASE16.parser().length(2).build();
+        BytesParser<byte[]> atLeast = BytesEncoding.BASE16.parser().minLength(2).build();
+        BytesParser<byte[]> atMost = BytesEncoding.BASE16.parser().maxLength(2).build();
         List<String> texts = List.of("", "aa", "aabb", "aabbcc");
         for (int count = 0; count < texts.size(); count++) {
             String text = texts.get(count);
@@ -103,7 +103,7 @@ class ConfigurableParserTest {
     /** The bounds are judged before the exact length, so a count outside both is refused by the bound. */
     @Test
     void theBoundsAreJudgedBeforeTheExactLength() {
-        BytesParser all = BytesEncoding.BASE16.parser().minLength(2).maxLength(4).length(3).build();
+        BytesParser<byte[]> all = BytesEncoding.BASE16.parser().minLength(2).maxLength(4).length(3).build();
         judged(all, "aa", Constraint.MIN_LENGTH, 1);
         judged(all, "aabbccddee", Constraint.MAX_LENGTH, 5);
         judged(all, "aabb", Constraint.LENGTH, 2);
@@ -136,7 +136,7 @@ class ConfigurableParserTest {
             for (CharSequence text : new CharSequence[] {m.text, new StringBuilder(m.text)}) {
                 for (int limit = 0; limit < 14; limit++) {
                     int held = limit;
-                    BytesParser exact = m.encoding.parser().length(limit).build();
+                    BytesParser<byte[]> exact = m.encoding.parser().length(limit).build();
                     if (limit == m.count) {
                         assertEquals(m.reason,
                                 assertThrows(BytesSyntaxException.class, () -> exact.parse(text), m.text).reason());
@@ -148,10 +148,10 @@ class ConfigurableParserTest {
                     }
                     assertFalse(exact.isValid(text), m.text);
                     assertTrue(exact.tryParse(text).isEmpty(), m.text);
-                    BytesParser most = m.encoding.parser().maxLength(limit).build();
+                    BytesParser<byte[]> most = m.encoding.parser().maxLength(limit).build();
                     assertThrows(refusal(limit < m.count),
                             () -> most.parse(text), m.text);
-                    BytesParser least = m.encoding.parser().minLength(limit).build();
+                    BytesParser<byte[]> least = m.encoding.parser().minLength(limit).build();
                     assertThrows(refusal(limit > m.count),
                             () -> least.parse(text), m.text);
                 }
@@ -175,7 +175,7 @@ class ConfigurableParserTest {
 
     @Test
     void aRangeIsJudgedByTheOctetsItHolds() {
-        BytesParser two = BytesEncoding.BASE16.parser().length(2).build();
+        BytesParser<byte[]> two = BytesEncoding.BASE16.parser().length(2).build();
         String buffer = "zzaabbzz";
         assertArrayEquals(new byte[] {(byte) 0xAA, (byte) 0xBB}, two.parse(buffer, 2, 6));
         assertTrue(two.isValid(buffer, 2, 6));
@@ -188,7 +188,7 @@ class ConfigurableParserTest {
 
     @Test
     void violationJudgesAnArraysLength() {
-        BytesParser all = BytesEncoding.BASE64.parser().minLength(2).maxLength(4).length(3).build();
+        BytesParser<byte[]> all = BytesEncoding.BASE64.parser().minLength(2).maxLength(4).length(3).build();
         assertEquals(Optional.of(Constraint.MIN_LENGTH), all.violation(new byte[1]));
         assertEquals(Optional.of(Constraint.LENGTH), all.violation(new byte[2]));
         assertEquals(Optional.empty(), all.violation(new byte[3]));
@@ -203,7 +203,7 @@ class ConfigurableParserTest {
     void theFormsThatDoNotThrowAgreeWithParse(BytesEncoding encoding) {
         Random random = new Random(encoding.ordinal() + 100);
         for (int n = 0; n < 300; n++) {
-            BytesParser.Builder builder = encoding.parser();
+            BytesParser.Builder<byte[]> builder = encoding.parser();
             int min = random.nextInt(6);
             int max = min + random.nextInt(6);
             if (random.nextBoolean()) {
@@ -215,7 +215,7 @@ class ConfigurableParserTest {
             if (random.nextInt(3) == 0) {
                 builder.length(min + random.nextInt(max - min + 1));
             }
-            BytesParser parser = builder.build();
+            BytesParser<byte[]> parser = builder.build();
             for (int t = 0; t < 30; t++) {
                 String text = EquivalenceTest.randomText(random, random.nextInt(4) == 0 ? random.nextInt(20)
                         : encoding.quantum * random.nextInt(5), EquivalenceTest.alphabetOf(encoding) + "==$");
@@ -248,7 +248,7 @@ class ConfigurableParserTest {
 
     @Test
     void anOptionGivenTwiceIsTheSecond() {
-        BytesParser parser = BytesEncoding.BASE32.parser().length(1).length(2).minLength(5).minLength(1)
+        BytesParser<byte[]> parser = BytesEncoding.BASE32.parser().length(1).length(2).minLength(5).minLength(1)
                 .maxLength(1).maxLength(9).build();
         assertEquals(OptionalLong.of(2), parser.length());
         assertEquals(OptionalLong.of(1), parser.minLength());
@@ -258,14 +258,14 @@ class ConfigurableParserTest {
 
     @Test
     void aBuilderMakesIndependentParsers() {
-        BytesParser.Builder builder = BytesEncoding.BASE16.parser().length(1);
-        BytesParser one = builder.build();
-        BytesParser two = builder.length(2).build();
+        BytesParser.Builder<byte[]> builder = BytesEncoding.BASE16.parser().length(1);
+        BytesParser<byte[]> one = builder.build();
+        BytesParser<byte[]> two = builder.length(2).build();
         assertEquals(OptionalLong.of(1), one.length());
         assertEquals(OptionalLong.of(2), two.length());
     }
 
-    private static void judged(BytesParser parser, String text, Constraint expected, int count) {
+    private static void judged(BytesParser<byte[]> parser, String text, Constraint expected, int count) {
         if (expected == null) {
             assertEquals(count, parser.parse(text).length, text);
             assertTrue(parser.isValid(text), text);
@@ -284,7 +284,7 @@ class ConfigurableParserTest {
         return byAnOption ? BytesConstraintException.class : BytesSyntaxException.class;
     }
 
-    private static void refusedNaming(BytesParser.Builder builder, String words) {
+    private static void refusedNaming(BytesParser.Builder<byte[]> builder, String words) {
         String message = assertThrows(IllegalArgumentException.class, builder::build).getMessage();
         assertTrue(message.startsWith(words), message);
     }

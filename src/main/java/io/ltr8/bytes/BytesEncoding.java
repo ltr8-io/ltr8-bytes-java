@@ -16,11 +16,11 @@ import java.util.Optional;
  * held as ASCII octets is read from a range of a {@code byte[]}. It is read in place by index, but where base64 or
  * base64url text long enough to gain by it is decoded by {@link java.util.Base64}'s faster decoder, which takes a
  * {@code String}'s or a {@code StringBuilder}'s text as a copy in octets.
- * The octets read are written into a new array, or into the caller's from an offset, {@link #count} saying how many
- * there are before they are read; the text written goes into a new {@code String}, or into the caller's array from
- * an offset, {@link #textLength} saying how long it is. The sequence must not change during a call, and nothing
- * retains it after the call returns. Every function refuses a null argument with a {@link NullPointerException}
- * naming it.
+ * The octets read are written into a new array, or by a {@link BytesParser} into the caller's from an offset,
+ * {@link #count} saying how many there are before they are read; the text written goes into a new {@code String}, or
+ * into the caller's array from an offset, {@link #textLength} saying how long it is. The sequence must not change
+ * during a call, and nothing retains it after the call returns. Every function refuses a null argument with a
+ * {@link NullPointerException} naming it.
  *
  * <p>A minor version may add an encoding; a caller that matches every encoding keeps a default arm.
  */
@@ -67,7 +67,7 @@ public enum BytesEncoding {
     }
 
     /** This encoding's parser with no option set, which every read here is. */
-    private BytesParser any() {
+    private BytesParser<byte[]> any() {
         return switch (this) {
             case BASE64 -> BytesParser.BASE64;
             case BASE64URL -> BytesParser.BASE64URL;
@@ -105,20 +105,6 @@ public enum BytesEncoding {
      */
     public byte[] parse(CharSequence text, int from, int to) {
         return any().parse(text, from, to);
-    }
-
-    /**
-     * Writes the octets {@code text} spells over {@code [from, to)} into {@code destination} from {@code offset}, and
-     * otherwise answers what {@code refusal} does:
-     * {@link BytesParser#parse(CharSequence, int, int, byte[], int, BytesRefusal)} of the parser with no option set.
-     *
-     * @return the index after the last octet written; or what {@code refusal} returns
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}, or {@code destination} has room for
-     *         fewer octets than the text holds from {@code offset}, before anything is written
-     * @throws NullPointerException if an argument is null
-     */
-    public int parse(CharSequence text, int from, int to, byte[] destination, int offset, BytesRefusal refusal) {
-        return any().parse(text, from, to, destination, offset, refusal);
     }
 
     /** The octets {@code text} spells, or empty where {@link #parse(CharSequence)} would refuse it. */
@@ -161,18 +147,6 @@ public enum BytesEncoding {
      */
     public byte[] parse(byte[] text, int from, int to) {
         return any().parse(text, from, to);
-    }
-
-    /**
-     * {@link #parse(CharSequence, int, int, byte[], int, BytesRefusal)} of the ASCII octets of {@code text} over
-     * {@code [from, to)}, read as {@link BytesParser#parse(byte[], int, int, byte[], int, BytesRefusal)} reads them.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}, or {@code destination} has room for
-     *         fewer octets than the text holds from {@code offset}, before anything is written
-     * @throws NullPointerException if an argument is null
-     */
-    public int parse(byte[] text, int from, int to, byte[] destination, int offset, BytesRefusal refusal) {
-        return any().parse(text, from, to, destination, offset, refusal);
     }
 
     /**
@@ -264,10 +238,14 @@ public enum BytesEncoding {
     }
 
     /**
-     * Makes a {@link BytesParser} of this encoding that admits only the octet counts its options give. Each option is
-     * unset until given, and a parser with none set reads as this encoding does.
+     * Makes a {@link BytesParser} of this encoding that admits only the octet counts its options give, and answers
+     * with the value function and refusal {@link BytesParser.Builder#reading} gives. Each option is unset until given,
+     * and a parser with none set and no {@code reading} reads as this encoding does: its value is the octets, and it
+     * throws its refusals.
      */
-    public BytesParser.Builder parser() {
-        return new BytesParser.Builder(this);
+    public BytesParser.Builder<byte[]> parser() {
+        // The defaults are given here, not held in a static of the parser: the parser's ready-made parsers are its
+        // first statics, built through this method while a static declared after them is still null.
+        return new BytesParser.Builder<>(this, BytesValue.octets(), BytesRefusal.throwing());
     }
 }

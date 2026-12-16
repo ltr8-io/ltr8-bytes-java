@@ -27,7 +27,7 @@ class ConstraintEquivalenceTest {
         int refused = 0;
         for (int n = 0; n < CONFIGURATIONS; n++) {
             Options options = new Options(draw(random), draw(random), draw(random));
-            BytesParser.Builder builder = BytesEncoding.values()[random.nextInt(4)].parser();
+            BytesParser.Builder<byte[]> builder = BytesEncoding.values()[random.nextInt(4)].parser();
             options.length.ifPresent(builder::length);
             options.minLength.ifPresent(builder::minLength);
             options.maxLength.ifPresent(builder::maxLength);
@@ -36,7 +36,7 @@ class ConstraintEquivalenceTest {
                 refused++;
                 continue;
             }
-            BytesParser parser = builder.build();
+            BytesParser<byte[]> parser = builder.build();
             built++;
             for (int count = 0; count <= 12; count++) {
                 assertEquals(options.judge(count), parser.violation(new byte[count]), options + " " + count);

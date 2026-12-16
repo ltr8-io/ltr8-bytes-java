@@ -7,8 +7,9 @@ text's length in code points is that library's, and this one holds no copy of it
 that question alike and faster, ltr8-unicode-units takes the JDK's answer itself; this library does not go round it.
 
 The value is the octets, a `byte[]`: the JDK's type, so the library defines none. `BytesEncoding` names the four
-encodings and reads text, a `CharSequence` or ASCII octets, to octets and writes octets back, and `BytesParser` judges
-the number of octets against a length, a minimum and a maximum. What the library answers is settled at the hub.
+encodings and reads text, a `CharSequence` or ASCII octets, to octets and writes octets back, and `BytesParser<T>` judges
+the number of octets against a length, a minimum and a maximum, and answers through the `BytesValue` and
+`BytesRefusal` its builder binds (`reading`). What the library answers is settled at the hub.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
@@ -160,9 +161,11 @@ and moves no other port's number. Only Gradle's own plugins take part; the uploa
 
 Each is easy to break silently; the test that holds it is named.
 
-- **The value is the caller's.** Every array returned is new, every array given is not kept, and an array given to
-  be written into is written from the offset given and no further (`TextTest.eachParseReturnsANewArray`,
-  `JdkPathTest.eachArrayReturnedIsNewAndTheTextIsUnchanged`, `CallerRefusalTest.theRoomAboutTheOctetsIsLeftAsItWas`,
+- **The value is the caller's.** Every array a read makes is new, no array given is kept, and an array given to be
+  written into is written from the offset given and no further; a parse into it answers the value function's value
+  of it, with no `reading` that array itself (`TextTest.eachParseReturnsANewArray`,
+  `JdkPathTest.eachArrayReturnedIsNewAndTheTextIsUnchanged`,
+  `CallerFunctionsTest.theDefaultValueIsTheArrayTheOctetsAreIn`, `CallerFunctionsTest.theRoomAboutTheOctetsIsLeftAsItWas`,
   `BytesParseAllocationTest.anArrayWithRoomAfterTheOctetsIsNotTheJdksToDecodeInto`, `WriteTextTest`).
 - **The length is judged before any character, and a refusal states it in code points**, on every path, of text held
   as characters or as octets. Before a text is read its length is judged in its own units, UTF-16's or octets, so that
@@ -179,9 +182,22 @@ Each is easy to break silently; the test that holds it is named.
   travel. Its message states the reason, the index and the text's length or count, and quotes nothing; it has no cause,
   and `BytesRefusal.decoder` is not given the JDK's exception, whose message names a character of the text
   (`RefusalHoldsNothingOfTheTextTest`, `ReasonTest.theMessageNamesTheEncodingTheIndexAndTheLength`).
-- **`BytesRefusal.syntax` and `constraint` are required**, with no default that throws, so that a refusal written to
-  answer never throws, though every parser has a limit; `BytesRefusal.of` takes one function for each
-  (`PublicSurfaceTest`, `CallerRefusalTest.aRefusalMadeByOfNeverThrowsForALongText`).
+- **Every method of `BytesRefusal` is required, and `BytesValue` has its one alone**: a default that threw would
+  compile as a lambda and then throw at a text past the limit every parser has. `BytesRefusal.of` takes one function
+  for `syntax` and one for `constraint`, and answers `decoder` with the first (`PublicSurfaceTest`,
+  `CallerFunctionsTest.aRefusalMadeByOfNeverThrowsForALongText`).
+- **A parser's value function and refusal are its builder's**, bound by `reading`, and no read takes them; the
+  destination array and offset are the call's. `reading` copies the builder and leaves the one it is called on as it
+  was: a builder changed in place to `Builder<U>` would leave a `Builder<T>` reference that builds a parser of `U`,
+  unchecked (`PublicSurfaceTest.noReadTakesAFunction`, `CallerFunctionsTest.readingLeavesTheBuilderItIsCalledOnAsItWas`).
+  The defaults are given in `BytesEncoding.parser()`, not held in a static of the parser, whose ready-made parsers are
+  built before any static declared after them.
+- **`tryParse` makes its value with the parser's value function and never calls its refusal**, which might throw, and
+  `isValid` calls neither; a value of null is empty to `tryParse` and null to `parse`
+  (`CallerFunctionsTest.tryParseMakesItsValueWithTheBoundFunctionAndNeverCallsTheBoundRefusal`,
+  `isValidCallsNeitherFunction`, `aValueOfNullIsNullToParseAndEmptyToTryParse`, `HubVectorsTest`). Its refusal is
+  told by identity, so that a refusal makes no view of octets (`BytesParseAllocationTest`) and a text past the limit
+  is read no further (`LengthLimitTest.aTextPastTheLimitIsNotReadToJudgeIt`).
 - **The JDK's decoder accepts exactly what the scanner accepts.** It is taken for speed alone, so a text it reads
   differently from the scanner is a defect; its refusal is `DECODER` at no index, the one difference the hub's
   `docs/differences.md` lists (`JdkPathTest`, `ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).
@@ -209,7 +225,7 @@ Each is easy to break silently; the test that holds it is named.
 - **Every read has a limit**, 16 MiB of octets unless an option sets another, and 128 MiB at most. The suite holds no
   text of either size, so this port's tests do (`LengthLimitTest`).
 - **A parse into the caller's array judges the options, the length and the room before it writes**: an array too
-  short is an `IndexOutOfBoundsException` with nothing written (`CallerRefusalTest`).
+  short is an `IndexOutOfBoundsException` with nothing written (`CallerFunctionsTest`).
 - **Every verdict and every text written is `LegacyBytesCodec`'s**, the test oracle of a length check, then
   `java.util.Base64`, a scan for base32 and `HexFormat`; it is never fixed, and where it is wrong the library
   reproduces it under a reason of its own (`EquivalenceTest`).
