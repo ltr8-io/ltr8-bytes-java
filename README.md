@@ -26,7 +26,7 @@ The coordinates are `io.ltr8:ltr8-bytes`.
 Every encoding reads its alphabet and nothing else: a space, a tab, a line break, a character beyond ASCII and a
 character of another alphabet are refused, as RFC 4648 §3.3 requires where nothing says otherwise. The length of
 every text, in code points, is a whole number of the encoding's quanta, and is judged before any character. The number
-of octets is judged before both (see [The limit on the number of octets](#the-limit-on-the-number-of-octets)).
+of octets is judged before both (see [The bound on the number of octets](#the-bound-on-the-number-of-octets)).
 
 | Encoding | Alphabet | Quantum | Padding | Case |
 |---|---|---|---|---|
@@ -58,7 +58,7 @@ A refusal is a `BytesSyntaxException` with a reason and an index into the caller
 | `DECODER` | base64 or base64url that `java.util.Base64` judged and refused | -1 |
 
 A minor version may add a reason; a caller that matches every reason keeps a default arm. A new kind of refusal, a
-new subclass of `BytesException`, is a change a caller sees: it breaks a switch over that base with no `default`.
+new subclass of `BytesParserException`, is a change a caller sees: it breaks a switch over that base with no `default`.
 
 A `parse` of base64 or base64url text of 24 characters or more held in a `String` or a `StringBuilder`, or of 64 or
 more held as octets, is decoded by `java.util.Base64` (see [Speed](#speed)) once its length is judged and the options
@@ -96,9 +96,9 @@ and safe to share between threads where its functions are, as the library's defa
 the order `MIN_LENGTH`, `MAX_LENGTH`, `LENGTH`, and `build()` refuses options that admit nothing: a minimum above the
 maximum, set or not, and a length outside them. It refuses a negative option and one above 134,217,728 too.
 
-### The limit on the number of octets
+### The bound on the number of octets
 
-Every read refuses a text of more octets than a limit, before it judges the text's form or makes an array. The limit
+Every read refuses a text of more octets than a bound, before it judges the text's form or makes an array. The bound
 protects the memory and the time of a program that reads text it did not write. It is this library's own: RFC 4648
 bounds no text.
 
@@ -116,7 +116,7 @@ BytesParser<byte[]> upload = BytesEncoding.BASE64.parser().maxLength(64 << 20).b
 byte[] octets = upload.parse(text);
 ```
 
-A text of more than 128 MiB of octets is a stream's, and no parser here reads it. Writing is not limited.
+A text of more than 128 MiB of octets is a stream's, and no parser here reads it. Writing is not bounded.
 
 **It is told from a malformed text by its type.** A text too long is refused with a `BytesConstraintException` whose
 `constraint()` is `MAX_LENGTH`, whatever else is wrong with it, and a text not of the encoding with a
@@ -124,22 +124,22 @@ A text of more than 128 MiB of octets is a stream's, and no parser here reads it
 `parse`, or a parser built with a `BytesRefusal`, whose `constraint` is called for the one and `syntax` for the
 other.
 
-Both are a `BytesException`, a sealed class that permits these two alone, so one `catch` takes either, and a switch
+Both are a `BytesParserException`, a sealed class that permits these two alone, so one `catch` takes either, and a switch
 over it needs no `default`. It extends `IllegalArgumentException`, which a caller may catch instead.
 
 ```java
 try {
     octets = parser.parse(text);
-} catch (BytesException refused) {
+} catch (BytesParserException refused) {
     String why = switch (refused) {
         case BytesSyntaxException e -> "not " + parser.encoding() + ": " + e.reason();
-        case BytesConstraintException e -> e.count() + " octets, refused by " + e.constraint() + " " + e.limit();
+        case BytesConstraintException e -> e.count() + " octets, refused by " + e.constraint() + " " + e.bound();
     };
 }
 ```
 
 A minor version may add a constraint; a caller that matches every constraint keeps a default arm. A new kind of
-refusal, a new subclass of `BytesException`, is a change a caller sees: it breaks a switch over that base with no
+refusal, a new subclass of `BytesParserException`, is a change a caller sees: it breaks a switch over that base with no
 `default`.
 
 **The number is counted from the text's code points**: its code points, less the `=` that end it, up to two in
@@ -148,11 +148,11 @@ counted. A lone surrogate is one code point, and octets that are no UTF-8 count 
 text of the encoding, which is ASCII, it is the number of octets read. For any other it says only which refusal comes
 first:
 `TW$=` counts two, so a `length` of 2 refuses its `$` and a `length` of 3 refuses its count. `exception.count()` is
-that number, and `exception.limit()` the value of the option that refused it, so that a caller reads both
-without the message. A `MAX_LENGTH` refusal whose limit is 134,217,728 is one no option can move.
+that number, and `exception.bound()` the value of the option that refused it, so that a caller reads both
+without the message. A `MAX_LENGTH` refusal whose bound is 134,217,728 is one no option can move.
 
 An accepted text is not read for this: it is ASCII, so its length is its code points. `tryParse` and `isValid` refuse
-a text past the limit from its length and its last characters. A `parse` refuses it as soon, and then reads through it
+a text past the bound from its length and its last characters. A `parse` refuses it as soon, and then reads through it
 once, octets as well, for the number it reports, and copies none of it. A text refused for its form is not read for
 the options where its length in its own units settles them: n units hold n code points at most, and n UTF-16 units n/2
 at least, n octets n/4. Any other is counted once, and where no option refuses it, it holds no more code points than
@@ -167,7 +167,7 @@ built without it answers the octets (`BytesValue.octets()`) and throws (`BytesRe
 builder, of the options set so far, and leaves the one it is called on as it was.
 
 The refusal is handed the reason and index (`syntax`; `decoder` where the JDK refused, which names no index), or the
-constraint, count and option (`constraint`). Each is required, since every parser has a limit, and
+constraint, count and bound (`constraint`). Each is required, since every parser has a bound, and
 `BytesRefusal.of` takes one function for `syntax` and one for `constraint`, and answers `decoder` with the first, of
 `DECODER` at -1. What either function returns is the parse's result, so a refusal answers a value the caller reads
 as refused, or throws the caller's own exception: one exception, not the library's and then the caller's.
@@ -187,9 +187,9 @@ BytesParser<Boolean> digests = BytesEncoding.BASE64.parser().length(32).reading(
                     why.at = index;
                     return Boolean.FALSE;
                 },
-                (text, from, to, constraint, count, limit) -> {  // a number of octets the options refuse
+                (text, from, to, constraint, count, bound) -> {  // a number of octets the options refuse
                     why.code = constraint;
-                    why.at = limit;
+                    why.at = bound;
                     return Boolean.FALSE;
                 }))
         .build();

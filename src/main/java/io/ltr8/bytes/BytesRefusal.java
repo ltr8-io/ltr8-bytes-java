@@ -13,7 +13,7 @@ import java.util.Objects;
  * <p>Each method receives the sequence and the range the parse was given, so that a function capturing nothing
  * serves every call and a refusal it answers builds no exception. What a parse allocates is in the README's table of
  * what a parse allocates. The sequence must not be retained past the call. Every method is the caller's to answer,
- * and none throws unless the caller's does: every parser has a limit on the number of octets, whatever its options,
+ * and none throws unless the caller's does: every parser has a bound on the number of octets, whatever its options,
  * so a refusal that answered only {@link #syntax} would be thrown at for a long text. {@link #of} makes a refusal of
  * one function for each kind, and answers {@link #decoder} with the syntax one; {@link #throwing()} is the refusal a
  * parser has unless it is built with another.
@@ -41,14 +41,14 @@ public interface BytesRefusal<T> {
 
     /**
      * Answers a text whose number of octets the parser's options refuse: the size of the text over {@code [from, to)} of
-     * {@code text} says it holds {@code count} octets, which break {@code constraint}, whose option is {@code limit}: the
+     * {@code text} says it holds {@code count} octets, which break {@code constraint}, whose option is {@code bound}: the
      * first option in judging order they break. It is judged before the form, so the text may be none of the encoding.
      * Nothing of an ASCII text is written to the caller's array first; a refusal that accepts the octets reads them
      * through a parser that admits them.
      *
      * @return the parse's result
      */
-    T constraint(CharSequence text, int from, int to, Constraint constraint, int count, long limit);
+    T constraint(CharSequence text, int from, int to, Constraint constraint, int count, long bound);
 
     /** {@link BytesRefusal#syntax} as a function of its own, for {@link #of}. */
     @FunctionalInterface
@@ -63,7 +63,7 @@ public interface BytesRefusal<T> {
     interface ConstraintFunction<T> {
 
         /** As {@link BytesRefusal#constraint}. */
-        T constraint(CharSequence text, int from, int to, Constraint constraint, int count, long limit);
+        T constraint(CharSequence text, int from, int to, Constraint constraint, int count, long bound);
     }
 
     /**
@@ -87,8 +87,8 @@ public interface BytesRefusal<T> {
             }
 
             @Override
-            public T constraint(CharSequence text, int from, int to, Constraint broken, int count, long limit) {
-                return constraint.constraint(text, from, to, broken, count, limit);
+            public T constraint(CharSequence text, int from, int to, Constraint broken, int count, long bound) {
+                return constraint.constraint(text, from, to, broken, count, bound);
             }
         };
     }

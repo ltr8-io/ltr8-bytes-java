@@ -9,12 +9,12 @@ package io.ltr8.bytes;
  *
  * <p>A new kind, a new permitted subclass, is a change a caller sees: it breaks a switch that has no {@code default}.
  */
-public sealed abstract class BytesException extends IllegalArgumentException
+public sealed abstract class BytesParserException extends IllegalArgumentException
         permits BytesSyntaxException, BytesConstraintException {
 
     private static final long serialVersionUID = 1L;
 
-    BytesException(String message) {
+    BytesParserException(String message) {
         super(message);
     }
 }

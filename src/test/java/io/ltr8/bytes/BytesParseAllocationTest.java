@@ -49,9 +49,9 @@ class BytesParseAllocationTest {
                     why.code = reason;
                     why.at = index;
                     return Boolean.FALSE;
-                }, (text, from, to, constraint, count, limit) -> {
+                }, (text, from, to, constraint, count, bound) -> {
                     why.code = constraint;
-                    why.at = limit;
+                    why.at = bound;
                     return Boolean.FALSE;
                 }));
     }

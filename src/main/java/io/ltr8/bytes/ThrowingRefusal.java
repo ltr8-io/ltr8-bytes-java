@@ -25,7 +25,7 @@ final class ThrowingRefusal implements BytesRefusal<Object> {
     }
 
     @Override
-    public Object constraint(CharSequence text, int from, int to, Constraint constraint, int count, long limit) {
-        throw new BytesConstraintException(constraint, count, limit);
+    public Object constraint(CharSequence text, int from, int to, Constraint constraint, int count, long bound) {
+        throw new BytesConstraintException(constraint, count, bound);
     }
 }

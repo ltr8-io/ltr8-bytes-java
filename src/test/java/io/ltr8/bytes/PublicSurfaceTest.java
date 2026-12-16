@@ -46,9 +46,10 @@ class PublicSurfaceTest {
                 }
             }
         }
-        assertEquals(Set.of("BytesEncoding", "BytesParser", "BytesParser$Builder", "BytesException", "BytesSyntaxException",
-                "BytesSyntaxException$Reason", "BytesConstraintException", "BytesConstraintException$Constraint",
-                "BytesRefusal", "BytesRefusal$SyntaxFunction", "BytesRefusal$ConstraintFunction", "BytesValue"),
+        assertEquals(Set.of("BytesEncoding", "BytesParser", "BytesParser$Builder", "BytesParserException",
+                "BytesSyntaxException", "BytesSyntaxException$Reason", "BytesConstraintException",
+                "BytesConstraintException$Constraint", "BytesRefusal", "BytesRefusal$SyntaxFunction",
+                "BytesRefusal$ConstraintFunction", "BytesValue"),
                 exported);
     }
 
@@ -60,7 +61,7 @@ class PublicSurfaceTest {
                 publicMembers(BytesEncoding.class));
     }
 
-    /** A refusal is no lambda, and has no default: one would throw for a text past the limit every parser has. */
+    /** A refusal is no lambda, and has no default: one would throw for a text past the bound every parser has. */
     @Test
     void theRefusalRequiresEveryMethod() {
         assertEquals(Set.of("syntax(CharSequence,int,int,BytesEncoding,Reason,int)",
@@ -116,10 +117,10 @@ class PublicSurfaceTest {
     @Test
     void theExceptionsHaveExactlyTheSettledMembers() {
         assertEquals(Set.of("reason()", "index()"), publicMembers(BytesSyntaxException.class));
-        assertEquals(Set.of("constraint()", "count()", "limit()"), publicMembers(BytesConstraintException.class));
-        assertEquals(Set.of(), publicMembers(BytesException.class));
-        assertEquals(BytesException.class, BytesSyntaxException.class.getSuperclass());
-        assertEquals(BytesException.class, BytesConstraintException.class.getSuperclass());
+        assertEquals(Set.of("constraint()", "count()", "bound()"), publicMembers(BytesConstraintException.class));
+        assertEquals(Set.of(), publicMembers(BytesParserException.class));
+        assertEquals(BytesParserException.class, BytesSyntaxException.class.getSuperclass());
+        assertEquals(BytesParserException.class, BytesConstraintException.class.getSuperclass());
     }
 
     @Test
@@ -134,7 +135,7 @@ class PublicSurfaceTest {
 
     @Test
     void nothingCanBeMadeOutsideThePackage() {
-        for (Class<?> type : List.of(BytesParser.class, BytesParser.Builder.class, BytesException.class,
+        for (Class<?> type : List.of(BytesParser.class, BytesParser.Builder.class, BytesParserException.class,
                 BytesSyntaxException.class, BytesConstraintException.class)) {
             for (Constructor<?> constructor : type.getDeclaredConstructors()) {
                 assertFalse(Modifier.isPublic(constructor.getModifiers())

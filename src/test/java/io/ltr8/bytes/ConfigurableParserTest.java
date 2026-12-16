@@ -134,10 +134,10 @@ class ConfigurableParserTest {
                 new Malformed(BytesEncoding.BASE16, "ab==", 2, BytesSyntaxException.Reason.CHARACTER));
         for (Malformed m : texts) {
             for (CharSequence text : new CharSequence[] {m.text, new StringBuilder(m.text)}) {
-                for (int limit = 0; limit < 14; limit++) {
-                    int held = limit;
-                    BytesParser<byte[]> exact = m.encoding.parser().length(limit).build();
-                    if (limit == m.count) {
+                for (int bound = 0; bound < 14; bound++) {
+                    int held = bound;
+                    BytesParser<byte[]> exact = m.encoding.parser().length(bound).build();
+                    if (bound == m.count) {
                         assertEquals(m.reason,
                                 assertThrows(BytesSyntaxException.class, () -> exact.parse(text), m.text).reason());
                     } else {
@@ -148,11 +148,11 @@ class ConfigurableParserTest {
                     }
                     assertFalse(exact.isValid(text), m.text);
                     assertTrue(exact.tryParse(text).isEmpty(), m.text);
-                    BytesParser<byte[]> most = m.encoding.parser().maxLength(limit).build();
-                    assertThrows(refusal(limit < m.count),
+                    BytesParser<byte[]> most = m.encoding.parser().maxLength(bound).build();
+                    assertThrows(refusal(bound < m.count),
                             () -> most.parse(text), m.text);
-                    BytesParser<byte[]> least = m.encoding.parser().minLength(limit).build();
-                    assertThrows(refusal(limit > m.count),
+                    BytesParser<byte[]> least = m.encoding.parser().minLength(bound).build();
+                    assertThrows(refusal(bound > m.count),
                             () -> least.parse(text), m.text);
                 }
             }

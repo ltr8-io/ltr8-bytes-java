@@ -46,7 +46,7 @@ class CallerFunctionsTest {
     private static <T> BytesRefusal<T> never() {
         return BytesRefusal.of((text, from, to, encoding, reason, index) -> {
             throw new AssertionError("the refusal was called for " + reason);
-        }, (text, from, to, constraint, count, limit) -> {
+        }, (text, from, to, constraint, count, bound) -> {
             throw new AssertionError("the refusal was called for " + constraint);
         });
     }
@@ -56,7 +56,7 @@ class CallerFunctionsTest {
     void ofRoutesEachKindToItsOwnFunction() {
         BytesRefusal<Integer> routed = BytesRefusal.of(
                 (text, from, to, encoding, reason, index) -> -100 - reason.ordinal(),
-                (text, from, to, constraint, count, limit) -> -200 - constraint.ordinal());
+                (text, from, to, constraint, count, bound) -> -200 - constraint.ordinal());
         BytesParser<Integer> four = Readings.reading(FOUR, Readings.END, routed);
         byte[] destination = new byte[8];
         assertEquals(-100 - Reason.CHARACTER.ordinal(), four.parse("zz", 0, 2, destination, 0));
@@ -70,11 +70,11 @@ class CallerFunctionsTest {
         assertEquals(-100 - Reason.DECODER.ordinal(), base64.parse(decoded));
     }
 
-    /** Every parser has a limit, and a refusal made by {@code of} answers a text past it as it says, never throwing. */
+    /** Every parser has a bound, and a refusal made by {@code of} answers a text past it as it says, never throwing. */
     @Test
     void aRefusalMadeByOfNeverThrowsForALongText() {
         BytesRefusal<Integer> never = BytesRefusal.of((text, from, to, encoding, reason, index) -> -1,
-                (text, from, to, constraint, count, limit) -> -2);
+                (text, from, to, constraint, count, bound) -> -2);
         String past = "ab".repeat((16 << 20) + 1);
         byte[] octets = past.getBytes(StandardCharsets.US_ASCII);
         BytesParser<Integer> base16 = BytesEncoding.BASE16.parser().reading(Readings.END, never).build();
@@ -92,7 +92,7 @@ class CallerFunctionsTest {
         byte[] octets = text.getBytes(StandardCharsets.US_ASCII);
         BytesParser<Integer> lambda = BytesEncoding.BASE64.parser().reading(Readings.END, BytesRefusal.of(
                 (sequence, from, to, encoding, reason, index) -> reason == Reason.DECODER ? index : 0,
-                (sequence, from, to, constraint, count, limit) -> {
+                (sequence, from, to, constraint, count, bound) -> {
                     throw new AssertionError(constraint);
                 })).build();
         byte[] destination = new byte[33];
@@ -112,7 +112,7 @@ class CallerFunctionsTest {
 
             @Override
             public Integer constraint(CharSequence sequence, int from, int to, Constraint constraint, int count,
-                    long limit) {
+                    long bound) {
                 throw new AssertionError(constraint);
             }
         }).build();
@@ -141,7 +141,7 @@ class CallerFunctionsTest {
 
             @Override
             public Integer constraint(CharSequence text, int from, int to, Constraint constraint, int count,
-                    long limit) {
+                    long bound) {
                 return 43;
             }
         });
@@ -154,16 +154,16 @@ class CallerFunctionsTest {
 
     /** A constraint refusal is handed the count and the option, and nothing has been written for it. */
     @Test
-    void aConstraintRefusalIsHandedTheCountAndTheLimitBeforeAnythingIsWritten() {
+    void aConstraintRefusalIsHandedTheCountAndTheBoundBeforeAnythingIsWritten() {
         byte[] destination = {9, 9, 9, 9};
         int[] handed = new int[3];
         BytesParser<Integer> parser = BytesEncoding.BASE64.parser().minLength(4).reading(Readings.END,
                 BytesRefusal.of((text, from, to, encoding, reason, index) -> {
                     throw new AssertionError(reason);
-                }, (text, from, to, constraint, count, limit) -> {
+                }, (text, from, to, constraint, count, bound) -> {
                     handed[0] = constraint.ordinal();
                     handed[1] = count;
-                    handed[2] = (int) limit;
+                    handed[2] = (int) bound;
                     assertEquals("TWFu", text.subSequence(from, to).toString());
                     assertArrayEquals(new byte[] {9, 9, 9, 9}, destination);
                     return Readings.ending(BytesEncoding.BASE64).parse(text, from, to, destination, 0);
@@ -183,7 +183,7 @@ class CallerFunctionsTest {
                     handed.append(sequence.length()).append(' ').append(sequence.subSequence(from, to)).append(' ')
                             .append(reason).append(' ').append(index).append(' ').append(sequence.charAt(index));
                     return -1;
-                }, (sequence, from, to, constraint, count, limit) -> {
+                }, (sequence, from, to, constraint, count, bound) -> {
                     throw new AssertionError(constraint);
                 })).build();
         assertEquals(-1, recording.parse(text, 1, 5, new byte[2], 0));
@@ -207,9 +207,9 @@ class CallerFunctionsTest {
                     + index;
             handed.add(made);
             return made;
-        }, (text, from, to, constraint, count, limit) -> {
+        }, (text, from, to, constraint, count, bound) -> {
             String made = text.length() + " " + text.subSequence(from, to) + " " + constraint + " " + count + " "
-                    + limit;
+                    + bound;
             handed.add(made);
             return made;
         })).build();
@@ -414,9 +414,9 @@ class CallerFunctionsTest {
                     why.code = reason;
                     why.at = index;
                     return Boolean.FALSE;
-                }, (text, from, to, constraint, count, limit) -> {
+                }, (text, from, to, constraint, count, bound) -> {
                     why.code = constraint;
-                    why.at = limit;
+                    why.at = bound;
                     return Boolean.FALSE;
                 })).build();
         byte[] destination = new byte[32];
@@ -454,7 +454,7 @@ class CallerFunctionsTest {
         BytesParser<String> parser = BytesEncoding.BASE32.parser().minLength(2).maxLength(4)
                 .reading((octets, from, to) -> "", BytesRefusal.of(
                         (text, from, to, encoding, reason, index) -> encoding + " " + reason,
-                        (text, from, to, constraint, count, limit) -> constraint + " " + limit))
+                        (text, from, to, constraint, count, bound) -> constraint + " " + bound))
                 .length(3).build();
         assertEquals(BytesEncoding.BASE32, parser.encoding());
         assertEquals("", parser.parse("MFRGG==="));
@@ -474,7 +474,7 @@ class CallerFunctionsTest {
         assertEquals("refusal", assertThrows(NullPointerException.class,
                 () -> BytesEncoding.BASE64.parser().reading(Readings.END, null)).getMessage());
         assertEquals("syntax", assertThrows(NullPointerException.class,
-                () -> BytesRefusal.of(null, (text, from, to, constraint, count, limit) -> 0)).getMessage());
+                () -> BytesRefusal.of(null, (text, from, to, constraint, count, bound) -> 0)).getMessage());
         assertEquals("constraint", assertThrows(NullPointerException.class,
                 () -> BytesRefusal.of((text, from, to, encoding, reason, index) -> 0, null)).getMessage());
     }

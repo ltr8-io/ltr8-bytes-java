@@ -212,7 +212,7 @@ class HubVectorsTest {
     /** The refusal of a parser whose {@code tryParse} is asked, which never calls it. */
     private static final BytesRefusal<Integer> NEVER = BytesRefusal.of((buffer, from, to, read, reason, index) -> {
         throw new AssertionError("tryParse called its parser's refusal for " + reason);
-    }, (buffer, from, to, broken, count, limit) -> {
+    }, (buffer, from, to, broken, count, bound) -> {
         throw new AssertionError("tryParse called its parser's refusal for " + broken);
     });
 
@@ -239,7 +239,7 @@ class HubVectorsTest {
 
             @Override
             public Integer constraint(CharSequence buffer, int from, int to, BytesConstraintException.Constraint broken,
-                                  int count, long limit) {
+                                  int count, long bound) {
                 answered[0] = "the constraint " + broken.name();
                 return -1;
             }
@@ -282,7 +282,7 @@ class HubVectorsTest {
             byte[] octets;
             try {
                 octets = call.get();
-            } catch (BytesException e) {
+            } catch (BytesParserException e) {
                 switch (e) {
                     case BytesSyntaxException syntax -> refusal(c, syntax, differences);
                     case BytesConstraintException constraint -> refusal(c, constraint, differences);
@@ -306,10 +306,10 @@ class HubVectorsTest {
                 return;
             }
             Object option = c.option(c.refused().constraint());
-            long limit = option != null ? HubSuite.longValue(option) : DEFAULT_MAX_LENGTH;
-            if (e.limit() != limit) {
-                differences.add(name + " refused " + e.constraint() + " at the limit " + e.limit() + ", expected "
-                        + limit);
+            long bound = option != null ? HubSuite.longValue(option) : DEFAULT_MAX_LENGTH;
+            if (e.bound() != bound) {
+                differences.add(name + " refused " + e.constraint() + " at the bound " + e.bound() + ", expected "
+                        + bound);
             }
         }
 
