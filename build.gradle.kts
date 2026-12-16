@@ -29,7 +29,8 @@ tasks.withType<JavaCompile> {
     // Java 21 is the baseline whichever JDK runs the build: javac refuses a language feature or an API newer than it.
     options.release.set(21)
     // -module: javac lints a module name with a component ending in a digit, and `ltr8` is the name.
-    options.compilerArgs.addAll(listOf("-Xlint:all", "-Xlint:-module"))
+    // -serial: no ltr8 library is meant to be serialized, so none declares a serialVersionUID.
+    options.compilerArgs.addAll(listOf("-Xlint:all", "-Xlint:-module", "-Xlint:-serial"))
 }
 
 tasks.withType<Javadoc> {

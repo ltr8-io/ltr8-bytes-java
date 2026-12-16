@@ -141,7 +141,6 @@ public final class HubSuite {
      * covers.
      */
     public static final class Skip extends RuntimeException {
-        private static final long serialVersionUID = 1L;
         private final String capability;
 
         public Skip(String capability) {

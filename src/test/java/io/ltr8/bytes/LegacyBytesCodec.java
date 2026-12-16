@@ -20,8 +20,6 @@ final class LegacyBytesCodec {
     /** A refusal, in the words the old read gave after its own lead: the JDK's message, or its own. */
     static final class Refused extends RuntimeException {
 
-        private static final long serialVersionUID = 1L;
-
         Refused(String words) {
             super(words, null, false, false);
         }

@@ -8,11 +8,11 @@ package io.ltr8.bytes;
  * extends.
  *
  * <p>A new kind, a new permitted subclass, is a change a caller sees: it breaks a switch that has no {@code default}.
+ *
+ * <p>Refusals are not meant to be serialized; no serialized form is kept between versions.
  */
 public sealed abstract class BytesParserException extends IllegalArgumentException
         permits BytesSyntaxException, BytesConstraintException {
-
-    private static final long serialVersionUID = 1L;
 
     BytesParserException(String message) {
         super(message);
