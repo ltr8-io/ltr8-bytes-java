@@ -11,13 +11,12 @@ import java.util.Objects;
  * throws: the caller's own exception, or a value the caller reads as refused. What it returns is not judged again.
  *
  * <p>Each method receives the sequence and the range the parse was given, so that a function capturing nothing
- * serves every call and a refusal it answers builds no exception. A refusal of octets still makes the view of them
- * it is handed, and one {@link java.util.Base64} refused costs that decoder's exception, and its copy of text held as
- * characters; the README's table of what a parse allocates gives each figure. The sequence must not be retained
- * past the call. Every method is the caller's to answer, and none throws unless the caller's does: every parser has a
- * limit on the number of octets, whatever its options, so a refusal that answered only {@link #syntax} would be
- * thrown at for a long text. {@link #of} makes a refusal of one function for each kind, and answers {@link #decoder}
- * with the syntax one; {@link #throwing()} is the refusal a parser has unless it is built with another.
+ * serves every call and a refusal it answers builds no exception. What a parse allocates is in the README's table of
+ * what a parse allocates. The sequence must not be retained past the call. Every method is the caller's to answer,
+ * and none throws unless the caller's does: every parser has a limit on the number of octets, whatever its options,
+ * so a refusal that answered only {@link #syntax} would be thrown at for a long text. {@link #of} makes a refusal of
+ * one function for each kind, and answers {@link #decoder} with the syntax one; {@link #throwing()} is the refusal a
+ * parser has unless it is built with another.
  *
  * @param <T> the value the parse returns
  */

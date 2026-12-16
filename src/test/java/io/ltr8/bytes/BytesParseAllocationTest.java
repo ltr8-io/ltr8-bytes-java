@@ -287,6 +287,24 @@ class BytesParseAllocationTest {
                 from, to, destination, 3), 1_152);
         ledger.exactly("validating parser, octets into an array refused, a character at the end",
                 () -> sink = valid.parse(asciiRefused, 0, asciiRefused.length, exact, 0), 5_160);
+        // A refusal by the JDK of octets: a range is wrapped and decoded into an array of the JDK's before it throws.
+        byte[] asciiRefusedBuffer = ("x=" + refused + ";").getBytes(StandardCharsets.ISO_8859_1);
+        ledger.exactly("validating parser, octets into an array refused, a character at the end, ranged",
+                () -> sink = valid.parse(asciiRefusedBuffer, from, to, exact, 0), 6_256);
+        ledger.exactly("validating parser .parse octets refused, a character at the end",
+                () -> sink = valid.parse(asciiRefused, 0, asciiRefused.length), 6_200);
+        ledger.exactly("validating parser .parse octets refused, a character at the end, ranged",
+                () -> sink = valid.parse(asciiRefusedBuffer, from, to), 6_256);
+        ledger.exactly("tryParse octets refused, a character at the end", () -> sink = encoding.tryParse(
+                asciiRefused, 0, asciiRefused.length), 6_184);
+        ledger.exactly("tryParse octets refused, a character at the end, ranged", () -> sink = encoding.tryParse(
+                asciiRefusedBuffer, from, to), 6_240);
+        ledger.throwsExactly("parse octets refused, a character at the end", BytesSyntaxException.class,
+                () -> sink = encoding.parse(asciiRefused, 0, asciiRefused.length),
+                encoding == BytesEncoding.BASE64URL ? 11_160 : 11_152);
+        ledger.throwsExactly("parse octets refused, a character at the end, ranged", BytesSyntaxException.class,
+                () -> sink = encoding.parse(asciiRefusedBuffer, from, to),
+                encoding == BytesEncoding.BASE64URL ? 11_216 : 11_208);
         ledger.exactly("parse into an array, from offset 3", () -> sink = readyMade.parse(text, 0, text.length(),
                 destination, 3), 2_424);
         byte[] textDestination = new byte[ascii.length + 3];

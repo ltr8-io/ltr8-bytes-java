@@ -276,7 +276,8 @@ class CallerFunctionsTest {
                 String text = encoding.text(octets);
                 byte[] ascii = text.getBytes(StandardCharsets.US_ASCII);
                 String buffer = "x=" + text + ";";
-                // 100 octets are the JDK's to decode, as a String, a range of one and octets; the others are scanned.
+                // The JDK decodes base64 and base64url of 24 characters or more in a String or a StringBuilder, and of
+                // 64 or more as octets: the counts fall on both sides of each.
                 List<Supplier<byte[]>> reads = List.of(() -> parser.parse(text),
                         () -> parser.parse(buffer, 2, 2 + text.length()),
                         () -> parser.parse(new StringBuilder(text)), () -> parser.parse(CharBuffer.wrap(text)),

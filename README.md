@@ -153,11 +153,9 @@ constraint, count and option (`constraint`). Each is required, since every parse
 `DECODER` at -1. What either function returns is the parse's result, so a refusal answers a value the caller reads
 as refused, or throws the caller's own exception: one exception, not the library's and then the caller's.
 
-A parser that validates, and says why where it refuses, answers a held `Boolean`, and its functions allocate nothing.
-Into the caller's array, a text held as characters that this library scans allocates nothing, admitted or refused. A
-refusal of text held as octets allocates the view of them its refusal is handed, and `java.util.Base64`, where it
-decodes a long base64 text, its copies and buffers: [What a parse allocates](#what-a-parse-allocates) gives each
-figure. Its refusal writes one `Why`, so the parser belongs to one thread:
+A parser that validates, and says why where it refuses, answers a held `Boolean`; what each of its parses allocates
+is in [What a parse allocates](#what-a-parse-allocates). Its refusal writes one `Why`, so the parser belongs to one
+thread:
 
 ```java
 final class Why { Enum<?> code; long at; }                   // the caller's, kept by the refusal
@@ -267,14 +265,15 @@ reads in place. Each is measured.
 | the same, `.tryParse` | `Optional<Boolean>` | 64: the array and the `Optional` (128 for base64 and base64url) | | 48 for a character (5,256 for base64 and base64url) |
 | the same, `.isValid` | `boolean` | 0 | | |
 | `parse(byte[], from, to)`, whole or ranged, below 64 characters | `byte[]` (48) | 0 | 5,008 for a character (base64url 8 more) | |
-| the same, octets the JDK decodes: 1,024, whole | `byte[]` (1,040) | 0 | | |
-| the same, ranged | `byte[]` (1,040) | 112: the JDK's two `ByteBuffer`s; the array they wrap is the value | | |
-| `tryParse(byte[], from, to)` | `Optional<byte[]>` | 16 | | 0 for the length; 48 for a character |
+| the same, octets the JDK decodes: 1,024, whole | `byte[]` (1,040) | 0 | 11,152 for a character at the end (base64url 8 more) | |
+| the same, ranged | `byte[]` (1,040) | 112: the JDK's two `ByteBuffer`s; the array they wrap is the value | 11,208 for a character at the end (base64url 8 more): the JDK's array and a `ByteBuffer` | |
+| `tryParse(byte[], from, to)` | `Optional<byte[]>` | 16 | | 0 for the length; 48 for a character; of 1,024 octets the JDK decodes, 6,184 for a character at the end, 6,240 ranged |
 | `isValid(byte[], from, to)` | `boolean` | 0 | | 0 |
+| the validating parser's `parse(byte[], from, to)`, of 1,024 octets the JDK decodes | `Boolean`, held | | | 6,200 for a character at the end, 6,256 ranged |
 | a parser's `parse(byte[], ...)` into the caller's array, below 64 characters | `destination`, or the validating parser's `Boolean` | 0 | | 16: the `CharSequence` the refusal is handed |
 | the same, octets the JDK decodes: 1,024, whole, into an array they fill | as above | 0 | | 5,160 for a character: the JDK's exception and the `CharSequence` |
 | the same, into an array with room after the octets, or from an offset | as above | 1,040: the JDK's array | | |
-| the same, ranged | as above | 1,152: the JDK's array and its two `ByteBuffer`s | | |
+| the same, ranged | as above | 1,152: the JDK's array and its two `ByteBuffer`s | | 6,256 for a character at the end: the JDK's array, a `ByteBuffer`, its exception and the `CharSequence` |
 | `writeText`: base32, base16, base64 of fewer than 24 octets, and all of an array written from index 0 | the end | 0 | | |
 | the same, base64 and base64url of part of an array or from an offset | the end | 168 for 30 octets, 1,496 for 1,024: the JDK's array and its two `ByteBuffer`s | | |
 
