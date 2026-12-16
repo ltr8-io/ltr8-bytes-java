@@ -32,8 +32,12 @@ This repository is the Java port of the ltr8-bytes project, one library in sever
   `Refs ltr8-io/ltr8-bytes#N` and never close: an issue that names ports is closed at the hub, when its fix is
   released in every port it names. No issue is opened in this repository, and no pull request is taken from outside
   the project: a change is made across every port at once.
-- **The version is the project's.** `X.Y.Z` means the same answers in every port, but for the differences
-  `docs/differences.md` lists, and a release is cut in every port together.
+- **The ports agree on `MAJOR.MINOR`, and the patch is this port's own**. Every port at `X.Y` gives the answers of the
+  conformance suite at `X.Y`, which is the hub at the tag `vX.Y.0`, but for the differences `docs/differences.md`
+  lists. A minor or major version changes what a caller sees, and is released in every port together. A patch fixes
+  this port alone: a defect against the suite, the cost, the build, or packaging that Java alone needs and that breaks
+  no dependent. It changes no answer the suite asks for, and moves no other port's number. A prerelease, `-SNAPSHOT`,
+  is this port's own and claims no alignment.
 
 The TSON implementation for Java is `litterat/ltr8-io-tson-java`, where the library is prepared as its module
 `ltr8-bytes`. A commit imported from there carries an `Imported-from:` trailer naming the original, and an issue or
@@ -123,9 +127,10 @@ Run these and report the results; fix what fails.
 ## Releasing
 
 A release waits for the owner's word for that version, and it is the one thing here that does. It goes to Maven
-Central as one signed archive, and once published it is permanent. The version released is the project's: every port
-releases it, each by its own steps, under the rules of the hub's `docs/releasing.md`. Only Gradle's own plugins take
-part; the upload is `curl`.
+Central as one signed archive, and once published it is permanent. A minor or major version is the project's: every
+port releases it together, each by its own steps, under the rules of the hub's `docs/releasing.md`, and a port with
+nothing to change still releases the number. A patch is this port's own: it is released here alone, by the same steps,
+and moves no other port's number. Only Gradle's own plugins take part; the upload is `curl`.
 
 1. A pull request sets `version` in `build.gradle.kts` to the release, and its merge commit is tagged `v<version>`.
 2. `./gradlew centralBundle`, on that tag, makes `build/central/ltr8-bytes-<version>-central-bundle.zip`: the jars,
