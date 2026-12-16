@@ -325,10 +325,13 @@ commit, and otherwise from GitHub. Without it the tests fail, saying to run the 
 
 ## Issues and contributions
 
-Every port of the project answers the same questions, and the same version number means the same answers in each, but
-for the [differences the hub lists](https://github.com/ltr8-io/ltr8-bytes/blob/main/docs/differences.md). The hub
-keeps the project's conformance suite, texts and the answers every port must give, and this library passes every case
-of it at the hub commit its file `SUITE_PIN` names.
+Every port of the project answers the same questions, and the ports agree on a version's `MAJOR.MINOR`, which means the
+same answers in each, but for the
+[differences the hub lists](https://github.com/ltr8-io/ltr8-bytes/blob/main/docs/differences.md). The patch is each
+port's own: a fix to that port alone, which changes no answer the suite asks for and moves no other port's number. The
+hub keeps the project's conformance suite, texts and the answers every port must give, and this library passes every
+case of it at the hub commit its file `SUITE_PIN` names. The suite at version `MAJOR.MINOR` is the hub at the tag
+`vMAJOR.MINOR.0`.
 
 A problem with this library, or with the project, is reported at the hub's
 [issues](https://github.com/ltr8-io/ltr8-bytes/issues), whichever port it concerns. Pull requests are not accepted
