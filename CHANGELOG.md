@@ -5,6 +5,12 @@ is this port's own.
 
 ## Unreleased
 
+- Added (ltr8-io/ltr8-bytes#44): `BytesException`, a sealed base over `BytesSyntaxException` and
+  `BytesConstraintException`, which a caller catches and switches over with no `default`. Both extend it, and through it
+  `IllegalArgumentException`; no source or binary breaks.
+- Added (ltr8-io/ltr8-bytes#44): `BytesConstraintException.limit()`, the value of the option that refused the octets,
+  which was in the message alone.
+
 **What breaks** (ltr8-io/ltr8-bytes#40): a parser's builder binds the value function and the refusal, and a parser
 takes them nowhere else. `BytesParser<T>` is generic in what it returns; `BytesEncoding.parser()` is a
 `BytesParser.Builder<byte[]>`, and `reading(value, refusal)` makes a `Builder<U>`. A caller that passed a refusal

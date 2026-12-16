@@ -41,6 +41,7 @@ class HubVectorsTest {
             "base16", format("LENGTH", "CHARACTER"));
 
     // Text about a range, so that a refusal's index is seen to count from the start of the caller's buffer.
+    private static final long DEFAULT_MAX_LENGTH = 16_777_216;
     private static final String BEFORE = "xyz";
     private static final String AFTER = "TWFu";
 
@@ -281,13 +282,10 @@ class HubVectorsTest {
             byte[] octets;
             try {
                 octets = call.get();
-            } catch (BytesSyntaxException e) {
-                refusal(c, e, differences);
-                return;
-            } catch (BytesConstraintException e) {
-                if (c.refused() == null || c.refused().constraint() == null
-                        || !names(e.constraint(), c.refused().constraint())) {
-                    differences.add(name + " refused the constraint " + e.constraint() + ", expected " + answer(c));
+            } catch (BytesException e) {
+                switch (e) {
+                    case BytesSyntaxException syntax -> refusal(c, syntax, differences);
+                    case BytesConstraintException constraint -> refusal(c, constraint, differences);
                 }
                 return;
             } catch (RuntimeException e) {
@@ -298,6 +296,20 @@ class HubVectorsTest {
                 differences.add(name + " accepted " + HubSuite.describe(octets) + ", expected " + answer(c));
             } else if (!Arrays.equals(octets, HexFormat.of().parseHex((String) c.accepted()))) {
                 differences.add(HubSuite.differs(name + " read", c.accepted(), HexFormat.of().formatHex(octets)));
+            }
+        }
+
+        private void refusal(Case c, BytesConstraintException e, List<String> differences) {
+            if (c.refused() == null || c.refused().constraint() == null
+                    || !names(e.constraint(), c.refused().constraint())) {
+                differences.add(name + " refused the constraint " + e.constraint() + ", expected " + answer(c));
+                return;
+            }
+            Object option = c.option(c.refused().constraint());
+            long limit = option != null ? HubSuite.longValue(option) : DEFAULT_MAX_LENGTH;
+            if (e.limit() != limit) {
+                differences.add(name + " refused " + e.constraint() + " at the limit " + e.limit() + ", expected "
+                        + limit);
             }
         }
 

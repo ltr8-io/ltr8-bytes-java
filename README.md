@@ -57,7 +57,8 @@ A refusal is a `BytesSyntaxException` with a reason and an index into the caller
 | `TRAILING` | a character after the padding, in base64 and base64url | the first character after it |
 | `DECODER` | base64 or base64url that `java.util.Base64` judged and refused | -1 |
 
-A minor version may add a reason; a caller that matches every reason keeps a default arm.
+A minor version may add a reason; a caller that matches every reason keeps a default arm. A new kind of refusal, a
+new subclass of `BytesException`, is a change a caller sees: it breaks a switch over that base with no `default`.
 
 A `parse` of base64 or base64url text of 24 characters or more held in a `String` or a `StringBuilder`, or of 64 or
 more held as octets, is decoded by `java.util.Base64` (see [Speed](#speed)) once its length is judged and the options
@@ -122,7 +123,24 @@ A text of more than 128 MiB of octets is a stream's, and no parser here reads it
 `BytesSyntaxException`. `tryParse` and `isValid` answer the same for both. A caller that must tell them apart uses
 `parse`, or a parser built with a `BytesRefusal`, whose `constraint` is called for the one and `syntax` for the
 other.
-A minor version may add a constraint; a caller that matches every constraint keeps a default arm.
+
+Both are a `BytesException`, a sealed class that permits these two alone, so one `catch` takes either, and a switch
+over it needs no `default`. It extends `IllegalArgumentException`, which a caller may catch instead.
+
+```java
+try {
+    octets = parser.parse(text);
+} catch (BytesException refused) {
+    String why = switch (refused) {
+        case BytesSyntaxException e -> "not " + parser.encoding() + ": " + e.reason();
+        case BytesConstraintException e -> e.count() + " octets, refused by " + e.constraint() + " " + e.limit();
+    };
+}
+```
+
+A minor version may add a constraint; a caller that matches every constraint keeps a default arm. A new kind of
+refusal, a new subclass of `BytesException`, is a change a caller sees: it breaks a switch over that base with no
+`default`.
 
 **The number is counted from the text's code points**: its code points, less the `=` that end it, up to two in
 base64 and base64url and six in base32, are so many characters of 6, 5 or 4 bits, and the whole octets they hold are
@@ -130,7 +148,8 @@ counted. A lone surrogate is one code point, and octets that are no UTF-8 count 
 text of the encoding, which is ASCII, it is the number of octets read. For any other it says only which refusal comes
 first:
 `TW$=` counts two, so a `length` of 2 refuses its `$` and a `length` of 3 refuses its count. `exception.count()` is
-that number.
+that number, and `exception.limit()` the value of the option that refused it, so that a caller reads both
+without the message. A `MAX_LENGTH` refusal whose limit is 134,217,728 is one no option can move.
 
 An accepted text is not read for this: it is ASCII, so its length is its code points. `tryParse` and `isValid` refuse
 a text past the limit from its length and its last characters. A `parse` refuses it as soon, and then reads through it
@@ -248,7 +267,7 @@ reads in place. Each is measured.
 | `BytesParser.BASE64.parse` and the other three | `byte[]` (48) | as `BytesEncoding.parse` | as `BytesEncoding.parse` | |
 | the same, `.tryParse` | `Optional<byte[]>` | as `BytesEncoding.tryParse` | | as `BytesEncoding.tryParse` |
 | the same, `.isValid` | `boolean` | 0 | | 0 |
-| `length(16)` parser, `.parse` of 32 octets | | | 5,024 | |
+| `length(16)` parser, `.parse` of 32 octets | | | 5,032 | |
 | the same parser, `.tryParse` and `.isValid` | | | | 0: the count is refused before anything is copied or made |
 | the same parser, `.violation` | `Optional<Constraint>` | | | 0: one `Optional` held for each constraint |
 | `BytesEncoding.text`, base64, base64url and base32 | `String` (88 base64, 96 base32) | base64: 0 beyond the JDK encoder's own `String`, but for part of an array, which it copies (48 for 30 of 32 octets); base32: the array it is built in, which `String` copies (72) | | |

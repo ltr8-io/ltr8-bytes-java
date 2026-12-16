@@ -46,7 +46,7 @@ class PublicSurfaceTest {
                 }
             }
         }
-        assertEquals(Set.of("BytesEncoding", "BytesParser", "BytesParser$Builder", "BytesSyntaxException",
+        assertEquals(Set.of("BytesEncoding", "BytesParser", "BytesParser$Builder", "BytesException", "BytesSyntaxException",
                 "BytesSyntaxException$Reason", "BytesConstraintException", "BytesConstraintException$Constraint",
                 "BytesRefusal", "BytesRefusal$SyntaxFunction", "BytesRefusal$ConstraintFunction", "BytesValue"),
                 exported);
@@ -116,9 +116,10 @@ class PublicSurfaceTest {
     @Test
     void theExceptionsHaveExactlyTheSettledMembers() {
         assertEquals(Set.of("reason()", "index()"), publicMembers(BytesSyntaxException.class));
-        assertEquals(Set.of("constraint()", "count()"), publicMembers(BytesConstraintException.class));
-        assertEquals(IllegalArgumentException.class, BytesSyntaxException.class.getSuperclass());
-        assertEquals(IllegalArgumentException.class, BytesConstraintException.class.getSuperclass());
+        assertEquals(Set.of("constraint()", "count()", "limit()"), publicMembers(BytesConstraintException.class));
+        assertEquals(Set.of(), publicMembers(BytesException.class));
+        assertEquals(BytesException.class, BytesSyntaxException.class.getSuperclass());
+        assertEquals(BytesException.class, BytesConstraintException.class.getSuperclass());
     }
 
     @Test
@@ -133,8 +134,8 @@ class PublicSurfaceTest {
 
     @Test
     void nothingCanBeMadeOutsideThePackage() {
-        for (Class<?> type : List.of(BytesParser.class, BytesParser.Builder.class, BytesSyntaxException.class,
-                BytesConstraintException.class)) {
+        for (Class<?> type : List.of(BytesParser.class, BytesParser.Builder.class, BytesException.class,
+                BytesSyntaxException.class, BytesConstraintException.class)) {
             for (Constructor<?> constructor : type.getDeclaredConstructors()) {
                 assertFalse(Modifier.isPublic(constructor.getModifiers())
                         || Modifier.isProtected(constructor.getModifiers()), constructor::toString);
