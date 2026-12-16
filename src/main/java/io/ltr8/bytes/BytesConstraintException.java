@@ -11,8 +11,6 @@ package io.ltr8.bytes;
  */
 public final class BytesConstraintException extends BytesParserException {
 
-    private static final long serialVersionUID = 1L;
-
     /**
      * The option that refused the octets, in the order a parser judges them. A minor version may
      * add a constraint; a caller that matches every constraint keeps a default arm. A new kind of refusal, a new

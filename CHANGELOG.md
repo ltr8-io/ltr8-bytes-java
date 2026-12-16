@@ -10,6 +10,8 @@ is this port's own.
   `IllegalArgumentException`; no source or binary breaks.
 - Added (ltr8-io/ltr8-bytes#44): `BytesConstraintException.bound()`, the value of the option that refused the octets,
   which was in the message alone.
+- Changed (ltr8-io/ltr8-io-standards#77): no refusal declares a `serialVersionUID`. Refusals are not meant to be
+  serialized; no serialized form is kept between versions.
 
 **What breaks** (ltr8-io/ltr8-bytes#40): a parser's builder binds the value function and the refusal, and a parser
 takes them nowhere else. `BytesParser<T>` is generic in what it returns; `BytesEncoding.parser()` is a

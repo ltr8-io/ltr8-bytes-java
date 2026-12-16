@@ -71,7 +71,8 @@ a code point here: a text whose length in them is wrong, or is under 24, is refu
 Its message states the reason, the index, and the text's length or count of octets, and quotes none of it. It has no
 cause: `java.util.Base64`'s exception, whose message names a character of the text, is dropped, and
 `BytesRefusal.decoder` is not given it. A caller that wants to show the text it refused quotes it itself, with
-ltr8-unicode-units' `io.ltr8.unicode.units.Quote`.
+ltr8-unicode-units' `io.ltr8.unicode.units.Quote`. Refusals are not meant to be serialized; no serialized form is kept
+between versions.
 
 ## Use
 
