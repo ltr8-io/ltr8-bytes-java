@@ -24,6 +24,7 @@ import java.util.OptionalLong;
 import java.util.Random;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -307,6 +308,34 @@ class CallerFunctionsTest {
             assertEquals(Optional.empty(), parser.tryParse(new StringBuilder(refused), 0, refused.length()));
             assertEquals(Optional.empty(), parser.tryParse(CharBuffer.wrap(refused)), refused);
             assertEquals(Optional.empty(), parser.tryParse(refusedAscii, 0, refusedAscii.length), refused);
+        }
+    }
+
+    /**
+     * A value function's own {@code IllegalArgumentException} is the parse's, where {@link java.util.Base64}, whose
+     * refusal is that exception's type, decoded the text: it is never taken for the decoder's refusal.
+     */
+    @ParameterizedTest
+    @EnumSource(value = BytesEncoding.class, names = {"BASE64", "BASE64URL"})
+    void aValueFunctionsIllegalArgumentIsTheParsesOnTheJdksPath(BytesEncoding encoding) {
+        IllegalArgumentException thrown = new IllegalArgumentException("the value function's");
+        BytesParser<Object> parser = encoding.parser().reading((octets, from, to) -> {
+            throw thrown;
+        }, never()).build();
+        String text = encoding.text(new byte[48]);
+        byte[] ascii = text.getBytes(StandardCharsets.US_ASCII);
+        String buffer = "x=" + text + ";";
+        assertTrue(JdkBase64.decodes(encoding, text, 0, text.length()) && JdkBase64.decodes(encoding, 0, ascii.length));
+        for (Executable parse : List.<Executable>of(
+                () -> parser.parse(text),
+                () -> parser.parse(buffer, 2, 2 + text.length()),
+                () -> parser.parse(ascii, 0, ascii.length),
+                () -> parser.tryParse(text),
+                () -> parser.tryParse(buffer, 2, 2 + text.length()),
+                () -> parser.tryParse(ascii, 0, ascii.length),
+                () -> parser.parse(text, 0, text.length(), new byte[48], 0),
+                () -> parser.parse(ascii, 0, ascii.length, new byte[48], 0))) {
+            assertSame(thrown, assertThrows(IllegalArgumentException.class, parse));
         }
     }
 
