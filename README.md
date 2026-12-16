@@ -90,10 +90,10 @@ sha256.parse("47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=");             // 32 
 sha256.tryParse("TWFu");                                                   // Optional.empty(): 3 octets
 ```
 
-`BytesParser.BASE64`, `BASE64URL`, `BASE32` and `BASE16` are the parsers with no option set. A parser is immutable
-and safe to share between threads. The options are judged in the order `MIN_LENGTH`, `MAX_LENGTH`, `LENGTH`, and
-`build()` refuses options that admit nothing: a minimum above the maximum, set or not, and a length outside them. It
-refuses a negative option and one above 134,217,728 too.
+`BytesParser.BASE64`, `BASE64URL`, `BASE32` and `BASE16` are the parsers with no option set. A parser is immutable,
+and safe to share between threads where its functions are, as the library's defaults are. The options are judged in
+the order `MIN_LENGTH`, `MAX_LENGTH`, `LENGTH`, and `build()` refuses options that admit nothing: a minimum above the
+maximum, set or not, and a length outside them. It refuses a negative option and one above 134,217,728 too.
 
 ### The limit on the number of octets
 
@@ -153,7 +153,8 @@ constraint, count and option (`constraint`). Each is required, since every parse
 `DECODER` at -1. What either function returns is the parse's result, so a refusal answers a value the caller reads
 as refused, or throws the caller's own exception: one exception, not the library's and then the caller's.
 
-A parser that validates, and says why where it refuses, answers a held `Boolean` and allocates nothing of its own:
+A parser that validates, and says why where it refuses, answers a held `Boolean` and allocates nothing of its own.
+Its refusal writes one `Why`, so the parser belongs to one thread:
 
 ```java
 final class Why { Enum<?> code; long at; }                   // the caller's, kept by the refusal
