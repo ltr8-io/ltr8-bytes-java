@@ -154,9 +154,10 @@ constraint, count and option (`constraint`). Each is required, since every parse
 as refused, or throws the caller's own exception: one exception, not the library's and then the caller's.
 
 A parser that validates, and says why where it refuses, answers a held `Boolean`, and its functions allocate nothing.
-Into the caller's array it allocates nothing at all, but where `java.util.Base64` decodes a long base64 text (see
-[What a parse allocates](#what-a-parse-allocates)). Its refusal writes one `Why`, so the parser belongs to one
-thread:
+Into the caller's array, a text held as characters that this library scans allocates nothing, admitted or refused. A
+refusal of text held as octets allocates the view of them its refusal is handed, and `java.util.Base64`, where it
+decodes a long base64 text, its copies and buffers: [What a parse allocates](#what-a-parse-allocates) gives each
+figure. Its refusal writes one `Why`, so the parser belongs to one thread:
 
 ```java
 final class Why { Enum<?> code; long at; }                   // the caller's, kept by the refusal
@@ -209,8 +210,9 @@ some octets written. Every other parse hands the value function a new array of e
 octets, a refusal is handed them as a `CharSequence` whose every character is the octet of its value, made only for
 it.
 
-Every array returned is new and the caller's, every array given is not kept, and an array given to be written into
-is written from the offset given and no further than what is written.
+Every array a parse makes is new and the caller's: a later parse never returns it again. A parse into the caller's
+array answers what the value function makes of it, which with no `reading` is that array itself. No array given is
+kept, and an array given to be written into is written from the offset given and no further than what is written.
 
 ## What a parse allocates
 

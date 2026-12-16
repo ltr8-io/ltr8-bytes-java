@@ -19,8 +19,9 @@
  * character beyond the last whole octet are ignored, so {@code TR==} reads as the octet {@code TQ==} names. Base16 has
  * no such bits.
  *
- * <p><b>The octets are the caller's.</b> Every array returned is new and every array given is not kept, so neither
- * side changes the other's later; an array given to be written into is written from the offset given and no further
- * than the octets or text written.
+ * <p><b>The octets are the caller's.</b> Every array a read makes is new, and no array given is kept, so neither side
+ * changes the other's later. A parse into the caller's array answers what its parser's value function makes of that
+ * array, which with no {@code reading} is the array itself; an array given to be written into is written from the
+ * offset given and no further than the octets or text written.
  */
 package io.ltr8.bytes;

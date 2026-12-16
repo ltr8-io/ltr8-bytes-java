@@ -161,9 +161,11 @@ and moves no other port's number. Only Gradle's own plugins take part; the uploa
 
 Each is easy to break silently; the test that holds it is named.
 
-- **The value is the caller's.** Every array returned is new, every array given is not kept, and an array given to
-  be written into is written from the offset given and no further (`TextTest.eachParseReturnsANewArray`,
-  `JdkPathTest.eachArrayReturnedIsNewAndTheTextIsUnchanged`, `CallerFunctionsTest.theRoomAboutTheOctetsIsLeftAsItWas`,
+- **The value is the caller's.** Every array a read makes is new, no array given is kept, and an array given to be
+  written into is written from the offset given and no further; a parse into it answers the value function's value
+  of it, with no `reading` that array itself (`TextTest.eachParseReturnsANewArray`,
+  `JdkPathTest.eachArrayReturnedIsNewAndTheTextIsUnchanged`,
+  `CallerFunctionsTest.theDefaultValueIsTheArrayTheOctetsAreIn`, `CallerFunctionsTest.theRoomAboutTheOctetsIsLeftAsItWas`,
   `BytesParseAllocationTest.anArrayWithRoomAfterTheOctetsIsNotTheJdksToDecodeInto`, `WriteTextTest`).
 - **The length is judged before any character, and a refusal states it in code points**, on every path, of text held
   as characters or as octets. Before a text is read its length is judged in its own units, UTF-16's or octets, so that
@@ -194,8 +196,8 @@ Each is easy to break silently; the test that holds it is named.
   `isValid` calls neither; a value of null is empty to `tryParse` and null to `parse`
   (`CallerFunctionsTest.tryParseMakesItsValueWithTheBoundFunctionAndNeverCallsTheBoundRefusal`,
   `isValidCallsNeitherFunction`, `aValueOfNullIsNullToParseAndEmptyToTryParse`, `HubVectorsTest`). Its refusal is
-  told by identity, so a refusal is scanned for no reason and makes no view of octets
-  (`BytesParseAllocationTest`).
+  told by identity, so that a refusal makes no view of octets (`BytesParseAllocationTest`) and a text past the limit
+  is read no further (`LengthLimitTest.aTextPastTheLimitIsNotReadToJudgeIt`).
 - **The JDK's decoder accepts exactly what the scanner accepts.** It is taken for speed alone, so a text it reads
   differently from the scanner is a defect; its refusal is `DECODER` at no index, the one difference the hub's
   `docs/differences.md` lists (`JdkPathTest`, `ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).

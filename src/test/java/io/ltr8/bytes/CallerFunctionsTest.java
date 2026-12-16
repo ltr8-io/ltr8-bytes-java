@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Random;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -273,11 +274,25 @@ class CallerFunctionsTest {
                 byte[] octets = new byte[count];
                 Arrays.fill(octets, (byte) 0x41);
                 String text = encoding.text(octets);
-                assertArrayEquals(octets, parser.parse(text));
-                assertNotSame(parser.parse(text), parser.parse(text));
+                byte[] ascii = text.getBytes(StandardCharsets.US_ASCII);
+                String buffer = "x=" + text + ";";
+                // 100 octets are the JDK's to decode, as a String, a range of one and octets; the others are scanned.
+                List<Supplier<byte[]>> reads = List.of(() -> parser.parse(text),
+                        () -> parser.parse(buffer, 2, 2 + text.length()),
+                        () -> parser.parse(new StringBuilder(text)), () -> parser.parse(CharBuffer.wrap(text)),
+                        () -> parser.parse(ascii, 0, ascii.length), () -> parser.tryParse(text).orElseThrow(),
+                        () -> parser.tryParse(ascii, 0, ascii.length).orElseThrow());
+                for (Supplier<byte[]> read : reads) {
+                    byte[] first = read.get();
+                    assertArrayEquals(octets, first);
+                    assertNotSame(first, read.get());
+                    if (count > 0) {
+                        first[0] ^= 1;
+                        assertArrayEquals(octets, read.get(), "a later read is not the array an earlier one returned");
+                    }
+                }
                 byte[] destination = new byte[count + 4];
                 assertSame(destination, parser.parse(text, 0, text.length(), destination, 2));
-                byte[] ascii = text.getBytes(StandardCharsets.US_ASCII);
                 assertSame(destination, parser.parse(ascii, 0, ascii.length, destination, 2));
                 assertArrayEquals(octets, Arrays.copyOfRange(destination, 2, 2 + count));
             }
@@ -285,6 +300,16 @@ class CallerFunctionsTest {
         BytesValue<byte[]> value = BytesValue.octets();
         byte[] held = {1, 2, 3};
         assertSame(held, value.of(held, 1, 2));
+    }
+
+    /** The defaults hold no state, so that a parser with no {@code reading} is safe to share between threads. */
+    @Test
+    void theDefaultFunctionsHoldNoState() {
+        for (Object function : List.of(BytesValue.octets(), BytesRefusal.throwing())) {
+            for (Field field : function.getClass().getDeclaredFields()) {
+                assertTrue(Modifier.isStatic(field.getModifiers()), field::toString);
+            }
+        }
     }
 
     /** {@code tryParse} makes its value with the bound function, and answers a refusal empty itself. */
