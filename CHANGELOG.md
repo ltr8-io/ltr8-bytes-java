@@ -5,49 +5,24 @@ is this port's own.
 
 ## Unreleased
 
-- Added (ltr8-io/ltr8-bytes#44): `BytesParserException`, a sealed base over `BytesSyntaxException` and
-  `BytesConstraintException`, which a caller catches and switches over with no `default`. Both extend it, and through it
-  `IllegalArgumentException`; no source or binary breaks.
-- Added (ltr8-io/ltr8-bytes#44): `BytesConstraintException.bound()`, the value of the option that refused the octets,
-  which was in the message alone.
-- Changed (ltr8-io/ltr8-io-standards#77): no refusal declares a `serialVersionUID`. Refusals are not meant to be
-  serialized; no serialized form is kept between versions.
+The first release. It reads and writes the base encodings of RFC 4648: base64, base64url, base32 and base16. The value
+is the octets, a `byte[]`, and the library defines no type for it.
 
-**What breaks** (ltr8-io/ltr8-bytes#40): a parser's builder binds the value function and the refusal, and a parser
-takes them nowhere else. `BytesParser<T>` is generic in what it returns; `BytesEncoding.parser()` is a
-`BytesParser.Builder<byte[]>`, and `reading(value, refusal)` makes a `Builder<U>`. A caller that passed a refusal
-to a parse into its array builds a parser with it once, and gives the array and the offset to the parse. That parse
-answers what the value function makes of the octets written, where it answered the index after them, which is
-`offset + count` of the count the array was sized by; a parser with no `reading` answers the array:
-
-```java
-int end = parser.parse(text, from, to, destination, offset, refusal);               // or encoding.parse(…)
-T t = encoding.parser().reading(value, refusal).build().parse(text, from, to, destination, offset);
-```
-
-- Removed: `BytesParser.parse(CharSequence, int, int, byte[], int, BytesRefusal)` and
-  `parse(byte[], int, int, byte[], int, BytesRefusal)`, and the same two on `BytesEncoding`, which reads into a new
-  array only.
-- Added: `BytesValue<T>`, which makes the value of the octets a parse admits from the array they are in and their
-  range, and `BytesValue.octets()`, the value of a parser built without `reading`: that array.
-- Added: `BytesParser.Builder.reading(BytesValue, BytesRefusal)`, and `BytesParser.parse(CharSequence, int, int,
-  byte[], int)` and `parse(byte[], int, int, byte[], int)`, which answer through the parser's functions.
-- Changed: `BytesRefusal<T>`, `BytesRefusal.SyntaxFunction<T>` and `ConstraintFunction<T>` are generic in the value
-  they answer, where they answered an `int`; `BytesRefusal.decoder` is required, as `syntax` and `constraint` are, and
-  `BytesRefusal.of` answers it with `syntax` of `DECODER` at -1.
-- Changed: every `parse` of a parser returns `T` through its functions, and its `tryParse` an `Optional<T>`, made with
-  its value function, which answers a refusal empty without calling its refusal, and a null value empty.
-  `BytesEncoding.parse`, `tryParse` and `isValid` are unchanged.
-
-**What breaks** (ltr8-io/ltr8-bytes#34): every method of a refusal is required. `BytesRefusal.constraint` has no
-default, and `BytesRefusal` is no longer a functional interface, since a lambda of `syntax` alone threw
-`BytesConstraintException` for a text past the bound every parser has. Compile again, and where a lambda was given
-as a `BytesRefusal`, give `BytesRefusal.of(syntax, constraint)`, which takes one function for each; a class that
-implements `BytesRefusal` implements `constraint`. `BytesRefusal.of`, `BytesRefusal.SyntaxFunction` and
-`BytesRefusal.ConstraintFunction` are added. No public member is removed: a refusal already held nothing of the
-text.
-
-The first release. It reads and writes the base encodings of RFC 4648: base64, base64url, base32 and
-base16. It depends on ltr8-unicode-units 1.0.0, by which it counts a refused text's characters, those of
-octets that are no UTF-8 one a maximal subpart. A refusal holds nothing of the text, and is safe to
-log. The options count the octets a text's code points say it holds.
+- `BytesEncoding` names the four encodings. It reads a text, a `CharSequence`, a range of one or a range of ASCII
+  octets, with `parse`, `tryParse` and `isValid`, and writes octets with `text` and `writeText`. `count` and
+  `textLength` give the octets a text holds and the characters octets are written in.
+- A read is strict: the alphabet and the padding and nothing else, as RFC 4648 section 3.3 requires. Bits beyond the
+  last octet are read, and written as zeros.
+- `BytesParser<T>` holds a text to a `length`, a `minLength` and a `maxLength`, in octets counted from the text's code
+  points before it is read. Every read has a bound of 16 MiB of octets, which `maxLength` raises to 128 MiB at most.
+  Its builder binds a `BytesValue`, which makes the value of the octets, and a `BytesRefusal`, which answers a refusal
+  in place of throwing (`reading`). A parser also reads into the caller's array.
+- A refusal is a `BytesParserException`, a sealed `IllegalArgumentException`: a `BytesSyntaxException`, with a reason
+  and an index, or a `BytesConstraintException`, with the constraint, the count of octets and the `bound` it was held
+  to. A refusal holds nothing of the text, and is safe to log. Refusals are not meant to be serialized; no serialized
+  form is kept between versions.
+- A base64 or base64url text of 24 characters or more held in a `String` or a `StringBuilder`, or of 64 octets or
+  more, whose length is right, is decoded by `java.util.Base64`. A text it refuses is refused for `DECODER`, with no
+  index, as the hub's `docs/differences.md` lists.
+- It depends on ltr8-unicode-units 1.0.0, by which it counts a refused text's characters, those of octets that are no
+  UTF-8 one a maximal subpart.
