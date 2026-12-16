@@ -7,7 +7,9 @@ package io.ltr8.bytes;
  *
  * <p>It is handed the octets and not the text: the octets are the value of a text, whose spelling the caller already
  * holds. A function that captures nothing and returns an instance it holds makes a parse that allocates nothing beyond
- * the octets, and nothing at all into the caller's array.
+ * the octets, and nothing into the caller's array, but where {@link java.util.Base64} decodes a base64 or base64url
+ * text long enough to gain by it: it takes a copy of text held as characters, and may decode into an array of its own
+ * and copy it across. The README's table of what a parse allocates gives each figure.
  *
  * @param <T> the value the parse returns
  */

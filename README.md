@@ -153,8 +153,10 @@ constraint, count and option (`constraint`). Each is required, since every parse
 `DECODER` at -1. What either function returns is the parse's result, so a refusal answers a value the caller reads
 as refused, or throws the caller's own exception: one exception, not the library's and then the caller's.
 
-A parser that validates, and says why where it refuses, answers a held `Boolean` and allocates nothing of its own.
-Its refusal writes one `Why`, so the parser belongs to one thread:
+A parser that validates, and says why where it refuses, answers a held `Boolean`, and its functions allocate nothing.
+Into the caller's array it allocates nothing at all, but where `java.util.Base64` decodes a long base64 text (see
+[What a parse allocates](#what-a-parse-allocates)). Its refusal writes one `Why`, so the parser belongs to one
+thread:
 
 ```java
 final class Why { Enum<?> code; long at; }                   // the caller's, kept by the refusal
