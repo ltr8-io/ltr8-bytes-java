@@ -23,13 +23,14 @@ package io.ltr8.bytes;
  * before the characters, so characters beyond ASCII may stand before that index, which counts the units of the
  * sequence given, UTF-16's, or octets where octets were read.
  */
-public final class BytesSyntaxException extends IllegalArgumentException {
+public final class BytesSyntaxException extends BytesParserException {
 
     private static final long serialVersionUID = 1L;
 
     /**
      * What was wrong with the text, with the index each reports. A minor version may add a reason;
-     * a caller that matches every reason keeps a default arm.
+     * a caller that matches every reason keeps a default arm. A new kind of refusal, a new subclass of
+     * {@link BytesParserException}, is a change a caller sees: it breaks a switch over that base with no default.
      */
     public enum Reason {
 

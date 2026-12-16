@@ -47,8 +47,8 @@ class InputAgreementTest {
         }
 
         @Override
-        public Integer constraint(CharSequence text, int from, int to, Constraint constraint, int count, long limit) {
-            call = "constraint " + constraint + " " + count + " " + limit + " " + text.subSequence(from, to);
+        public Integer constraint(CharSequence text, int from, int to, Constraint constraint, int count, long bound) {
+            call = "constraint " + constraint + " " + count + " " + bound + " " + text.subSequence(from, to);
             return -1;
         }
     }
@@ -191,12 +191,12 @@ class InputAgreementTest {
                 StandardCharsets.ISO_8859_1) : ((CharSequence) sequence).subSequence(at, end)
                         .toString();
         if (expected.type == BytesConstraintException.class) {
-            long limit = switch (expected.constraint) {
+            long bound = switch (expected.constraint) {
                 case MIN_LENGTH -> parser.minLength().orElseThrow();
                 case MAX_LENGTH -> parser.maxLength().orElseThrow();
                 case LENGTH -> parser.length().orElseThrow();
             };
-            return "constraint " + expected.constraint + " " + expected.count + " " + limit + " " + text;
+            return "constraint " + expected.constraint + " " + expected.count + " " + bound + " " + text;
         }
         return "syntax " + parser.encoding() + " " + expected.reason + " " + expected.index + " " + text;
     }

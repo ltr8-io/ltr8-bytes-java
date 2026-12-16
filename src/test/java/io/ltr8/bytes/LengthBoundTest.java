@@ -19,10 +19,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /**
- * The limit on the number of octets, at its two sizes: 16 MiB, which every read has by default, and 128 MiB, the most an
+ * The bound on the number of octets, at its two sizes: 16 MiB, which every read has by default, and 128 MiB, the most an
  * option sets. The hub's suite holds no text of either size, so these tests make them.
  */
-class LengthLimitTest {
+class LengthBoundTest {
 
     private static final int DEFAULT = 16_777_216;
     private static final int MOST = 134_217_728;
@@ -129,10 +129,10 @@ class LengthLimitTest {
         assertFalse(encoding.isValid(most));
     }
 
-    /** The limit is told from a text's length and its last characters, and a thrown refusal reads the text once. */
+    /** The bound is told from a text's length and its last characters, and a thrown refusal reads the text once. */
     @ParameterizedTest
     @EnumSource(BytesEncoding.class)
-    void aTextPastTheLimitIsNotReadToJudgeIt(BytesEncoding encoding) {
+    void aTextPastTheBoundIsNotReadToJudgeIt(BytesEncoding encoding) {
         Zeros text = new Zeros(encoding, DEFAULT + 1);
         BytesParser<byte[]> parser = ConfigurableParserTest.readyMade(encoding);
         assertFalse(parser.isValid(text));
@@ -159,7 +159,7 @@ class LengthLimitTest {
         }
     }
 
-    /** The bounds settle the option from the length in units, so the count the refusal reports is the one read. */
+    /** The range of code points the length in units allows settles the option, so the count reported is the one read. */
     @ParameterizedTest
     @EnumSource(BytesEncoding.class)
     void aTextAnOptionRefusesIsReadOnceForItsCount(BytesEncoding encoding) {
@@ -226,7 +226,7 @@ class LengthLimitTest {
     }
 
     @Test
-    void writingIsNotLimited() {
+    void writingIsNotBounded() {
         byte[] octets = new byte[DEFAULT + 1];
         for (BytesEncoding encoding : BytesEncoding.values()) {
             assertEquals(encoding.textLength(octets.length), encoding.text(octets).length());
@@ -235,7 +235,7 @@ class LengthLimitTest {
 
     /** The figures the README states are those the parsers hold. */
     @Test
-    void theReadmeStatesTheLimits() throws IOException {
+    void theReadmeStatesTheBounds() throws IOException {
         String readme = Files.readString(Path.of("README.md"));
         assertEquals(DEFAULT, BytesParser.BASE64.maxLength().orElseThrow());
         BytesEncoding.BASE64.parser().maxLength(MOST).build();

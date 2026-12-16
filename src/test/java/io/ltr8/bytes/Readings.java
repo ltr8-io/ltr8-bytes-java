@@ -34,6 +34,6 @@ final class Readings {
     /** {@code parser}, answering {@link #END} and answering every refusal with {@code refused}. */
     static BytesParser<Integer> ending(BytesParser<?> parser, int refused) {
         return reading(parser, END, BytesRefusal.of((text, from, to, encoding, reason, index) -> refused,
-                (text, from, to, constraint, count, limit) -> refused));
+                (text, from, to, constraint, count, bound) -> refused));
     }
 }

@@ -14,8 +14,8 @@ import java.util.stream.Stream;
  * between threads where those two functions are.
  *
  * <p>The options count octets, never characters: four characters are three octets in base64 and two in base16. <b>A text
- * of more than 16 MiB of octets is refused</b>, 16,777,216, unless {@link Builder#maxLength} sets another limit, of 128 MiB
- * at most, or {@link Builder#length} an exact number. The limit is this library's own and no standard's.
+ * of more than 16 MiB of octets is refused</b>, 16,777,216, unless {@link Builder#maxLength} sets another bound, of 128 MiB
+ * at most, or {@link Builder#length} an exact number. The bound is this library's own and no standard's.
  *
  * <p>The number is counted from the text's code points and padding, and is judged before the text's form, in the order
  * {@link Constraint} declares, the bounds before the exact length. So a text an option refuses is refused for that,
@@ -54,7 +54,7 @@ public final class BytesParser<T> {
      */
     private static final BytesRefusal<Optional<Object>> EMPTY = BytesRefusal.of(
             (text, from, to, encoding, reason, index) -> Optional.empty(),
-            (text, from, to, constraint, count, limit) -> Optional.empty());
+            (text, from, to, constraint, count, bound) -> Optional.empty());
 
     /** What {@link #violation} answers, by the constraint's ordinal, so that it allocates nothing. */
     private static final List<Optional<Constraint>> VIOLATIONS = Stream.of(Constraint.values()).map(Optional::of)
@@ -336,7 +336,7 @@ public final class BytesParser<T> {
         }
         int count = counted(text, from, to);
         Constraint broken = count < 0 ? null : judge(count);
-        return broken != null ? refusal.constraint(text, from, to, broken, count, limit(broken))
+        return broken != null ? refusal.constraint(text, from, to, broken, count, bound(broken))
                 : report(text, from, to, refusal, Rfc4648.refusal(encoding, text, from, to));
     }
 
@@ -348,7 +348,7 @@ public final class BytesParser<T> {
         int count = counted(text, from, to);
         Constraint broken = count < 0 ? null : judge(count);
         if (broken != null) {
-            return refusal.constraint(text, from, to, broken, count, limit(broken));
+            return refusal.constraint(text, from, to, broken, count, bound(broken));
         }
         long judged = Rfc4648.refusedByTheJdk(encoding, text, from, to);
         return Rfc4648.reason(judged) == BytesSyntaxException.Reason.DECODER
@@ -384,7 +384,7 @@ public final class BytesParser<T> {
         return length >= 0 && count != length ? Constraint.LENGTH : null;
     }
 
-    private long limit(Constraint constraint) {
+    private long bound(Constraint constraint) {
         return switch (constraint) {
             case MIN_LENGTH -> minLength;
             case MAX_LENGTH -> maxLength;

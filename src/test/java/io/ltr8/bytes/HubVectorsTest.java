@@ -40,6 +40,8 @@ class HubVectorsTest {
             "base32", format("LENGTH", "CHARACTER", "PADDING"),
             "base16", format("LENGTH", "CHARACTER"));
 
+    private static final long DEFAULT_MAX_LENGTH = 16_777_216;
+
     // Text about a range, so that a refusal's index is seen to count from the start of the caller's buffer.
     private static final String BEFORE = "xyz";
     private static final String AFTER = "TWFu";
@@ -211,7 +213,7 @@ class HubVectorsTest {
     /** The refusal of a parser whose {@code tryParse} is asked, which never calls it. */
     private static final BytesRefusal<Integer> NEVER = BytesRefusal.of((buffer, from, to, read, reason, index) -> {
         throw new AssertionError("tryParse called its parser's refusal for " + reason);
-    }, (buffer, from, to, broken, count, limit) -> {
+    }, (buffer, from, to, broken, count, bound) -> {
         throw new AssertionError("tryParse called its parser's refusal for " + broken);
     });
 
@@ -238,7 +240,7 @@ class HubVectorsTest {
 
             @Override
             public Integer constraint(CharSequence buffer, int from, int to, BytesConstraintException.Constraint broken,
-                                  int count, long limit) {
+                                  int count, long bound) {
                 answered[0] = "the constraint " + broken.name();
                 return -1;
             }
@@ -281,13 +283,10 @@ class HubVectorsTest {
             byte[] octets;
             try {
                 octets = call.get();
-            } catch (BytesSyntaxException e) {
-                refusal(c, e, differences);
-                return;
-            } catch (BytesConstraintException e) {
-                if (c.refused() == null || c.refused().constraint() == null
-                        || !names(e.constraint(), c.refused().constraint())) {
-                    differences.add(name + " refused the constraint " + e.constraint() + ", expected " + answer(c));
+            } catch (BytesParserException e) {
+                switch (e) {
+                    case BytesSyntaxException syntax -> refusal(c, syntax, differences);
+                    case BytesConstraintException constraint -> refusal(c, constraint, differences);
                 }
                 return;
             } catch (RuntimeException e) {
@@ -298,6 +297,20 @@ class HubVectorsTest {
                 differences.add(name + " accepted " + HubSuite.describe(octets) + ", expected " + answer(c));
             } else if (!Arrays.equals(octets, HexFormat.of().parseHex((String) c.accepted()))) {
                 differences.add(HubSuite.differs(name + " read", c.accepted(), HexFormat.of().formatHex(octets)));
+            }
+        }
+
+        private void refusal(Case c, BytesConstraintException e, List<String> differences) {
+            if (c.refused() == null || c.refused().constraint() == null
+                    || !names(e.constraint(), c.refused().constraint())) {
+                differences.add(name + " refused the constraint " + e.constraint() + ", expected " + answer(c));
+                return;
+            }
+            Object option = c.option(c.refused().constraint());
+            long bound = option != null ? HubSuite.longValue(option) : DEFAULT_MAX_LENGTH;
+            if (e.bound() != bound) {
+                differences.add(name + " refused " + e.constraint() + " at the bound " + e.bound() + ", expected "
+                        + bound);
             }
         }
 

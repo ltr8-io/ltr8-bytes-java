@@ -314,7 +314,7 @@ class ReasonTest {
     /** The parser of {@code encoding} whose refusal is {@code syntax}, where no option can refuse the text. */
     private static BytesParser<Integer> syntaxOnly(BytesEncoding encoding, BytesRefusal.SyntaxFunction<Integer> syntax) {
         return encoding.parser().reading(Readings.END, BytesRefusal.of(syntax,
-                (text, from, to, constraint, count, limit) -> {
+                (text, from, to, constraint, count, bound) -> {
                     throw new AssertionError(constraint);
                 })).build();
     }

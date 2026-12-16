@@ -9,8 +9,8 @@ import java.util.Optional;
  * refuses, is stated on its constant; what they share is stated in {@link io.ltr8.bytes}.
  *
  * <p><b>Every read here refuses a text of more than 16 MiB of octets</b>, 16,777,216, with a
- * {@link BytesConstraintException}, before its form is judged. {@link #parser()} sets another limit, of 128 MiB at most.
- * Writing is not limited.
+ * {@link BytesConstraintException}, before its form is judged. {@link #parser()} sets another bound, of 128 MiB at most.
+ * Writing is not bounded.
  *
  * <p>Text is any {@link CharSequence}, and every form also takes a range {@code [from, to)} of a larger buffer; text
  * held as ASCII octets is read from a range of a {@code byte[]}. It is read in place by index, but where base64 or

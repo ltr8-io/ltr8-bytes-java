@@ -5,6 +5,12 @@ is this port's own.
 
 ## Unreleased
 
+- Added (ltr8-io/ltr8-bytes#44): `BytesParserException`, a sealed base over `BytesSyntaxException` and
+  `BytesConstraintException`, which a caller catches and switches over with no `default`. Both extend it, and through it
+  `IllegalArgumentException`; no source or binary breaks.
+- Added (ltr8-io/ltr8-bytes#44): `BytesConstraintException.bound()`, the value of the option that refused the octets,
+  which was in the message alone.
+
 **What breaks** (ltr8-io/ltr8-bytes#40): a parser's builder binds the value function and the refusal, and a parser
 takes them nowhere else. `BytesParser<T>` is generic in what it returns; `BytesEncoding.parser()` is a
 `BytesParser.Builder<byte[]>`, and `reading(value, refusal)` makes a `Builder<U>`. A caller that passed a refusal
@@ -33,7 +39,7 @@ T t = encoding.parser().reading(value, refusal).build().parse(text, from, to, de
 
 **What breaks** (ltr8-io/ltr8-bytes#34): every method of a refusal is required. `BytesRefusal.constraint` has no
 default, and `BytesRefusal` is no longer a functional interface, since a lambda of `syntax` alone threw
-`BytesConstraintException` for a text past the limit every parser has. Compile again, and where a lambda was given
+`BytesConstraintException` for a text past the bound every parser has. Compile again, and where a lambda was given
 as a `BytesRefusal`, give `BytesRefusal.of(syntax, constraint)`, which takes one function for each; a class that
 implements `BytesRefusal` implements `constraint`. `BytesRefusal.of`, `BytesRefusal.SyntaxFunction` and
 `BytesRefusal.ConstraintFunction` are added. No public member is removed: a refusal already held nothing of the

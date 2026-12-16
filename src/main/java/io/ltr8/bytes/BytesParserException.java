@@ -1,0 +1,20 @@
+package io.ltr8.bytes;
+
+/**
+ * A parse's refusal, of one of two kinds: a {@link BytesSyntaxException} where the text is not of its encoding, and
+ * the caller changes the text, and a {@link BytesConstraintException} where a parser's option refuses its number of
+ * octets, and the caller may move the option. A caller catches this one type and switches over it with no
+ * {@code default}, which the compiler checks covers both kinds, or catches the {@code IllegalArgumentException} it
+ * extends.
+ *
+ * <p>A new kind, a new permitted subclass, is a change a caller sees: it breaks a switch that has no {@code default}.
+ */
+public sealed abstract class BytesParserException extends IllegalArgumentException
+        permits BytesSyntaxException, BytesConstraintException {
+
+    private static final long serialVersionUID = 1L;
+
+    BytesParserException(String message) {
+        super(message);
+    }
+}

@@ -60,7 +60,7 @@ class OctetRangeTest {
         }
 
         @Override
-        public Integer constraint(CharSequence text, int from, int to, Constraint constraint, int count, long limit) {
+        public Integer constraint(CharSequence text, int from, int to, Constraint constraint, int count, long bound) {
             told = constraint + " " + count;
             return -7;
         }
