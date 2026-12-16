@@ -176,10 +176,10 @@ class ReasonTest {
             for (CharSequence ranged : new CharSequence[] {buffer, new StringBuilder(buffer), CharBuffer.wrap(buffer)}) {
                 assertRefused(LENGTH, -1, () -> encoding.parse(ranged, 3, to));
                 byte[] destination = new byte[long64.length()];
-                assertRefused(LENGTH, -1,
-                        () -> encoding.parse(ranged, 3, to, destination, 0, BytesRefusal.throwing()));
-                assertEquals(-2 - LENGTH.ordinal(), encoding.parse(ranged, 3, to, destination, 0,
-                        syntaxOnly((text, from, end, refusing, reason, index) -> index - 1 - reason.ordinal())));
+                assertRefused(LENGTH, -1, () -> Readings.ending(encoding).parse(ranged, 3, to, destination, 0));
+                assertEquals(-2 - LENGTH.ordinal(), syntaxOnly(encoding,
+                        (text, from, end, refusing, reason, index) -> index - 1 - reason.ordinal())
+                        .parse(ranged, 3, to, destination, 0));
             }
         }
         assertRefused(CHARACTER, JdkBase64.SHORTEST - 1, () -> BASE64.parse("A".repeat(JdkBase64.SHORTEST - 1) + "😀"));
@@ -223,9 +223,10 @@ class ReasonTest {
             int at = index < 0 ? -1 : from + index;
             assertRefused(reason, at, () -> encoding.parse(held, from, to));
             byte[] destination = new byte[held.length];
-            assertRefused(reason, at, () -> encoding.parse(held, from, to, destination, 0, BytesRefusal.throwing()));
-            assertEquals(-2 - reason.ordinal(), encoding.parse(held, from, to, destination, 0,
-                    syntaxOnly((refused, start, end, refusing, why, where) -> where == at ? -2 - why.ordinal() : -1)));
+            assertRefused(reason, at, () -> Readings.ending(encoding).parse(held, from, to, destination, 0));
+            assertEquals(-2 - reason.ordinal(), syntaxOnly(encoding,
+                    (refused, start, end, refusing, why, where) -> where == at ? -2 - why.ordinal() : -1)
+                    .parse(held, from, to, destination, 0));
             assertFalse(encoding.isValid(held, from, to));
             assertTrue(encoding.tryParse(held, from, to).isEmpty());
         }
@@ -289,15 +290,14 @@ class ReasonTest {
             assertTrue(encoding.tryParse(sequence, from, to).isEmpty());
             for (int[] room : new int[][] {{0, 0}, {0, 5}, {2, 5}}) {
                 byte[] destination = new byte[room[0] + count + room[1]];
-                assertRefused(reason, at, () -> encoding.parse(sequence, from, to, destination, room[0],
-                        BytesRefusal.throwing()));
+                assertRefused(reason, at, () -> Readings.ending(encoding).parse(sequence, from, to, destination,
+                        room[0]));
                 Object[] handed = new Object[2];
-                assertEquals(-7, encoding.parse(sequence, from, to, destination, room[0],
-                        syntaxOnly((refused, start, end, refusing, why, where) -> {
-                            handed[0] = why;
-                            handed[1] = where;
-                            return -7;
-                        })));
+                assertEquals(-7, syntaxOnly(encoding, (refused, start, end, refusing, why, where) -> {
+                    handed[0] = why;
+                    handed[1] = where;
+                    return -7;
+                }).parse(sequence, from, to, destination, room[0]));
                 assertEquals(reason, handed[0]);
                 assertEquals(at, handed[1]);
                 for (int i = 0; i < destination.length; i++) {
@@ -311,11 +311,12 @@ class ReasonTest {
         }
     }
 
-    /** A refusal of {@code syntax}, where no option can refuse the text. */
-    private static BytesRefusal syntaxOnly(BytesRefusal.SyntaxFunction syntax) {
-        return BytesRefusal.of(syntax, (text, from, to, constraint, count, limit) -> {
-            throw new AssertionError(constraint);
-        });
+    /** The parser of {@code encoding} whose refusal is {@code syntax}, where no option can refuse the text. */
+    private static BytesParser<Integer> syntaxOnly(BytesEncoding encoding, BytesRefusal.SyntaxFunction<Integer> syntax) {
+        return encoding.parser().reading(Readings.END, BytesRefusal.of(syntax,
+                (text, from, to, constraint, count, limit) -> {
+                    throw new AssertionError(constraint);
+                })).build();
     }
 
     private static void assertRefused(Reason reason, int index, Executable parse) {

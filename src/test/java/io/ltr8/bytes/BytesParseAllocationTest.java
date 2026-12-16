@@ -27,11 +27,34 @@ import org.junit.jupiter.params.provider.EnumSource;
  */
 class BytesParseAllocationTest {
 
+    /** A SHA-256 digest's 32 octets. */
+    private static final byte[] OCTETS = octets(32);
+
     /** Keeps an index a call returns, unboxed, so that a box is not counted as the call's. */
     private static volatile int isink;
 
-    /** A SHA-256 digest's 32 octets. */
-    private static final byte[] OCTETS = octets(32);
+    /** Why a validating parser last refused, which its refusal keeps and nothing allocates. */
+    private static final class Why {
+        Enum<?> code;
+        long at;
+    }
+
+    /**
+     * {@code parser}, validating: its value answers {@code TRUE}, and its refusal keeps why in {@code why} and answers
+     * {@code FALSE}, so that neither allocates.
+     */
+    private static BytesParser<Boolean> validating(BytesParser<byte[]> parser, Why why) {
+        return Readings.reading(parser, (octets, from, to) -> Boolean.TRUE, BytesRefusal.of(
+                (text, from, to, encoding, reason, index) -> {
+                    why.code = reason;
+                    why.at = index;
+                    return Boolean.FALSE;
+                }, (text, from, to, constraint, count, limit) -> {
+                    why.code = constraint;
+                    why.at = limit;
+                    return Boolean.FALSE;
+                }));
+    }
 
     @BeforeAll
     static void measurable() {
@@ -51,8 +74,11 @@ class BytesParseAllocationTest {
         // The first character is outside every alphabet, so each refusal is found where the read begins.
         String refused = "$" + text.substring(1);
         String wrongLength = text.substring(1);
-        BytesParser readyMade = ConfigurableParserTest.readyMade(encoding);
-        BytesParser sixteen = encoding.parser().length(16).build();
+        BytesParser<byte[]> readyMade = ConfigurableParserTest.readyMade(encoding);
+        BytesParser<byte[]> sixteen = encoding.parser().length(16).build();
+        Why why = new Why();
+        BytesParser<Boolean> valid = validating(readyMade, why);
+        BytesParser<Boolean> validSixteen = validating(sixteen, why);
         byte[] ascii = text.getBytes(StandardCharsets.ISO_8859_1);
 
         AllocationProbe.Ledger ledger = new AllocationProbe.Ledger(encoding + ", 32 octets, " + text.length()
@@ -104,8 +130,8 @@ class BytesParseAllocationTest {
         ledger.none("length(16) parser .isValid refused", () -> sink = sixteen.isValid(text));
         ledger.none("length(16) parser .violation", () -> sink = sixteen.violation(OCTETS));
 
-        // Into the caller's array: the text is counted, then read into it, with the library's refusal and with a
-        // caller's that answers -1, which captures nothing.
+        // Into the caller's array: the text is counted, then read into it, by the parser with no reading, whose value
+        // is that array, and by a validating parser, which answers a held Boolean and allocates nothing of its own.
         byte[] destination = new byte[OCTETS.length + 3];
         byte[] exact = new byte[OCTETS.length];
         byte[] asciiBuffer = buffer.getBytes(StandardCharsets.ISO_8859_1);
@@ -113,27 +139,42 @@ class BytesParseAllocationTest {
         byte[] asciiWrongLength = wrongLength.getBytes(StandardCharsets.ISO_8859_1);
         ledger.none("count", () -> sink = encoding.count(buffer, from, to));
         ledger.none("count, octets", () -> sink = encoding.count(asciiBuffer, from, to));
-        intoArray(ledger, copied, "parse into an array the octets fill", () -> isink = encoding.parse(text, 0,
-                text.length(), exact, 0, BytesRefusal.throwing()), 64);
-        intoArray(ledger, copied, "parse into an array with room after", () -> isink = encoding.parse(text, 0,
-                text.length(), destination, 0, BytesRefusal.throwing()), 112);
-        intoArray(ledger, copied, "parse into an array, ranged, from offset 3", () -> isink = encoding.parse(buffer,
-                from, to, destination, 3, BytesRefusal.throwing()), 200);
-        intoArray(ledger, copied, "parse into an array the octets fill, a StringBuilder", () -> isink = encoding.parse(
-                builder, 0, text.length(), exact, 0, BytesRefusal.throwing()), 152);
-        ledger.none("parse into an array, a CharBuffer", () -> isink = encoding.parse(chars, 0, text.length(),
-                destination, 0, BytesRefusal.throwing()));
-        ledger.exactly("parse into an array refused, a character, the caller's refusal", () -> isink = encoding.parse(
-                refused, 0, refused.length(), exact, 0, Answer.REFUSED), copied ? 5_208 : 0);
-        ledger.exactly("parse into an array with room after refused, a character, the caller's refusal",
-                () -> isink = encoding.parse(refused, 0, refused.length(), destination, 0, Answer.REFUSED),
-                copied ? 5_256 : 0);
-        ledger.none("parse into an array refused, the length, the caller's refusal", () -> isink = encoding.parse(
-                wrongLength, 0, wrongLength.length(), destination, 0, Answer.REFUSED));
-        ledger.none("length(16) parser, into an array, refused, the caller's refusal", () -> isink = sixteen.parse(
-                text, 0, text.length(), destination, 0, Answer.REFUSED));
+        intoArray(ledger, copied, "parse into an array the octets fill", () -> sink = readyMade.parse(text, 0,
+                text.length(), exact, 0), 64);
+        intoArray(ledger, copied, "parse into an array with room after", () -> sink = readyMade.parse(text, 0,
+                text.length(), destination, 0), 112);
+        intoArray(ledger, copied, "parse into an array, ranged, from offset 3", () -> sink = readyMade.parse(buffer,
+                from, to, destination, 3), 200);
+        intoArray(ledger, copied, "parse into an array the octets fill, a StringBuilder", () -> sink = readyMade.parse(
+                builder, 0, text.length(), exact, 0), 152);
+        ledger.none("parse into an array, a CharBuffer", () -> sink = readyMade.parse(chars, 0, text.length(),
+                destination, 0));
+        intoArray(ledger, copied, "validating parser, into an array the octets fill", () -> sink = valid.parse(text, 0,
+                text.length(), exact, 0), 64);
+        intoArray(ledger, copied, "validating parser, into an array, ranged, from offset 3", () -> sink = valid.parse(
+                buffer, from, to, destination, 3), 200);
+        ledger.none("validating parser, into an array, a CharBuffer", () -> sink = valid.parse(chars, 0,
+                text.length(), destination, 0));
+        ledger.exactly("validating parser, into an array refused, a character", () -> sink = valid.parse(refused, 0,
+                refused.length(), exact, 0), copied ? 5_208 : 0);
+        ledger.exactly("validating parser, into an array with room after refused, a character",
+                () -> sink = valid.parse(refused, 0, refused.length(), destination, 0), copied ? 5_256 : 0);
+        ledger.none("validating parser, into an array refused, the length", () -> sink = valid.parse(wrongLength, 0,
+                wrongLength.length(), destination, 0));
+        ledger.none("length(16) validating parser, into an array, refused", () -> sink = validSixteen.parse(text, 0,
+                text.length(), destination, 0));
+        ledger.exactly("validating parser .parse", () -> sink = valid.parse(text), copied ? 112 : 48);
+        ledger.exactly("validating parser .parse ranged", () -> sink = valid.parse(buffer, from, to),
+                copied ? 200 : 48);
+        ledger.exactly("validating parser .parse refused, a character", () -> sink = valid.parse(refused),
+                copied ? 5_256 : 48);
+        ledger.none("validating parser .parse refused, the length", () -> sink = valid.parse(wrongLength));
+        ledger.exactly("validating parser .tryParse", () -> sink = valid.tryParse(text), copied ? 128 : 64);
+        ledger.exactly("validating parser .tryParse refused, a character", () -> sink = valid.tryParse(refused),
+                copied ? 5_256 : 48);
+        ledger.none("validating parser .isValid", () -> sink = valid.isValid(text));
         ledger.throwsExactly("parse into an array refused, a character, throwing", BytesSyntaxException.class,
-                () -> isink = encoding.parse(refused, 0, refused.length(), exact, 0, BytesRefusal.throwing()),
+                () -> sink = readyMade.parse(refused, 0, refused.length(), exact, 0),
                 (copied ? 10_160 : 4_944) + named);
 
         // Octets, read in place: below the length the JDK decodes them from, which a SHA-256 digest is.
@@ -142,14 +183,14 @@ class BytesParseAllocationTest {
         ledger.beyond("tryParse octets, ranged", () -> sink = encoding.tryParse(asciiBuffer, from, to), octets,
                 16);
         ledger.none("isValid octets, ranged", () -> sink = encoding.isValid(asciiBuffer, from, to));
-        ledger.none("parse octets into an array, ranged, from offset 3", () -> isink = encoding.parse(asciiBuffer,
-                from, to, destination, 3, BytesRefusal.throwing()));
-        ledger.exactly("parse octets into an array refused, a character, the caller's refusal",
-                () -> isink = encoding.parse(asciiRefused, 0, asciiRefused.length, destination, 0, Answer.REFUSED),
-                16);
-        ledger.exactly("parse octets into an array refused, the length, the caller's refusal",
-                () -> isink = encoding.parse(asciiWrongLength, 0, asciiWrongLength.length, destination, 0,
-                        Answer.REFUSED), 16);
+        ledger.none("parse octets into an array, ranged, from offset 3", () -> sink = readyMade.parse(asciiBuffer,
+                from, to, destination, 3));
+        ledger.none("validating parser, octets into an array, ranged, from offset 3", () -> sink = valid.parse(
+                asciiBuffer, from, to, destination, 3));
+        ledger.exactly("validating parser, octets into an array refused, a character",
+                () -> sink = valid.parse(asciiRefused, 0, asciiRefused.length, destination, 0), 16);
+        ledger.exactly("validating parser, octets into an array refused, the length",
+                () -> sink = valid.parse(asciiWrongLength, 0, asciiWrongLength.length, destination, 0), 16);
         ledger.none("tryParse octets refused, the length", () -> sink = encoding.tryParse(asciiWrongLength, 0,
                 asciiWrongLength.length));
         ledger.exactly("tryParse octets refused, a character", () -> sink = encoding.tryParse(asciiRefused, 0,
@@ -231,20 +272,23 @@ class BytesParseAllocationTest {
         byte[] asciiRefused = refused.getBytes(StandardCharsets.ISO_8859_1);
         byte[] destination = new byte[kibibyte.length + 3];
         byte[] exact = new byte[kibibyte.length];
+        BytesParser<byte[]> readyMade = ConfigurableParserTest.readyMade(encoding);
+        BytesParser<Boolean> valid = validating(readyMade, new Why());
         ledger.noneBeyond("parse octets", () -> sink = encoding.parse(ascii, 0, ascii.length), octets);
         ledger.beyond("parse octets, ranged", () -> sink = encoding.parse(asciiBuffer, from, to), octets,
                 112);
-        ledger.none("parse octets into an array the octets fill", () -> isink = encoding.parse(ascii, 0, ascii.length,
-                exact, 0, BytesRefusal.throwing()));
-        ledger.exactly("parse octets into an array with room after", () -> isink = encoding.parse(ascii, 0,
-                ascii.length, destination, 0, BytesRefusal.throwing()), 1_040);
-        ledger.exactly("parse octets into an array, ranged, from offset 3", () -> isink = encoding.parse(asciiBuffer,
-                from, to, destination, 3, BytesRefusal.throwing()), 1_152);
-        ledger.exactly("parse octets into an array refused, a character at the end, the caller's refusal",
-                () -> isink = encoding.parse(asciiRefused, 0, asciiRefused.length, exact, 0, Answer.REFUSED),
-                5_160);
-        ledger.exactly("parse into an array, from offset 3", () -> isink = encoding.parse(text, 0, text.length(),
-                destination, 3, BytesRefusal.throwing()), 2_424);
+        ledger.none("parse octets into an array the octets fill", () -> sink = readyMade.parse(ascii, 0, ascii.length,
+                exact, 0));
+        ledger.none("validating parser, octets into an array the octets fill", () -> sink = valid.parse(ascii, 0,
+                ascii.length, exact, 0));
+        ledger.exactly("parse octets into an array with room after", () -> sink = readyMade.parse(ascii, 0,
+                ascii.length, destination, 0), 1_040);
+        ledger.exactly("parse octets into an array, ranged, from offset 3", () -> sink = readyMade.parse(asciiBuffer,
+                from, to, destination, 3), 1_152);
+        ledger.exactly("validating parser, octets into an array refused, a character at the end",
+                () -> sink = valid.parse(asciiRefused, 0, asciiRefused.length, exact, 0), 5_160);
+        ledger.exactly("parse into an array, from offset 3", () -> sink = readyMade.parse(text, 0, text.length(),
+                destination, 3), 2_424);
         byte[] textDestination = new byte[ascii.length + 3];
         ledger.none("writeText, the whole array from 0", () -> isink = encoding.writeText(kibibyte, 0,
                 kibibyte.length, textDestination, 0));
@@ -265,33 +309,12 @@ class BytesParseAllocationTest {
         byte[] ascii = text.getBytes(StandardCharsets.ISO_8859_1);
         byte[] exact = new byte[held.length];
         byte[] longer = new byte[held.length + 1];
-        BytesRefusal throwing = BytesRefusal.throwing();
-        long filled = AllocationProbe.bytesPerCall(() -> isink = encoding.parse(text, 0, text.length(), exact, 0,
-                throwing));
-        long room = AllocationProbe.bytesPerCall(() -> isink = encoding.parse(text, 0, text.length(), longer, 0,
-                throwing));
+        BytesParser<byte[]> parser = ConfigurableParserTest.readyMade(encoding);
+        long filled = AllocationProbe.bytesPerCall(() -> sink = parser.parse(text, 0, text.length(), exact, 0));
+        long room = AllocationProbe.bytesPerCall(() -> sink = parser.parse(text, 0, text.length(), longer, 0));
         assertTrue(room >= filled + held.length, room + " against " + filled);
-        long octetsRoom = AllocationProbe.bytesPerCall(() -> isink = encoding.parse(ascii, 0, ascii.length, longer, 0,
-                throwing));
+        long octetsRoom = AllocationProbe.bytesPerCall(() -> sink = parser.parse(ascii, 0, ascii.length, longer, 0));
         assertTrue(octetsRoom >= held.length, octetsRoom + " bytes");
-    }
-
-    /** Answers every refusal -1, and captures nothing, so that a refusal it answers is the parse's alone. */
-    private static final class Answer implements BytesRefusal {
-
-        static final Answer REFUSED = new Answer();
-
-        @Override
-        public int syntax(CharSequence text, int from, int to, BytesEncoding encoding,
-                BytesSyntaxException.Reason reason, int index) {
-            return -1;
-        }
-
-        @Override
-        public int constraint(CharSequence text, int from, int to, BytesConstraintException.Constraint constraint,
-                int count, long limit) {
-            return -1;
-        }
     }
 
     /** A read into the caller's array, which allocates nothing but the copy the JDK's decoder takes. */

@@ -62,7 +62,7 @@ class HubVectorsTest {
 
     private static List<String> judge(Case c) {
         BytesEncoding encoding = BytesEncoding.valueOf(c.format().toUpperCase(Locale.ROOT));
-        BytesParser.Builder builder = encoding.parser();
+        BytesParser.Builder<byte[]> builder = encoding.parser();
         if (c.option("length") != null) {
             builder.length(HubSuite.longValue(c.option("length")));
         }
@@ -72,7 +72,7 @@ class HubVectorsTest {
         if (c.option("max_length") != null) {
             builder.maxLength(HubSuite.longValue(c.option("max_length")));
         }
-        BytesParser parser;
+        BytesParser<byte[]> parser;
         try {
             parser = builder.build();
         } catch (IllegalArgumentException e) {
@@ -117,9 +117,14 @@ class HubVectorsTest {
         for (Read read : reads) {
             read.judge(c, differences);
         }
-        refusing("parser.parse(String, from, to, destination, offset, refusal)", c, decoders, text.length(), ranged,
-                (destination, refusal) -> parser.parse(buffer, from, to, destination, 1, refusal), differences);
+        refusing("a bound parser's parse(String, from, to, destination, offset)", c, decoders, text.length(), ranged,
+                (destination, refusal) -> Readings.reading(parser, Readings.END, refusal).parse(buffer, from, to,
+                        destination, 1), differences);
         boolean accepts = c.accepted() != null;
+        BytesParser<Integer> bound = Readings.reading(parser, Readings.END, NEVER);
+        same("a bound parser's tryParse", bound.tryParse(text).isPresent(), accepts, differences);
+        same("a bound parser's tryParse(from, to)", bound.tryParse(buffer, from, to).isPresent(), accepts,
+                differences);
         quiet("parser.tryParse", parser.tryParse(text), accepts, c, differences);
         quiet("parser.tryParse(from, to)", parser.tryParse(buffer, from, to), accepts, c, differences);
         same("parser.isValid", parser.isValid(text), accepts, differences);
@@ -143,7 +148,7 @@ class HubVectorsTest {
     }
 
     /** Asks the parser's options of {@code held}, the octets the text is read to without them, and writes them. */
-    private static void holds(Case c, Optional<byte[]> held, BytesParser parser, List<String> differences) {
+    private static void holds(Case c, Optional<byte[]> held, BytesParser<byte[]> parser, List<String> differences) {
         if (c.accepted() != null) {
             byte[] read = HexFormat.of().parseHex((String) c.accepted());
             if (parser.violation(read).isPresent()) {
@@ -163,7 +168,7 @@ class HubVectorsTest {
      * Every read of {@code text}, as an array of its own and as a range of a larger one. {@code characters} is an index
      * into {@code text} as the case counts it: in characters where it states a text, in octets where it states octets.
      */
-    private static void octets(Case c, BytesParser parser, byte[] text, IntUnaryOperator characters,
+    private static void octets(Case c, BytesParser<byte[]> parser, byte[] text, IntUnaryOperator characters,
                                List<String> differences) {
         octets(c, parser, text, 0, text.length, "byte[]", characters, differences);
         byte[] before = BEFORE.getBytes(StandardCharsets.UTF_8);
@@ -175,22 +180,23 @@ class HubVectorsTest {
                 index -> characters.applyAsInt(index - before.length), differences);
     }
 
-    private static void octets(Case c, BytesParser parser, byte[] buffer, int from, int to, String of,
+    private static void octets(Case c, BytesParser<byte[]> parser, byte[] buffer, int from, int to, String of,
                                IntUnaryOperator characters, List<String> differences) {
         BytesEncoding encoding = parser.encoding();
         boolean decoders = mayBeTheDecoders(encoding, buffer, from, to);
         boolean accepts = c.accepted() != null;
         new Read("parser.parse(" + of + ")", decoders, () -> parser.parse(buffer, from, to), characters)
                 .judge(c, differences);
-        refusing("parser.parse(" + of + ", destination, offset, refusal)", c, decoders, to - from, characters,
-                (destination, refusal) -> parser.parse(buffer, from, to, destination, 1, refusal), differences);
+        refusing("a bound parser's parse(" + of + ", destination, offset)", c, decoders, to - from, characters,
+                (destination, refusal) -> Readings.reading(parser, Readings.END, refusal).parse(buffer, from, to,
+                        destination, 1), differences);
+        same("a bound parser's tryParse(" + of + ")", Readings.reading(parser, Readings.END, NEVER)
+                .tryParse(buffer, from, to).isPresent(), accepts, differences);
         quiet("parser.tryParse(" + of + ")", parser.tryParse(buffer, from, to), accepts, c, differences);
         same("parser.isValid(" + of + ")", parser.isValid(buffer, from, to), accepts, differences);
         if (c.options() == null) {
             new Read("encoding.parse(" + of + ")", decoders, () -> encoding.parse(buffer, from, to), characters)
                     .judge(c, differences);
-            refusing("encoding.parse(" + of + ", destination, offset, refusal)", c, decoders, to - from, characters,
-                    (destination, refusal) -> encoding.parse(buffer, from, to, destination, 1, refusal), differences);
             quiet("encoding.tryParse(" + of + ")", encoding.tryParse(buffer, from, to), accepts, c, differences);
             same("encoding.isValid(" + of + ")", encoding.isValid(buffer, from, to), accepts, differences);
         }
@@ -199,8 +205,15 @@ class HubVectorsTest {
     /** A read into the caller's array that answers a refusal through the caller's function. */
     @FunctionalInterface
     private interface Into {
-        int parse(byte[] destination, BytesRefusal refusal);
+        int parse(byte[] destination, BytesRefusal<Integer> refusal);
     }
+
+    /** The refusal of a parser whose {@code tryParse} is asked, which never calls it. */
+    private static final BytesRefusal<Integer> NEVER = BytesRefusal.of((buffer, from, to, read, reason, index) -> {
+        throw new AssertionError("tryParse called its parser's refusal for " + reason);
+    }, (buffer, from, to, broken, count, limit) -> {
+        throw new AssertionError("tryParse called its parser's refusal for " + broken);
+    });
 
     /**
      * Asks {@code into} with a refusal function that records what it is handed, and holds the record to the case: the
@@ -210,16 +223,21 @@ class HubVectorsTest {
     private static void refusing(String name, Case c, boolean mayDecode, int length, IntUnaryOperator characters,
                                  Into into, List<String> differences) {
         String[] answered = {null};
-        BytesRefusal refusal = new BytesRefusal() {
+        BytesRefusal<Integer> refusal = new BytesRefusal<>() {
             @Override
-            public int syntax(CharSequence buffer, int from, int to, BytesEncoding read, Reason reason,
+            public Integer syntax(CharSequence buffer, int from, int to, BytesEncoding read, Reason reason,
                               int index) {
                 answered[0] = reason + (index < 0 ? "" : " at " + characters.applyAsInt(index));
                 return -1;
             }
 
             @Override
-            public int constraint(CharSequence buffer, int from, int to, BytesConstraintException.Constraint broken,
+            public Integer decoder(CharSequence buffer, int from, int to, BytesEncoding read) {
+                return syntax(buffer, from, to, read, Reason.DECODER, -1);
+            }
+
+            @Override
+            public Integer constraint(CharSequence buffer, int from, int to, BytesConstraintException.Constraint broken,
                                   int count, long limit) {
                 answered[0] = "the constraint " + broken.name();
                 return -1;

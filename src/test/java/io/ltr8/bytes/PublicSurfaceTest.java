@@ -26,9 +26,8 @@ class PublicSurfaceTest {
 
     private static final Set<String> READS = Set.of("parse(CharSequence)", "parse(CharSequence,int,int)",
             "tryParse(CharSequence)", "tryParse(CharSequence,int,int)", "isValid(CharSequence)",
-            "isValid(CharSequence,int,int)", "parse(CharSequence,int,int,byte[],int,BytesRefusal)",
-            "parse(byte[],int,int)", "tryParse(byte[],int,int)", "isValid(byte[],int,int)",
-            "parse(byte[],int,int,byte[],int,BytesRefusal)");
+            "isValid(CharSequence,int,int)", "parse(byte[],int,int)", "tryParse(byte[],int,int)",
+            "isValid(byte[],int,int)");
 
     @Test
     void theOnlyPublicTypesAreTheSettled() throws Exception {
@@ -49,7 +48,8 @@ class PublicSurfaceTest {
         }
         assertEquals(Set.of("BytesEncoding", "BytesParser", "BytesParser$Builder", "BytesSyntaxException",
                 "BytesSyntaxException$Reason", "BytesConstraintException", "BytesConstraintException$Constraint",
-                "BytesRefusal", "BytesRefusal$SyntaxFunction", "BytesRefusal$ConstraintFunction"), exported);
+                "BytesRefusal", "BytesRefusal$SyntaxFunction", "BytesRefusal$ConstraintFunction", "BytesValue"),
+                exported);
     }
 
     @Test
@@ -60,19 +60,22 @@ class PublicSurfaceTest {
                 publicMembers(BytesEncoding.class));
     }
 
-    /** A refusal is no lambda: one would throw for a text past the limit every parser has. */
+    /** A refusal is no lambda, and has no default: one would throw for a text past the limit every parser has. */
     @Test
-    void theRefusalRequiresItsSyntaxAndConstraintMethods() throws Exception {
+    void theRefusalRequiresEveryMethod() {
         assertEquals(Set.of("syntax(CharSequence,int,int,BytesEncoding,Reason,int)",
                 "decoder(CharSequence,int,int,BytesEncoding)",
                 "constraint(CharSequence,int,int,Constraint,int,long)", "throwing()",
                 "of(SyntaxFunction,ConstraintFunction)"),
                 publicMembers(BytesRefusal.class));
         assertFalse(BytesRefusal.class.isAnnotationPresent(FunctionalInterface.class));
-        for (String required : List.of("syntax", "constraint")) {
+        for (String required : List.of("syntax", "decoder", "constraint")) {
             assertTrue(Arrays.stream(BytesRefusal.class.getMethods())
                     .filter(method -> method.getName().equals(required))
                     .allMatch(method -> Modifier.isAbstract(method.getModifiers())), required);
+        }
+        for (Class<?> function : List.of(BytesRefusal.class, BytesValue.class)) {
+            assertTrue(Arrays.stream(function.getMethods()).noneMatch(Method::isDefault), function::toString);
         }
         assertEquals(Set.of("syntax(CharSequence,int,int,BytesEncoding,Reason,int)"),
                 publicMembers(BytesRefusal.SyntaxFunction.class));
@@ -83,12 +86,31 @@ class PublicSurfaceTest {
     }
 
     @Test
+    void theValueIsOneFunctionOfTheOctets() {
+        assertEquals(Set.of("of(byte[],int,int)", "octets()"), publicMembers(BytesValue.class));
+        assertTrue(BytesValue.class.isAnnotationPresent(FunctionalInterface.class));
+    }
+
+    @Test
     void theParserHasExactlyTheSettledMembers() {
         assertEquals(union(READS, "field BASE64", "field BASE64URL", "field BASE32", "field BASE16",
+                "parse(CharSequence,int,int,byte[],int)", "parse(byte[],int,int,byte[],int)",
                 "violation(byte[])", "encoding()", "length()", "minLength()", "maxLength()"),
                 publicMembers(BytesParser.class));
-        assertEquals(Set.of("length(long)", "minLength(long)", "maxLength(long)", "build()"),
-                publicMembers(BytesParser.Builder.class));
+        assertEquals(Set.of("length(long)", "minLength(long)", "maxLength(long)", "reading(BytesValue,BytesRefusal)",
+                "build()"), publicMembers(BytesParser.Builder.class));
+    }
+
+    /** A parser's value and refusal are bound by its builder, and no read takes them per call. */
+    @Test
+    void noReadTakesAFunction() {
+        for (Class<?> type : List.of(BytesParser.class, BytesEncoding.class)) {
+            for (Method method : type.getMethods()) {
+                for (Class<?> parameter : method.getParameterTypes()) {
+                    assertFalse(parameter == BytesValue.class || parameter == BytesRefusal.class, method::toString);
+                }
+            }
+        }
     }
 
     @Test

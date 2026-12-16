@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -65,12 +66,12 @@ class LengthLimitTest {
         }
     }
 
-    private static void refused(BytesParser parser, CharSequence text, int count) {
+    private static void refused(BytesParser<byte[]> parser, CharSequence text, int count) {
         assertFalse(parser.isValid(text));
         assertTrue(parser.tryParse(text).isEmpty());
         refused(count, assertThrows(BytesConstraintException.class, () -> parser.parse(text)));
         refused(count, assertThrows(BytesConstraintException.class,
-                () -> parser.parse(text, 0, text.length(), new byte[0], 0, BytesRefusal.throwing())));
+                () -> parser.parse(text, 0, text.length(), new byte[0], 0)));
     }
 
     private static void refused(int count, BytesConstraintException refused) {
@@ -91,8 +92,9 @@ class LengthLimitTest {
         assertArrayEquals(zeros, encoding.parse(most, 0, most.length));
         assertTrue(encoding.isValid(most, 0, most.length));
         byte[] destination = new byte[DEFAULT];
-        assertEquals(DEFAULT, encoding.parse(text, 0, text.length(), destination, 0, BytesRefusal.throwing()));
-        assertEquals(DEFAULT, encoding.parse(most, 0, most.length, destination, 0, BytesRefusal.throwing()));
+        BytesParser<Integer> ending = Readings.ending(encoding);
+        assertEquals(DEFAULT, ending.parse(text, 0, text.length(), destination, 0));
+        assertEquals(DEFAULT, ending.parse(most, 0, most.length, destination, 0));
 
         byte[] more = new Zeros(encoding, DEFAULT + 1).octets();
         String longer = new String(more, StandardCharsets.ISO_8859_1);
@@ -103,10 +105,10 @@ class LengthLimitTest {
                 () -> encoding.parse(more, 0, more.length)));
         assertFalse(encoding.isValid(more, 0, more.length));
         assertTrue(encoding.tryParse(more, 0, more.length).isEmpty());
-        refused(DEFAULT + 1, assertThrows(BytesConstraintException.class, () -> encoding.parse(longer, 0,
-                longer.length(), destination, 0, BytesRefusal.throwing())));
-        refused(DEFAULT + 1, assertThrows(BytesConstraintException.class, () -> encoding.parse(more, 0,
-                more.length, destination, 0, BytesRefusal.throwing())));
+        refused(DEFAULT + 1, assertThrows(BytesConstraintException.class, () -> ending.parse(longer, 0,
+                longer.length(), destination, 0)));
+        refused(DEFAULT + 1, assertThrows(BytesConstraintException.class, () -> ending.parse(more, 0,
+                more.length, destination, 0)));
         refused(ConfigurableParserTest.readyMade(encoding), longer, DEFAULT + 1);
         // A range is held to its own text, however long the buffer is.
         assertTrue(encoding.isValid(longer, 0, 40));
@@ -116,12 +118,12 @@ class LengthLimitTest {
     @ParameterizedTest
     @EnumSource(BytesEncoding.class)
     void aReadIsHeldTo128MebibytesAtMost(BytesEncoding encoding) {
-        BytesParser parser = encoding.parser().maxLength(MOST).build();
+        BytesParser<byte[]> parser = encoding.parser().maxLength(MOST).build();
         Zeros most = new Zeros(encoding, MOST);
         assertTrue(parser.isValid(most));
         assertEquals(MOST, parser.parse(most).length);
         refused(parser, new Zeros(encoding, MOST + 1), MOST + 1);
-        BytesParser exact = encoding.parser().length(MOST).build();
+        BytesParser<byte[]> exact = encoding.parser().length(MOST).build();
         assertTrue(exact.isValid(most));
         assertFalse(exact.isValid(new Zeros(encoding, MOST + 1)));
         assertFalse(encoding.isValid(most));
@@ -132,7 +134,7 @@ class LengthLimitTest {
     @EnumSource(BytesEncoding.class)
     void aTextPastTheLimitIsNotReadToJudgeIt(BytesEncoding encoding) {
         Zeros text = new Zeros(encoding, DEFAULT + 1);
-        BytesParser parser = ConfigurableParserTest.readyMade(encoding);
+        BytesParser<byte[]> parser = ConfigurableParserTest.readyMade(encoding);
         assertFalse(parser.isValid(text));
         assertTrue(parser.tryParse(text).isEmpty());
         assertTrue(text.read <= 2 * 8, () -> text.read + " characters were read");
@@ -149,8 +151,8 @@ class LengthLimitTest {
     @EnumSource(BytesEncoding.class)
     void aTextRefusedForItsFormIsNotReadForTheOptions(BytesEncoding encoding) {
         int length = 1 << 20;
-        for (BytesParser parser : new BytesParser[] {encoding.parser().build(), encoding.parser().minLength(4).build(),
-                encoding.parser().maxLength(length).build()}) {
+        for (BytesParser<byte[]> parser : List.of(encoding.parser().build(), encoding.parser().minLength(4).build(),
+                encoding.parser().maxLength(length).build())) {
             Counted text = new Counted('$', length);
             assertThrows(BytesSyntaxException.class, () -> parser.parse(text));
             assertTrue(text.read <= length + 64, () -> text.read + " characters were read");

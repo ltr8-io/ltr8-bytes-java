@@ -87,8 +87,8 @@ class CharSequenceInputTest {
         int to = from + text.length();
         CharSequence alone = new Guarded(text, 0, text.length(), false);
         CharSequence ranged = new Guarded(buffer, from, to, false);
-        BytesParser readyMade = ConfigurableParserTest.readyMade(encoding);
-        BytesParser bounded = encoding.parser().minLength(1).maxLength(5).build();
+        BytesParser<byte[]> readyMade = ConfigurableParserTest.readyMade(encoding);
+        BytesParser<byte[]> bounded = encoding.parser().minLength(1).maxLength(5).build();
         boolean boundedAdmits = admitted && whole.octets.length() / 2 >= 1 && whole.octets.length() / 2 <= 5;
         assertEquals(admitted, encoding.tryParse(alone).isPresent());
         assertEquals(admitted, encoding.isValid(alone));

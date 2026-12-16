@@ -46,7 +46,7 @@ class RefusalHoldsNothingOfTheTextTest {
         Set<Reason> reasons = EnumSet.noneOf(Reason.class);
         int refusals = 0;
         for (BytesEncoding encoding : BytesEncoding.values()) {
-            BytesParser fewest = encoding.parser().minLength(1_000).build();
+            BytesParser<byte[]> fewest = encoding.parser().minLength(1_000).build();
             for (String text : REFUSED.get(encoding)) {
                 for (RuntimeException refused : refusals(encoding, fewest, text)) {
                     assertNull(refused.getCause(), refused::getMessage);
@@ -86,7 +86,7 @@ class RefusalHoldsNothingOfTheTextTest {
     }
 
     /** {@code text} refused by every path: text and octets, whole, ranged and into an array, by its form and count. */
-    private static List<RuntimeException> refusals(BytesEncoding encoding, BytesParser fewest, String text) {
+    private static List<RuntimeException> refusals(BytesEncoding encoding, BytesParser<byte[]> fewest, String text) {
         String buffer = "xy" + text + "z";
         int to = 2 + text.length();
         byte[] octets = bytes(text);
@@ -94,7 +94,7 @@ class RefusalHoldsNothingOfTheTextTest {
         int octetsTo = octetsBuffer.length - 1;
         byte[] destination = new byte[text.length() + 8];
         List<RuntimeException> refused = new ArrayList<>();
-        for (BytesParser parser : List.of(encoding.parser().build(), fewest)) {
+        for (BytesParser<byte[]> parser : List.of(encoding.parser().build(), fewest)) {
             for (Executable parse : List.<Executable>of(
                     () -> parser.parse(text),
                     () -> parser.parse(new StringBuilder(text)),
@@ -103,10 +103,10 @@ class RefusalHoldsNothingOfTheTextTest {
                     () -> parser.parse(new StringBuilder(buffer), 2, to),
                     () -> parser.parse(octets, 0, octets.length),
                     () -> parser.parse(octetsBuffer, 2, octetsTo),
-                    () -> parser.parse(text, 0, text.length(), destination, 0, BytesRefusal.throwing()),
-                    () -> parser.parse(buffer, 2, to, destination, 3, BytesRefusal.throwing()),
-                    () -> parser.parse(octets, 0, octets.length, destination, 0, BytesRefusal.throwing()),
-                    () -> parser.parse(octetsBuffer, 2, octetsTo, destination, 3, BytesRefusal.throwing()))) {
+                    () -> parser.parse(text, 0, text.length(), destination, 0),
+                    () -> parser.parse(buffer, 2, to, destination, 3),
+                    () -> parser.parse(octets, 0, octets.length, destination, 0),
+                    () -> parser.parse(octetsBuffer, 2, octetsTo, destination, 3))) {
                 refused.add(assertThrows(RuntimeException.class, parse,
                         () -> encoding + " " + text + " was not refused"));
             }
