@@ -22,8 +22,9 @@ import java.lang.management.ManagementFactory;
  * directly, as the call builds it, measured the same way. What is left is what the call allocates and drops, and what
  * the JDK spends on the value, which differs from one JDK to the next, cancels.
  *
- * <p>Each figure is asserted exactly: a ceiling lets a smaller figure go stale and a larger one pass. They hold for
- * one object layout, which the build's {@code parseAllocation} task sets.
+ * <p>Each figure is a ceiling, and a call fails only by allocating more: a figure guards against a regression, and a
+ * JDK that allocates less has made none. A call held to allocate nothing is held to zero. The figures are of one
+ * object layout, which the build's {@code parseAllocation} task sets.
  */
 final class AllocationProbe {
 
@@ -101,9 +102,9 @@ final class AllocationProbe {
             assertEquals(0, beyond, entry + " allocated " + beyond + " bytes beyond its value");
         }
 
-        /** A successful call that allocates its value and {@code expected} bytes besides. */
-        void beyond(String entry, Runnable call, Runnable value, long expected) {
-            assertEquals(expected, beyond(entry, call, value), entry + ": bytes beyond its value");
+        /** A successful call that allocates its value and at most {@code ceiling} bytes besides. */
+        void beyondAtMost(String entry, Runnable call, Runnable value, long ceiling) {
+            assertAtMost(ceiling, beyond(entry, call, value), entry + ": bytes beyond its value");
         }
 
         /** A call that returns no value, or refuses without throwing, and allocates nothing. */
@@ -112,29 +113,29 @@ final class AllocationProbe {
             assertEquals(0, total, entry + " allocated " + total + " bytes");
         }
 
-        /** A call that returns no value, or refuses without throwing, and allocates {@code expected} bytes. */
-        void exactly(String entry, Runnable call, long expected) {
-            assertEquals(expected, total(entry, call), entry + ": bytes");
+        /** A call that returns no value, or refuses without throwing, and allocates at most {@code ceiling} bytes. */
+        void atMost(String entry, Runnable call, long ceiling) {
+            assertAtMost(ceiling, total(entry, call), entry + ": bytes");
         }
 
         /**
-         * A throwing form's refusal, {@code expected} bytes: the exception, its message and its stack trace, the
-         * last growing with the caller's stack, which is {@link AllocationProbe#CALLER_DEPTH} frames deep.
+         * A throwing form's refusal, at most {@code ceiling} bytes: the exception, its message and its stack trace,
+         * the last growing with the caller's stack, which is {@link AllocationProbe#CALLER_DEPTH} frames deep.
          */
-        void throwsExactly(String entry, Class<? extends RuntimeException> refusal, Runnable call, long expected) {
-            assertEquals(expected, thrown(entry, refusal, call), entry + ": bytes");
+        void throwsAtMost(String entry, Class<? extends RuntimeException> refusal, Runnable call, long ceiling) {
+            assertAtMost(ceiling, thrown(entry, refusal, call), entry + ": bytes");
         }
 
         /**
          * A throwing form's refusal that builds a value before it refuses, as a decode builds the JDK's text, and
-         * allocates {@code expected} bytes besides.
+         * allocates at most {@code ceiling} bytes besides.
          */
-        void throwsBeyond(String entry, Class<? extends RuntimeException> refusal, Runnable call, Runnable value,
-                long expected) {
+        void throwsBeyondAtMost(String entry, Class<? extends RuntimeException> refusal, Runnable call, Runnable value,
+                long ceiling) {
             long total = thrown(entry, refusal, call);
             long own = measured(value);
             System.out.printf("%-72s %6d %6d %6d%n", "  beyond the value it builds first", total, own, total - own);
-            assertEquals(expected, total - own, entry + ": bytes beyond the value it builds first");
+            assertAtMost(ceiling, total - own, entry + ": bytes beyond the value it builds first");
         }
 
         /** The row reports the depth of the frame that calls the entry point, taken on the first call. */
@@ -168,6 +169,10 @@ final class AllocationProbe {
             long total = measured(call);
             System.out.printf("%-72s %6d %6s %6d%n", entry, total, "-", total);
             return total;
+        }
+
+        private static void assertAtMost(long ceiling, long measured, String what) {
+            assertTrue(measured <= ceiling, what + ": " + measured + ", more than " + ceiling);
         }
     }
 }

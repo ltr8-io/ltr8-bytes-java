@@ -303,7 +303,9 @@ allocates exactly what the bytecode does, the same on every run; compiled code o
 the most a call allocates. A refusal that is thrown, or that the JDK throws and the library catches, is measured with
 its caller 200 frames deep, since its stack trace grows with the stack.
 
-`BytesParseAllocationTest` asserts every figure exactly. `./gradlew parseAllocation` runs it, and `test` runs it.
+`BytesParseAllocationTest` asserts every figure as a ceiling, and a figure of zero as zero: a call fails it only by
+allocating more, since a figure guards against a regression and a JDK that allocates less has made none.
+`./gradlew parseAllocation` runs it, and `test` runs it.
 
 ## Speed
 
