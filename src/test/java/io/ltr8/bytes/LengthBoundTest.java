@@ -159,7 +159,7 @@ class LengthBoundTest {
         }
     }
 
-    /** The bounds settle the option from the length in units, so the count the refusal reports is the one read. */
+    /** The range of code points the length in units allows settles the option, so the count reported is the one read. */
     @ParameterizedTest
     @EnumSource(BytesEncoding.class)
     void aTextAnOptionRefusesIsReadOnceForItsCount(BytesEncoding encoding) {

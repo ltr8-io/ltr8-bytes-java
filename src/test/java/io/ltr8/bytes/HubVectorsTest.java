@@ -40,8 +40,9 @@ class HubVectorsTest {
             "base32", format("LENGTH", "CHARACTER", "PADDING"),
             "base16", format("LENGTH", "CHARACTER"));
 
-    // Text about a range, so that a refusal's index is seen to count from the start of the caller's buffer.
     private static final long DEFAULT_MAX_LENGTH = 16_777_216;
+
+    // Text about a range, so that a refusal's index is seen to count from the start of the caller's buffer.
     private static final String BEFORE = "xyz";
     private static final String AFTER = "TWFu";
 

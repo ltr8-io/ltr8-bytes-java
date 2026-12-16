@@ -221,7 +221,8 @@ Each is easy to break silently; the test that holds it is named.
   does, and is counted only for a text about to be refused: an accepted text is ASCII, so its own units tell it. A
   text an option refuses in its own units is refused with no more of it read, and no array is made (`LengthBoundTest`,
   `BytesParseAllocationTest`). A thrown refusal is not read for the options where the range of code points its units
-  allow settles them, and is otherwise counted once, never by a bound and then a count (`LengthBoundTest`).
+  allow settles them, and is otherwise counted in one pass, never estimated in one and counted in another
+  (`LengthBoundTest`).
 - **Every read has a bound**, 16 MiB of octets unless an option sets another, and 128 MiB at most. The suite holds no
   text of either size, so this port's tests do (`LengthBoundTest`).
 - **A parse into the caller's array judges the options, the length and the room before it writes**: an array too

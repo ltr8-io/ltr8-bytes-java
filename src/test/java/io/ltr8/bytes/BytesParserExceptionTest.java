@@ -42,16 +42,16 @@ class BytesParserExceptionTest {
         };
     }
 
+    /** The {@code DECODER} text is 64 characters, so that each path, octets too, hands it to the JDK. */
     @Test
     void everySyntaxRefusalIsABytesParserException() {
         Map<Reason, String> texts = Map.of(Reason.LENGTH, "TWF", Reason.CHARACTER, "TW$u", Reason.PADDING, "T===",
-                Reason.TRAILING, "TQ==TWFu", Reason.DECODER, "TWFuTWFuTWFuTWFuTWFuTW$u");
+                Reason.TRAILING, "TQ==TWFu", Reason.DECODER, "TWFu".repeat(15) + "TW$u");
         texts.forEach((reason, text) -> {
             for (Runnable parse : List.<Runnable>of(() -> BytesEncoding.BASE64.parse(text),
                     () -> BytesParser.BASE64.parse(text, 0, text.length()),
                     () -> BytesParser.BASE64.parse(text.getBytes(StandardCharsets.UTF_8), 0, text.length()))) {
-                BytesParserException refused = assertThrows(BytesParserException.class, parse::run);
-                assertInstanceOf(BytesSyntaxException.class, refused, reason::toString);
+                assertEquals("syntax " + reason, kind(assertThrows(BytesParserException.class, parse::run)));
             }
         });
     }
