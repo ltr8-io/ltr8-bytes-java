@@ -239,7 +239,7 @@ Bytes allocated per call, for the 32 octets of a SHA-256 digest: 44 characters o
 `new byte[32]` (48). A `tryParse`'s `Optional` (16 bytes) is counted beyond the value. For a form that returns a
 `boolean`, the figure is everything it allocates. A thrown refusal is the exception, its message and its stack trace,
 most of it the stack trace, which grows with the caller's stack, as does that of the JDK's exception a `tryParse`
-catches: these were measured with the call made from a frame 145 deep. The figures are the same in every encoding
+catches: these were measured with the call made from a frame 200 deep. The figures are the same in every encoding
 but where the row says otherwise. The validating parser is the one [What a parse answers](#what-a-parse-answers)
 builds: its value is a held `Boolean`, so the array a parse of its own reads into is beyond the value, and a parser
 built with `reading` allocates nothing for its functions at a call.

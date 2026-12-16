@@ -97,7 +97,7 @@ publishing {
                 description.set(
                     "An implementation of the base encodings of RFC 4648: base64, base64url, base32 and base16"
                 )
-                url.set("https://github.com/ltr8-io/ltr8-bytes-java")
+                url.set("https://ltr8.io/bytes/java/")
                 licenses {
                     license {
                         name.set("The Apache License, Version 2.0")

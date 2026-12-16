@@ -133,7 +133,9 @@ port releases it together, each by its own steps, under the rules of the hub's `
 nothing to change still releases the number. A patch is this port's own: it is released here alone, by the same steps,
 and moves no other port's number. Only Gradle's own plugins take part; the upload is `curl`.
 
-1. A pull request sets `version` in `build.gradle.kts` to the release, and its merge commit is tagged `v<version>`.
+1. A pull request sets `version` in `build.gradle.kts` to the release, gives `CHANGELOG.md`'s section its version and
+   day, and takes from the README that nothing is released, naming the coordinates with the version. Once CI is green
+   for its merge commit on `main`, matched by SHA, that commit is tagged `v<version>`, on the owner's word.
 2. `./gradlew centralBundle`, on that tag, makes `build/central/ltr8-bytes-<version>-central-bundle.zip`: the jars,
    the POM and the module metadata, each with its signature and checksums. It refuses a snapshot. The signer is the
    `gpg` on the path, with its default key or the one `signing.gnupg.keyName` names in `~/.gradle/gradle.properties`.
@@ -142,7 +144,7 @@ and moves no other port's number. Only Gradle's own plugins take part; the uploa
 3. `scripts/upload-central-bundle.sh <the zip>` uploads it, with a Central Portal user token in
    `CENTRAL_TOKEN_USERNAME` and `CENTRAL_TOKEN_PASSWORD`. Maven Central validates the bundle and holds it.
 4. The owner publishes the held deployment in the Central Portal. Nothing else publishes it.
-5. A pull request sets `version` to the next snapshot, and the README's coordinates name the version released.
+5. A pull request sets `version` to the next snapshot.
 
 ## Conventions
 
