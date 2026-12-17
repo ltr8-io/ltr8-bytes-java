@@ -9,7 +9,7 @@ decides each once, as stated below, and refuses with a reason code, and an index
 
 It is the Java port of the ltr8-bytes project, one library in several languages, whose hub is
 [ltr8-io/ltr8-bytes](https://github.com/ltr8-io/ltr8-bytes). The documentation of the ltr8 libraries is published at
-https://ltr8.io. Nothing is released.
+https://ltr8.io.
 
 ## Requirements
 
@@ -19,7 +19,19 @@ https://ltr8.io. Nothing is released.
   (`io.ltr8:ltr8-unicode-units` 1.0.0, module `io.ltr8.unicode.units`), which counts a refused text's code points,
   and none outside the ltr8 libraries.
 
-The coordinates are `io.ltr8:ltr8-bytes`.
+The coordinates are `io.ltr8:ltr8-bytes:1.0.0`, on Maven Central:
+
+```kotlin
+implementation("io.ltr8:ltr8-bytes:1.0.0")
+```
+
+```xml
+<dependency>
+    <groupId>io.ltr8</groupId>
+    <artifactId>ltr8-bytes</artifactId>
+    <version>1.0.0</version>
+</dependency>
+```
 
 ## What it reads, and what it refuses
 
@@ -375,7 +387,7 @@ At 16 octets (24 characters) the figures move by a third between JVMs.
 ```
 scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
-./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-bytes:1.0.0 in ~/.m2
+./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-bytes:1.0.1-SNAPSHOT in ~/.m2
 ```
 
 The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK. To test on
