@@ -15,8 +15,8 @@ import java.util.Objects;
  * what a parse allocates. The sequence must not be retained past the call. Every method is the caller's to answer,
  * and none throws unless the caller's does: every parser has a bound on the number of octets, whatever its options,
  * so a refusal that answered only {@link #syntax} would be thrown at for a long text. {@link #of} makes a refusal of
- * one function for each kind, and answers {@link #decoder} with the syntax one; {@link #throwing()} is the refusal a
- * parser has unless it is built with another.
+ * one function for each kind, and answers {@link #decoder}, which no read calls, with the syntax one;
+ * {@link #throwing()} is the refusal a parser has unless it is built with another.
  *
  * @param <T> the value the parse returns
  */
@@ -32,8 +32,9 @@ public interface BytesRefusal<T> {
     T syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason, int index);
 
     /**
-     * Answers text that {@link java.util.Base64} judged and refused, as {@link Reason#DECODER} says, which names no
-     * index. The JDK's exception is not given, since its message names a character of the text.
+     * Called by no read of this library: a text that {@link java.util.Base64} refuses is read again for its reason and
+     * index, and answered by {@link #syntax}. It is kept, and required, so that a refusal written against it still
+     * compiles; {@link #of} and {@link #throwing()} answer it as {@link Reason#DECODER} at index -1.
      *
      * @return the parse's result
      */
@@ -67,8 +68,9 @@ public interface BytesRefusal<T> {
     }
 
     /**
-     * The refusal that answers text not of the encoding with {@code syntax}, the JDK decoder's refusal among it as
-     * {@link Reason#DECODER} at index -1, and octets the options refuse with {@code constraint}.
+     * The refusal that answers text not of the encoding with {@code syntax}, and octets the options refuse with
+     * {@code constraint}. Its {@link #decoder}, which no read calls, answers {@code syntax} with
+     * {@link Reason#DECODER} at index -1.
      *
      * @throws NullPointerException if a function is null
      */

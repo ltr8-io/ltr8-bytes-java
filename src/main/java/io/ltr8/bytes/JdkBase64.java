@@ -7,12 +7,15 @@ import java.util.Base64;
 
 /**
  * {@link java.util.Base64}'s codecs, whose inner loops HotSpot compiles to vector code: the path base64 and base64url
- * take where it is the faster. A text it refuses is refused for {@link BytesSyntaxException.Reason#DECODER}, unless
- * its length in code points is wrong or is under {@link #SHORTEST} ({@link Rfc4648#refusedByTheJdk}).
+ * take where it is the faster. The JDK names no reason and no index where it refuses, so a text it refuses is read
+ * again by {@link Rfc4648#refusal} where the caller asks for them, as a {@code parse} does, and by nothing where it
+ * does not, as a {@code tryParse} does not.
  *
  * <p>Its verdicts are {@link Rfc4648}'s because, once the length is a whole number of quanta, the JDK's decoder accepts
  * exactly the texts that scanner accepts, to the same octets, its trailing bits ignored as the scanner ignores them.
- * Its one leniency, padding left off, is a length the caller has already refused.
+ * Its one leniency, padding left off, is a length the caller has already refused, unless the parser allows missing
+ * padding: then the JDK reads a last quantum of two or three characters and no {@code =} as the scanner does, and is
+ * not handed one of two characters and one {@code =}, which it refuses ({@link #decodes}).
  *
  * <p>The JDK decodes into the caller's array only where the octets are all of it. It decodes from index 0 alone, and
  * what it leaves after the octets it answers for is unstated: compiled to vector code, it may store a whole register
@@ -25,9 +28,7 @@ final class JdkBase64 {
 
     /**
      * The shortest text held in a {@code String} or a {@code StringBuilder}, in UTF-16 units, that is decoded by the
-     * JDK rather than scanned, and the shortest in code points that is refused for
-     * {@link BytesSyntaxException.Reason#DECODER}. The two lengths differ only in a text holding a surrogate pair,
-     * which the JDK refuses, so a text is counted in code points once it is refused and never before.
+     * JDK rather than scanned.
      *
      * <p>Below 24 the copy the JDK needs costs what the scan it saves does. Measured on JDK 25, arm64, JIT warmed, MB/s
      * of octets, scanner against JDK: at 16 characters a {@code StringBuilder} 484 against 310 and a range of a
@@ -36,8 +37,8 @@ final class JdkBase64 {
      *
      * <p>A whole {@code String} read into an array with room after the octets pays for the JDK's array too, and is the
      * slower for it up to 44 characters: at 24, scanner 1,069 against 467, at 44, 918 against 723, at 48, 1,101 against
-     * 1,817. The threshold is one for every entry point all the same, because it decides which texts are refused for
-     * {@link BytesSyntaxException.Reason#DECODER}, and a reason does not turn on the room in the caller's array.
+     * 1,817. The threshold is one for every entry point all the same, so that what a read costs turns on the text and
+     * not on the room in the caller's array.
      */
     static final int SHORTEST = 24;
 
@@ -61,16 +62,19 @@ final class JdkBase64 {
     }
 
     /**
-     * Whether the JDK decodes the text. Only a {@code String}'s or a {@code StringBuilder}'s characters reach it
-     * faster than they are scanned: they are copied by the JDK's own array copy, where any other sequence's would be
-     * copied one {@code charAt} at a time, which costs what the scan does.
+     * Whether the JDK decodes the text, whose length {@link Rfc4648#count} admitted. Only a {@code String}'s or a
+     * {@code StringBuilder}'s characters reach it faster than they are scanned: they are copied by the JDK's own array
+     * copy, where any other sequence's would be copied one {@code charAt} at a time, which costs what the scan does.
      */
-    static boolean decodes(BytesEncoding encoding, CharSequence text, int from, int to) {
-        return base64(encoding) && to - from >= SHORTEST && (text instanceof String || text instanceof StringBuilder);
+    static boolean decodes(BytesEncoding encoding, CharSequence text, int from, int to, boolean missingPadding) {
+        return base64(encoding) && to - from >= SHORTEST && (text instanceof String || text instanceof StringBuilder)
+                && (!missingPadding || (to - from) % 4 == 0 || Rfc4648.charAt(text, to - 1) != '=');
     }
 
-    static boolean decodes(BytesEncoding encoding, int from, int to) {
-        return base64(encoding) && to - from >= SHORTEST_OCTETS;
+    /** {@link #decodes(BytesEncoding, CharSequence, int, int, boolean)} of octets, each the character of its value. */
+    static boolean decodes(BytesEncoding encoding, byte[] text, int from, int to, boolean missingPadding) {
+        return base64(encoding) && to - from >= SHORTEST_OCTETS
+                && (!missingPadding || (to - from) % 4 == 0 || text[to - 1] != '=');
     }
 
     private static boolean base64(BytesEncoding encoding) {
@@ -82,7 +86,7 @@ final class JdkBase64 {
     }
 
     /**
-     * The octets of a {@code String}'s or a {@code StringBuilder}'s text whose length is a whole number of quanta, in
+     * The octets of a {@code String}'s or a {@code StringBuilder}'s text that {@link #decodes}, in
      * the array the JDK decodes them into, which is faster than decoding them into one made here.
      *
      * @throws IllegalArgumentException the JDK's own, where it refuses them
@@ -99,7 +103,7 @@ final class JdkBase64 {
     }
 
     /**
-     * Decodes a {@code String}'s or a {@code StringBuilder}'s text whose length is a whole number of quanta into
+     * Decodes a {@code String}'s or a {@code StringBuilder}'s text that {@link #decodes} into
      * {@code destination} from {@code offset}, which has room for its {@code count} octets; whether the JDK decoded it.
      * Its refusal is caught and dropped, since its message names a character of the text, and so that a caller's
      * function is called outside this catch.

@@ -22,8 +22,9 @@ import org.junit.jupiter.params.provider.EnumSource;
  * {@code StringBuilder}, a {@link CharBuffer} and the octets of the text's UTF-8, where it has one, in a {@code byte[]},
  * whole and as a range of a larger buffer, with no option set and with options: the octets, or the refusal's type,
  * reason, index, constraint and count, and its message where the text is the same held either way, as ASCII is.
- * {@link Reason#DECODER} is given only where {@link JdkBase64} decodes that kind of text ({@link ReasonTest} says exactly
- * where), and a {@code CharBuffer}, which is always scanned, gives the reason and index of every other.
+ * Where {@link JdkBase64} decodes a kind of text and refuses it, the refusal is the one a {@code CharBuffer}, which is
+ * always scanned, gives: {@link Reason#DECODER} is given by none. Base64 and base64url are asked of a parser that
+ * allows missing padding too, of texts with their padding left off.
  */
 class InputAgreementTest {
 
@@ -71,8 +72,12 @@ class InputAgreementTest {
     @EnumSource(BytesEncoding.class)
     void everyFormOverEveryKindOfInputAgrees(BytesEncoding encoding) {
         Random random = new Random(1306 + encoding.ordinal());
-        List<BytesParser<byte[]>> parsers = List.of(ConfigurableParserTest.readyMade(encoding),
-                encoding.parser().minLength(2).maxLength(40).build(), encoding.parser().length(16).build());
+        List<BytesParser<byte[]>> parsers = new ArrayList<>(List.of(ConfigurableParserTest.readyMade(encoding),
+                encoding.parser().minLength(2).maxLength(40).build(), encoding.parser().length(16).build()));
+        if (encoding.quantum == 4) {
+            parsers.add(encoding.parser().allowMissingPadding(true).build());
+            parsers.add(encoding.parser().allowMissingPadding(true).minLength(2).maxLength(40).build());
+        }
         for (String text : texts(encoding, random)) {
             for (BytesParser<byte[]> parser : parsers) {
                 assertAgree(parser, text);
@@ -85,12 +90,13 @@ class InputAgreementTest {
         BytesParser<Integer> ending = Readings.ending(parser);
         Outcome scanned = outcome(() -> parser.parse(CharBuffer.wrap(text)));
         assertTrue(scanned.reason != Reason.DECODER, text);
-        boolean base64 = encoding == BytesEncoding.BASE64 || encoding == BytesEncoding.BASE64URL;
-        boolean decodedAsText = base64 && text.length() >= JdkBase64.SHORTEST;
         Outcome asString = outcome(() -> parser.parse(text));
-        assertEquals(expected(scanned, asString, decodedAsText), asString, text);
+        assertEquals(scanned, asString, text);
         boolean admitted = scanned.type == null;
-        int count = encoding.count(text, 0, text.length());
+        int count = parser.count(text, 0, text.length());
+        if (!parser.allowMissingPadding()) {
+            assertEquals(encoding.count(text, 0, text.length()), count, text);
+        }
         if (admitted) {
             assertEquals(scanned.octets.length() / 2, count, text);
         } else if ((scanned.reason == Reason.LENGTH || scanned.reason == Reason.PADDING
@@ -103,18 +109,12 @@ class InputAgreementTest {
         boolean utf8 = StandardCharsets.UTF_8.newEncoder().canEncode(text);
         byte[] octets = octets(text);
         if (ascii) {
-            assertEquals(count, encoding.count(octets, 0, octets.length), text);
+            assertEquals(count, parser.count(octets, 0, octets.length), text);
         }
-        int octetCount = encoding.count(octets, 0, octets.length);
-        int codePoints = text.codePointCount(0, text.length());
-        // Octets count a length in characters as the text does, and differ in the units of an index and in how long a
-        // text is before the JDK is given it, which it is by its units and refuses by its characters.
-        boolean decodedAsOctets = base64 && octets.length >= JdkBase64.SHORTEST_OCTETS && octets.length % 4 == 0
-                && codePoints >= JdkBase64.SHORTEST;
-        Outcome ofOctets = scanned.type == BytesSyntaxException.class && scanned.reason != Reason.LENGTH && decodedAsOctets
-                ? new Outcome(null, scanned.type, Reason.DECODER, -1, null, -1, null)
-                : scanned.index < 0 ? scanned : new Outcome(null, scanned.type, scanned.reason,
-                        octets(text.substring(0, scanned.index)).length, null, -1, scanned.message);
+        int octetCount = parser.count(octets, 0, octets.length);
+        // Octets count a length in characters as the text does, and differ in the units of an index.
+        Outcome ofOctets = scanned.index < 0 ? scanned : new Outcome(null, scanned.type, scanned.reason,
+                octets(text.substring(0, scanned.index)).length, null, -1, scanned.message);
 
         for (int offset : new int[] {0, 3}) {
             String before = "x=".repeat(offset == 0 ? 0 : 1) + "é";
@@ -127,8 +127,7 @@ class InputAgreementTest {
             for (CharSequence sequence : sequences) {
                 int at = sequence.length() == text.length() ? 0 : from;
                 int end = at + text.length();
-                boolean decoded = decodedAsText && !(sequence instanceof CharBuffer);
-                Outcome expected = expected(scanned, asString, decoded).shifted(at);
+                Outcome expected = scanned.shifted(at);
                 assertEquals(expected, outcome(() -> parser.parse(sequence, at, end)), text);
                 assertEquals(expected, into(ascii, offset, count,
                         destination -> ending.parse(sequence, at, end, destination, offset)), text);
@@ -141,7 +140,7 @@ class InputAgreementTest {
             for (byte[] array : utf8 ? List.of(octets, bufferOctets) : List.<byte[]>of()) {
                 int at = array == octets ? 0 : octetsFrom;
                 int end = at + octets.length;
-                boolean worded = ascii && ofOctets.reason != Reason.DECODER;
+                boolean worded = ascii;
                 Outcome expected = worded ? ofOctets.shifted(at) : ofOctets.unworded().shifted(at);
                 Outcome parsed = outcome(() -> parser.parse(array, at, end));
                 assertEquals(expected, worded ? parsed : parsed.unworded(), text);
@@ -161,7 +160,7 @@ class InputAgreementTest {
                 }
             }
         }
-        if (parser.length().isEmpty() && parser.minLength().isEmpty()) {
+        if (parser.length().isEmpty() && parser.minLength().isEmpty() && !parser.allowMissingPadding()) {
             BytesEncoding facade = parser.encoding();
             assertEquals(asString, outcome(() -> facade.parse(text)), text);
             if (utf8) {
@@ -199,14 +198,6 @@ class InputAgreementTest {
             return "constraint " + expected.constraint + " " + expected.count + " " + bound + " " + text;
         }
         return "syntax " + parser.encoding() + " " + expected.reason + " " + expected.index + " " + text;
-    }
-
-    /** The scanned outcome, or where the JDK decodes the text and refuses it, the decoder's. */
-    private static Outcome expected(Outcome scanned, Outcome decodedString, boolean decoded) {
-        if (decoded && scanned.type == BytesSyntaxException.class && decodedString.reason == Reason.DECODER) {
-            return decodedString;
-        }
-        return scanned;
     }
 
     private interface Write {
@@ -260,6 +251,11 @@ class InputAgreementTest {
             random.nextBytes(octets);
             String valid = encoding.text(octets);
             texts.add(valid);
+            if (encoding.quantum == 4 && valid.endsWith("=")) {
+                // Padding left off, all of it or one of two, which a parser that allows missing padding reads.
+                valid = random.nextBoolean() ? valid.replace("=", "") : valid.substring(0, valid.length() - 1);
+                texts.add(valid);
+            }
             StringBuilder changed = new StringBuilder(valid);
             for (int k = 1 + random.nextInt(2); k > 0 && !changed.isEmpty(); k--) {
                 int at = random.nextInt(changed.length());

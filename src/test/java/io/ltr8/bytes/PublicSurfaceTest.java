@@ -96,10 +96,11 @@ class PublicSurfaceTest {
     void theParserHasExactlyTheSettledMembers() {
         assertEquals(union(READS, "field BASE64", "field BASE64URL", "field BASE32", "field BASE16",
                 "parse(CharSequence,int,int,byte[],int)", "parse(byte[],int,int,byte[],int)",
-                "violation(byte[])", "encoding()", "length()", "minLength()", "maxLength()"),
+                "violation(byte[])", "encoding()", "length()", "minLength()", "maxLength()", "allowMissingPadding()",
+                "count(CharSequence,int,int)", "count(byte[],int,int)"),
                 publicMembers(BytesParser.class));
-        assertEquals(Set.of("length(long)", "minLength(long)", "maxLength(long)", "reading(BytesValue,BytesRefusal)",
-                "build()"), publicMembers(BytesParser.Builder.class));
+        assertEquals(Set.of("length(long)", "minLength(long)", "maxLength(long)", "allowMissingPadding(boolean)",
+                "reading(BytesValue,BytesRefusal)", "build()"), publicMembers(BytesParser.Builder.class));
     }
 
     /** A parser's value and refusal are bound by its builder, and no read takes them per call. */

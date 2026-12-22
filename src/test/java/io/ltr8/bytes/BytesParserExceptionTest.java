@@ -42,12 +42,13 @@ class BytesParserExceptionTest {
         };
     }
 
-    /** The {@code DECODER} text is 64 characters, so that each path, octets too, hands it to the JDK. */
+    /** Each text is given 64 characters too, so that each path, octets among them, hands it to the JDK. */
     @Test
     void everySyntaxRefusalIsABytesParserException() {
-        Map<Reason, String> texts = Map.of(Reason.LENGTH, "TWF", Reason.CHARACTER, "TW$u", Reason.PADDING, "T===",
-                Reason.TRAILING, "TQ==TWFu", Reason.DECODER, "TWFu".repeat(15) + "TW$u");
-        texts.forEach((reason, text) -> {
+        Map<String, Reason> texts = Map.of("TWF", Reason.LENGTH, "TW$u", Reason.CHARACTER, "T===", Reason.PADDING,
+                "TQ==TWFu", Reason.TRAILING, "TWFu".repeat(15) + "TW$u", Reason.CHARACTER,
+                "TWFu".repeat(15) + "T===", Reason.PADDING, "TWFu".repeat(14) + "TQ==TWFu", Reason.TRAILING);
+        texts.forEach((text, reason) -> {
             for (Runnable parse : List.<Runnable>of(() -> BytesEncoding.BASE64.parse(text),
                     () -> BytesParser.BASE64.parse(text, 0, text.length()),
                     () -> BytesParser.BASE64.parse(text.getBytes(StandardCharsets.UTF_8), 0, text.length()))) {

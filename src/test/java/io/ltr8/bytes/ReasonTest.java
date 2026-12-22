@@ -5,7 +5,6 @@ import static io.ltr8.bytes.BytesEncoding.BASE32;
 import static io.ltr8.bytes.BytesEncoding.BASE64;
 import static io.ltr8.bytes.BytesEncoding.BASE64URL;
 import static io.ltr8.bytes.BytesSyntaxException.Reason.CHARACTER;
-import static io.ltr8.bytes.BytesSyntaxException.Reason.DECODER;
 import static io.ltr8.bytes.BytesSyntaxException.Reason.LENGTH;
 import static io.ltr8.bytes.BytesSyntaxException.Reason.PADDING;
 import static io.ltr8.bytes.BytesSyntaxException.Reason.TRAILING;
@@ -121,30 +120,27 @@ class ReasonTest {
     }
 
     /**
-     * A base64 text of whole quanta that the JDK's decoder judges is refused for {@code DECODER}, with no cause, and
-     * every other is refused by the scanner, with its reason and index: by its length on either side of
-     * the threshold, by the kind of sequence, and by the length of the range, not of the buffer that holds it.
+     * A base64 text of whole quanta that the JDK's decoder judges and refuses is read again by the scanner, and is
+     * refused with its reason and index, with no cause, as every other is: by its length on either side of the
+     * threshold, by the kind of sequence, and by the length of the range, not of the buffer that holds it.
      */
     @Test
-    void theDecoderReasonIsGivenExactlyWhereTheJdkJudges() {
+    void theJdksRefusalIsScannedForItsReasonAndIndex() {
         for (BytesEncoding encoding : new BytesEncoding[] {BASE64, BASE64URL}) {
             for (int n = JdkBase64.SHORTEST - 5; n <= JdkBase64.SHORTEST + 5; n++) {
                 int length = n;
                 String text = "A".repeat(length - 4) + "A$AA";
                 boolean whole = length % 4 == 0;
-                boolean decoded = whole && length >= JdkBase64.SHORTEST;
                 Reason scanned = whole ? CHARACTER : LENGTH;
                 int at = whole ? length - 3 : -1;
-                assertRefused(decoded ? DECODER : scanned, decoded ? -1 : at, () -> encoding.parse(text));
-                assertRefused(decoded ? DECODER : scanned, decoded ? -1 : at,
-                        () -> encoding.parse(new StringBuilder(text)));
+                assertRefused(scanned, at, () -> encoding.parse(text));
+                assertRefused(scanned, at, () -> encoding.parse(new StringBuilder(text)));
                 assertRefused(scanned, at, () -> encoding.parse(CharBuffer.wrap(text)));
                 // A range shorter than the threshold in a buffer longer than it, and the reverse.
                 String buffer = "TWFuTWFu" + text + "TWFu";
-                assertRefused(decoded ? DECODER : scanned, decoded ? -1 : whole ? at + 8 : -1,
-                        () -> encoding.parse(buffer, 8, 8 + length));
-                assertRefused(decoded ? DECODER : scanned, decoded ? -1 : whole ? at + 8 : -1,
-                        () -> encoding.parse(new StringBuilder(buffer), 8, 8 + length));
+                assertRefused(scanned, whole ? at + 8 : -1, () -> encoding.parse(buffer, 8, 8 + length));
+                assertRefused(scanned, whole ? at + 8 : -1, () -> encoding.parse(new StringBuilder(buffer), 8,
+                        8 + length));
                 assertFalse(encoding.isValid(text));
                 assertTrue(encoding.tryParse(text).isEmpty());
                 assertTrue(encoding.tryParse(buffer, 8, 8 + length).isEmpty());
@@ -152,7 +148,8 @@ class ReasonTest {
         }
         BytesSyntaxException refused = assertThrows(BytesSyntaxException.class,
                 () -> BASE64.parse("A".repeat(20) + "TW=A"));
-        assertEquals(DECODER, refused.reason());
+        assertEquals(PADDING, refused.reason());
+        assertEquals(22, refused.index());
         assertNull(refused.getCause());
     }
 
@@ -201,15 +198,15 @@ class ReasonTest {
         assertOctetsRefused(BASE16, "a中", CHARACTER, 1);
         assertOctetsRefused(BASE32, "AAAAAAAé", CHARACTER, 7);
         for (BytesEncoding encoding : new BytesEncoding[] {BASE64, BASE64URL}) {
-            // 64 octets and more, whole quanta of them, are the JDK's to judge where they are so many characters too.
-            assertOctetsRefused(encoding, "A".repeat(64) + "A$AA", DECODER, -1);
+            // 64 octets and more, whole quanta of them, are the JDK's to judge, and its refusal is scanned again.
+            assertOctetsRefused(encoding, "A".repeat(64) + "A$AA", CHARACTER, 65);
             assertOctetsRefused(encoding, "A".repeat(60) + "éé", LENGTH, -1);
-            assertOctetsRefused(encoding, "A".repeat(60) + "😀😀😀😀", DECODER, -1);
+            assertOctetsRefused(encoding, "A".repeat(60) + "😀😀😀😀", CHARACTER, 60);
             assertOctetsRefused(encoding, "A".repeat(63) + "é", CHARACTER, 63);
             assertOctetsRefused(encoding, "😀".repeat(16), CHARACTER, 0);
             assertOctetsRefused(encoding, "😀".repeat(20), CHARACTER, 0);
             assertOctetsRefused(encoding, "😀".repeat(23), LENGTH, -1);
-            assertOctetsRefused(encoding, "😀".repeat(24), DECODER, -1);
+            assertOctetsRefused(encoding, "😀".repeat(24), CHARACTER, 0);
         }
     }
 
@@ -257,25 +254,25 @@ class ReasonTest {
                 Arguments.of(20, "A".repeat(8) + "😀".repeat(12), CHARACTER, 8),
                 Arguments.of(23, "A".repeat(22) + "😀", LENGTH, -1),
                 Arguments.of(23, "A".repeat(18) + "😀".repeat(5), LENGTH, -1),
-                Arguments.of(24, "A".repeat(20) + pairs, DECODER, -1),
-                Arguments.of(24, "A".repeat(16) + "😀".repeat(8), DECODER, -1),
-                Arguments.of(24, "😀".repeat(24), DECODER, -1),
+                Arguments.of(24, "A".repeat(20) + pairs, CHARACTER, 20),
+                Arguments.of(24, "A".repeat(16) + "😀".repeat(8), CHARACTER, 16),
+                Arguments.of(24, "😀".repeat(24), CHARACTER, 0),
                 Arguments.of(25, "A".repeat(22) + "😀".repeat(3), LENGTH, -1))
                 .flatMap(a -> Stream.of(BASE64, BASE64URL).map(
                         encoding -> Arguments.of(encoding, a.get()[0], a.get()[1], a.get()[2], a.get()[3])));
     }
 
     /**
-     * A text the JDK is handed for its length in UTF-16 units is refused for {@code DECODER} only where it is 24 code
-     * points or more and whole in them, and otherwise for the scanner's reason at the caller's index, in UTF-16 units:
-     * whole, ranged and into an array, which is written neither before the octets nor after them.
+     * A text the JDK is handed for its length in UTF-16 units is refused for the scanner's reason at the caller's index,
+     * in UTF-16 units, the length judged in code points, on both sides of 24 of them: whole, ranged and into an array,
+     * which is written neither before the octets nor after them.
      */
     @ParameterizedTest
     @MethodSource("textsTheJdkRefusesAroundTheThreshold")
-    void theThresholdOfTheDecoderReasonCountsCodePoints(BytesEncoding encoding, int codePoints, String text,
+    void theJdksRefusalCountsCodePointsForTheLength(BytesEncoding encoding, int codePoints, String text,
             Reason reason, int index) {
         assertEquals(codePoints, text.codePointCount(0, text.length()));
-        assertTrue(JdkBase64.decodes(encoding, text, 0, text.length()) && text.length() % 4 == 0);
+        assertTrue(JdkBase64.decodes(encoding, text, 0, text.length(), false) && text.length() % 4 == 0);
         String buffer = "xyz" + text + "TWFu";
         int count = encoding.count(text, 0, text.length());
         for (CharSequence sequence : new CharSequence[] {text, new StringBuilder(text), buffer,
@@ -305,10 +302,7 @@ class ReasonTest {
                 }
             }
         }
-        // The scanner's own reason, which the text's is wherever it is not the decoder's.
-        if (reason != DECODER) {
-            assertRefused(reason, index, () -> encoding.parse(CharBuffer.wrap(text)));
-        }
+        assertRefused(reason, index, () -> encoding.parse(CharBuffer.wrap(text)));
     }
 
     /** The parser of {@code encoding} whose refusal is {@code syntax}, where no option can refuse the text. */
@@ -334,7 +328,7 @@ class ReasonTest {
         refused = assertThrows(BytesSyntaxException.class, () -> BASE64.parse(CharBuffer.wrap(longText)));
         assertEquals("expected a base64 character at index 44", refused.getMessage());
         refused = assertThrows(BytesSyntaxException.class, () -> BASE64.parse(longText));
-        assertEquals("expected base64, which java.util.Base64 refuses", refused.getMessage());
+        assertEquals("expected a base64 character at index 44", refused.getMessage());
         assertEquals("expected base32 in a multiple of 8 characters, found 3",
                 assertThrows(BytesSyntaxException.class, () -> BASE32.parse("MY=")).getMessage());
         assertEquals("expected base16 in a multiple of 2 characters, found 5",

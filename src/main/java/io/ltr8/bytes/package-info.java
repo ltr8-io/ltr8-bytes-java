@@ -10,7 +10,8 @@
  * is refused, as §3.3 requires where nothing says otherwise: a space, a line break, the other base64 alphabet's two
  * characters, and every character beyond ASCII. Base64, base64url and base32 require the padding §3.2 describes, so
  * the length of every text is a whole number of quanta: 4 characters for base64 and base64url, 8 for base32, 2 for
- * base16, which has no padding.
+ * base16, which has no padding. A {@link io.ltr8.bytes.BytesParser} of base64 or base64url built with
+ * {@code allowMissingPadding} also reads a last quantum short of its padding, as RFC 9651 and RFC 7515 write it.
  *
  * <p><b>Case is the alphabet's.</b> Base64 and base64url are case-sensitive by their alphabets. Base32 is read in
  * upper case only, the case of §6's table. Base16 is read in either case, mixed included, and written in lower case.

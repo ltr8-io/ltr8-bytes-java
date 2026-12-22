@@ -8,8 +8,9 @@ that question alike and faster, ltr8-unicode-units takes the JDK's answer itself
 
 The value is the octets, a `byte[]`: the JDK's type, so the library defines none. `BytesEncoding` names the four
 encodings and reads text, a `CharSequence` or ASCII octets, to octets and writes octets back, and `BytesParser<T>` judges
-the number of octets against a length, a minimum and a maximum, and answers through the `BytesValue` and
-`BytesRefusal` its builder binds (`reading`). What the library answers is settled at the hub.
+the number of octets against a length, a minimum and a maximum, may allow base64's padding to be left off
+(`allowMissingPadding`), and answers through the `BytesValue` and `BytesRefusal` its builder binds (`reading`). What
+the library answers is settled at the hub.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
@@ -175,18 +176,19 @@ Each is easy to break silently; the test that holds it is named.
   `java.util.Base64` refused it, before a reason is given (`ReasonTest.theLengthIsCountedInCodePointsOnEveryPath`,
   `InputAgreementTest`). Octets are counted by ltr8-unicode-units, each maximal subpart of an ill-formed sequence one;
   the JDK's UTF-8 decoder is not alike, since it writes one U+FFFD for the first two octets of an encoded surrogate
-  (`OctetRangeTest`, `HubVectorsTest`'s `no-utf8`). The JDK takes text whose padding is missing, so it never sees a
-  length that is not whole in the text's own units (`ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).
+  (`OctetRangeTest`, `HubVectorsTest`'s `no-utf8`). The JDK takes text whose padding is missing, so it is handed a
+  length that is not whole in the text's own units only by a parser that allows missing padding, and then only a text
+  whose last quantum has no `=` (`JdkBase64.decodes`, `MissingPaddingTest.everyShortTextReadsAsItsLastQuantumPadded`).
 - **A read of a range reads nothing outside it.** A refused text is whole in characters and may not be in its own
   units, octets or UTF-16's, so a scanner that takes more than one unit at a time asks whether the last is there
   (`OctetRangeTest`, over octets that are no UTF-8).
 - **A refusal holds nothing of the text, and is safe to log**, as every port's does: base64 is how keys and tokens
   travel. Its message states the reason, the index and the text's length or count, and quotes nothing; it has no cause,
-  and `BytesRefusal.decoder` is not given the JDK's exception, whose message names a character of the text
+  so the JDK's exception, whose message names a character of the text, is dropped
   (`RefusalHoldsNothingOfTheTextTest`, `ReasonTest.theMessageNamesTheEncodingTheIndexAndTheLength`).
 - **Every method of `BytesRefusal` is required, and `BytesValue` has its one alone**: a default that threw would
   compile as a lambda and then throw at a text past the bound every parser has. `BytesRefusal.of` takes one function
-  for `syntax` and one for `constraint`, and answers `decoder` with the first (`PublicSurfaceTest`,
+  for `syntax` and one for `constraint`, and answers `decoder`, which no read calls, with the first (`PublicSurfaceTest`,
   `CallerFunctionsTest.aRefusalMadeByOfNeverThrowsForALongText`).
 - **A parser's value function and refusal are its builder's**, bound by `reading`, and no read takes them; the
   destination array and offset are the call's. `reading` copies the builder and leaves the one it is called on as it
@@ -201,12 +203,24 @@ Each is easy to break silently; the test that holds it is named.
   told by identity, so that a refusal makes no view of octets (`BytesParseAllocationTest`) and a text past the bound
   is read no further (`LengthBoundTest.aTextPastTheBoundIsNotReadToJudgeIt`).
 - **The JDK's decoder accepts exactly what the scanner accepts.** It is taken for speed alone, so a text it reads
-  differently from the scanner is a defect; its refusal is `DECODER` at no index, the one difference the hub's
-  `docs/differences.md` lists (`JdkPathTest`, `ReasonTest.theDecoderReasonIsGivenExactlyWhereTheJdkJudges`).
-- **`DECODER` is given only for a text of 24 code points or more whose length is right in them**, as that page allows.
-  The JDK is handed a text by its length in UTF-16 units, or in octets, so a text it refuses that is shorter in code
-  points is scanned for its reason and index (`ReasonTest.theThresholdOfTheDecoderReasonCountsCodePoints`,
-  `ReasonTest.theLengthOfOctetsIsCountedInCodePoints`).
+  differently from the scanner is a defect, under `allowMissingPadding` too (`JdkPathTest`,
+  `MissingPaddingTest.everyShortTextReadsAsItsLastQuantumPadded`).
+- **A refusal's reason and index are the scanner's, whatever holds the text, and only a caller who asks for them pays
+  for a second read.** The JDK names neither, so a text it refuses is read again by `Rfc4648.refusal`, from
+  `BytesParser.refused`, where the refusal is not `tryParse`'s; `isValid` uses no JDK. `DECODER` is given by no read and
+  `BytesRefusal.decoder` is called by none; both are kept so that a caller's code compiles. Where the scan admits a
+  text the JDK refused, which no JDK is known to do, the scan's verdict stands and the text is read by it, so nothing
+  but a typed refusal is thrown (`JdkPathTest.aTextTheScanAdmitsIsReadByItWhereTheJdkRefusesIt`). A text the JDK
+  accepts is read once (`ReasonTest.theJdksRefusalIsScannedForItsReasonAndIndex`,
+  `ReasonTest.theJdksRefusalCountsCodePointsForTheLength`, `ReasonTest.theLengthOfOctetsIsCountedInCodePoints`,
+  `MissingPaddingTest.theReasonAndTheIndexDoNotTurnOnWhatHoldsTheText`,
+  `MissingPaddingTest.onlyAParseReadsARefusedTextAgain`, `BytesParseAllocationTest`).
+- **`allowMissingPadding` acts on the length alone**: in `Rfc4648.lengthRefuses`, in `Rfc4648.shortCount` and in the
+  texts `JdkBase64.decodes`. The scanners read a short last quantum wherever the length admitted one, so a text of
+  whole quanta is read the same with the option or without it, and off, a text is refused as `BytesEncoding` refuses
+  it. `build()` refuses it for base32 and base16 (`MissingPaddingTest`, `InputAgreementTest`). It counts two `=` at
+  most, so that a long run of them is read only where a refusal's count of code points reads the text
+  (`MissingPaddingTest.aLongRunOfPaddingIsNotReadToCountIt`).
 - **A refusal's reason and index are the contract**, the index into the caller's sequence, in its own units, never into
   a copy or a range (`ReasonTest`, `CharSequenceInputTest.aRangeIsReadAsTheTextItHoldsAndARefusalIndexesTheBuffer`).
 - **Non-canonical trailing bits are read, and written canonical** (RFC 4648 §3.5 lets a decoder refuse them;
@@ -215,8 +229,8 @@ Each is easy to break silently; the test that holds it is named.
   in a program that passes sequences of several types, and several times as slow for a `String` (`CharacterReadTest`,
   over the sources).
 - **Every form over every kind of input agrees**: `String`, `StringBuilder`, any other `CharSequence`, a range, octets,
-  and `parse`, `tryParse`, `isValid` and the parse into the caller's array (`InputAgreementTest`,
-  `CharSequenceInputTest`).
+  and `parse`, `tryParse`, `isValid` and the parse into the caller's array, with the option set and not
+  (`InputAgreementTest`, `CharSequenceInputTest`, `MissingPaddingTest`).
 - **The options are judged before the form, on the number of octets the text's size says it holds**, in the order
   minimum, maximum, exact length; `build()` refuses options that admit nothing (`ConfigurableParserTest`,
   `ConstraintEquivalenceTest`, `LengthBoundTest`). The number counts code points, as every bound of the library's own
@@ -241,5 +255,6 @@ Each is easy to break silently; the test that holds it is named.
   `Formatter` allocates differently on each JDK.
 - **The public surface is exactly the settled one**, the module requiring `java.base` and `io.ltr8.unicode.units`
   alone, neither transitively (`PublicSurfaceTest`).
-- **Every case of the hub's suite runs and passes, skipping none** (`HubVectorsTest`). A failing case is a defect of
-  the library or of the case, and either is a hub issue; neither the reader nor the case is bent to pass.
+- **Every case of the hub's suite runs and passes, skipping none** (`HubVectorsTest`), held to its reason and index
+  through every entry point: the reader takes no allowance for a host's decoder. A failing case is a defect of the
+  library or of the case, and either is a hub issue; neither the reader nor the case is bent to pass.

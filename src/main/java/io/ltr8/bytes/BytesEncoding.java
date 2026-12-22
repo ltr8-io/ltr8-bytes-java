@@ -173,12 +173,12 @@ public enum BytesEncoding {
      * @throws NullPointerException if {@code text} is null
      */
     public int count(CharSequence text, int from, int to) {
-        return Rfc4648.count(this, text, from, to);
+        return Rfc4648.count(this, text, from, to, false);
     }
 
     /** {@link #count(CharSequence, int, int)} of the ASCII octets of {@code text} over {@code [from, to)}. */
     public int count(byte[] text, int from, int to) {
-        return Rfc4648.count(this, text, from, to);
+        return Rfc4648.count(this, text, from, to, false);
     }
 
     /**

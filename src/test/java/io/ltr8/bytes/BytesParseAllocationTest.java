@@ -97,13 +97,13 @@ class BytesParseAllocationTest {
         ledger.none("isValid", () -> sink = encoding.isValid(text));
         ledger.none("isValid ranged", () -> sink = encoding.isValid(buffer, from, to));
         ledger.throwsAtMost("parse refused, a character", BytesSyntaxException.class,
-                () -> sink = encoding.parse(refused), (copied ? 10_208 : 4_992) + named);
+                () -> sink = encoding.parse(refused), (copied ? 10_200 : 4_992) + named);
         String refusedBuffer = "x=" + refused + ";";
         ledger.throwsAtMost("parse ranged refused, a character", BytesSyntaxException.class,
-                () -> sink = encoding.parse(refusedBuffer, from, to), (copied ? 10_296 : 4_992) + named);
+                () -> sink = encoding.parse(refusedBuffer, from, to), (copied ? 10_288 : 4_992) + named);
         StringBuilder refusedBuilder = new StringBuilder(refused);
         ledger.throwsAtMost("parse StringBuilder refused, a character", BytesSyntaxException.class,
-                () -> sink = encoding.parse(refusedBuilder), (copied ? 10_296 : 4_992) + named);
+                () -> sink = encoding.parse(refusedBuilder), (copied ? 10_288 : 4_992) + named);
         ledger.throwsAtMost("parse refused, the length", BytesSyntaxException.class,
                 () -> sink = encoding.parse(wrongLength), 4_960 + named);
         ledger.atMost("tryParse refused, a character", () -> sink = encoding.tryParse(refused),
@@ -119,7 +119,7 @@ class BytesParseAllocationTest {
                 copied ? 80 : 16);
         ledger.none("ready-made parser .isValid", () -> sink = readyMade.isValid(text));
         ledger.throwsAtMost("ready-made parser .parse refused", BytesSyntaxException.class,
-                () -> sink = readyMade.parse(refused), (copied ? 10_208 : 4_992) + named);
+                () -> sink = readyMade.parse(refused), (copied ? 10_200 : 4_992) + named);
         ledger.atMost("ready-made parser .tryParse refused", () -> sink = readyMade.tryParse(refused),
                 copied ? 5_256 : 48);
         ledger.none("ready-made parser .isValid refused", () -> sink = readyMade.isValid(refused));
@@ -175,7 +175,11 @@ class BytesParseAllocationTest {
         ledger.none("validating parser .isValid", () -> sink = valid.isValid(text));
         ledger.throwsAtMost("parse into an array refused, a character, throwing", BytesSyntaxException.class,
                 () -> sink = readyMade.parse(refused, 0, refused.length(), exact, 0),
-                (copied ? 10_160 : 4_944) + named);
+                (copied ? 10_152 : 4_944) + named);
+
+        if (copied) {
+            missingPadding(ledger, encoding, text, octets);
+        }
 
         // Octets, read in place: below the length the JDK decodes them from, which a SHA-256 digest is.
         ledger.noneBeyond("parse octets", () -> sink = encoding.parse(ascii, 0, ascii.length), octets);
@@ -217,6 +221,36 @@ class BytesParseAllocationTest {
                 TEXT_COPIED.get(encoding));
         ledger.beyondAtMost("text ranged, 30 octets of the 32", () -> sink = encoding.text(OCTETS, 1, 31),
                 written(encoding, Arrays.copyOfRange(OCTETS, 1, 31)), TEXT_RANGE_COPIED.get(encoding));
+    }
+
+    /**
+     * A parser that allows missing padding, of the digest's text with its {@code =} left off: the JDK decodes it as it
+     * decodes the padded text. One {@code =} of two, which the JDK refuses, is scanned, here of 31 octets.
+     */
+    private static void missingPadding(AllocationProbe.Ledger ledger, BytesEncoding encoding, String text,
+            Runnable octets) {
+        BytesParser<byte[]> lenient = encoding.parser().allowMissingPadding(true).build();
+        String unpadded = text.substring(0, text.indexOf('='));
+        String partly = encoding.text(Arrays.copyOf(OCTETS, 31));
+        partly = partly.substring(0, partly.length() - 1);
+        String scanned = partly;
+        String refused = "$" + unpadded.substring(1);
+        byte[] exact = new byte[OCTETS.length];
+        ledger.beyondAtMost("allowing missing padding, parse unpadded", () -> sink = lenient.parse(unpadded),
+                octets, 64);
+        ledger.noneBeyond("allowing missing padding, parse one = of two, 31 octets", () -> sink = lenient.parse(scanned),
+                () -> sink = new byte[31]);
+        ledger.beyondAtMost("allowing missing padding, tryParse unpadded", () -> sink = lenient.tryParse(unpadded),
+                octets, 80);
+        ledger.none("allowing missing padding, isValid unpadded", () -> sink = lenient.isValid(unpadded));
+        ledger.none("allowing missing padding, count unpadded", () -> isink = lenient.count(unpadded, 0,
+                unpadded.length()));
+        ledger.atMost("allowing missing padding, parse unpadded into an array the octets fill",
+                () -> sink = lenient.parse(unpadded, 0, unpadded.length(), exact, 0), 64);
+        ledger.atMost("allowing missing padding, tryParse unpadded refused, a character",
+                () -> sink = lenient.tryParse(refused), 5_256);
+        ledger.none("allowing missing padding, isValid unpadded refused, a character",
+                () -> sink = lenient.isValid(refused));
     }
 
     private static final Map<BytesEncoding, Long> TEXT_COPIED = Map.of(BytesEncoding.BASE64, 0L,
@@ -261,7 +295,7 @@ class BytesParseAllocationTest {
         ledger.beyondAtMost("tryParse", () -> sink = encoding.tryParse(text), octets, 1_400);
         ledger.throwsAtMost("parse refused, a character at the end", BytesSyntaxException.class,
                 () -> sink = encoding.parse(refused),
-                encoding == BytesEncoding.BASE64URL ? 12_528 : 12_520);
+                12_520);
         ledger.atMost("tryParse refused, a character at the end", () -> sink = encoding.tryParse(refused), 7_568);
         ledger.none("isValid refused, a character at the end", () -> sink = encoding.isValid(refused));
 
@@ -301,10 +335,10 @@ class BytesParseAllocationTest {
                 asciiRefusedBuffer, from, to), 6_240);
         ledger.throwsAtMost("parse octets refused, a character at the end", BytesSyntaxException.class,
                 () -> sink = encoding.parse(asciiRefused, 0, asciiRefused.length),
-                encoding == BytesEncoding.BASE64URL ? 11_160 : 11_152);
+                11_152);
         ledger.throwsAtMost("parse octets refused, a character at the end, ranged", BytesSyntaxException.class,
                 () -> sink = encoding.parse(asciiRefusedBuffer, from, to),
-                encoding == BytesEncoding.BASE64URL ? 11_216 : 11_208);
+                11_208);
         ledger.atMost("parse into an array, from offset 3", () -> sink = readyMade.parse(text, 0, text.length(),
                 destination, 3), 2_424);
         byte[] textDestination = new byte[ascii.length + 3];
