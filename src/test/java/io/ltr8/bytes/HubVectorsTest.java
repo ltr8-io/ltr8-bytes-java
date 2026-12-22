@@ -35,12 +35,13 @@ class HubVectorsTest {
 
     private static final Set<String> LENGTHS = Set.of("length", "min_length", "max_length");
     private static final String MISSING_PADDING = "allow_missing_padding";
-    private static final Set<String> BASE64_OPTIONS = Set.of("length", "min_length", "max_length", MISSING_PADDING);
+    // Every format names the option: base32 and base16 make no parser with it set, and read as without it unset.
+    private static final Set<String> OPTIONS = Set.of("length", "min_length", "max_length", MISSING_PADDING);
     private static final Map<String, Format> FORMATS = Map.of(
-            "base64", format(BASE64_OPTIONS, "LENGTH", "CHARACTER", "PADDING", "TRAILING"),
-            "base64url", format(BASE64_OPTIONS, "LENGTH", "CHARACTER", "PADDING", "TRAILING"),
-            "base32", format(LENGTHS, "LENGTH", "CHARACTER", "PADDING"),
-            "base16", format(LENGTHS, "LENGTH", "CHARACTER"));
+            "base64", format("LENGTH", "CHARACTER", "PADDING", "TRAILING"),
+            "base64url", format("LENGTH", "CHARACTER", "PADDING", "TRAILING"),
+            "base32", format("LENGTH", "CHARACTER", "PADDING"),
+            "base16", format("LENGTH", "CHARACTER"));
 
     private static final long DEFAULT_MAX_LENGTH = 16_777_216;
 
@@ -48,16 +49,16 @@ class HubVectorsTest {
     private static final String BEFORE = "xyz";
     private static final String AFTER = "TWFu";
 
-    private static Format format(Set<String> options, String... reasons) {
+    private static Format format(String... reasons) {
         Map<String, Boolean> indexed = new HashMap<>();
         for (String reason : reasons) {
             indexed.put(reason, !reason.equals("LENGTH"));
         }
-        return new Format(options, indexed, LENGTHS);
+        return new Format(OPTIONS, indexed, LENGTHS);
     }
 
     /** What the suite at {@code SUITE_PIN} comes to: the cases asked, and none skipped. It changes with the pin. */
-    private static final Counts COUNTS = new Counts(6063, Map.of());
+    private static final Counts COUNTS = new Counts(6074, Map.of());
 
     @TestFactory
     List<DynamicTest> everyCaseOfTheHubsSuiteHolds() {
