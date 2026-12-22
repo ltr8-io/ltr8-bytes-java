@@ -21,6 +21,14 @@ import java.util.stream.Stream;
  * {@link Constraint} declares, the bounds before the exact length. So a text an option refuses is refused for that,
  * whatever else is wrong with it, and before an octet is decoded.
  *
+ * <p>One option changes the form a text is read in: {@link Builder#allowMissingPadding} admits base64 and base64url
+ * whose last quantum is short of its padding. Unset, a parser reads RFC 4648's padded text alone, and a text the
+ * option would admit is refused as it is by {@link BytesEncoding}, for the same reason at the same index.
+ *
+ * <p>A refusal's reason and index are the library's own scan of the text, wherever {@link java.util.Base64} or the
+ * scan itself found it refused: a {@code parse} pays for that second read, and a {@code tryParse} and an
+ * {@code isValid}, which answer neither, do not.
+ *
  * <p>The caller decides what a parse answers, once, on the builder: {@link Builder#reading} takes the
  * {@link BytesValue} that makes the value of the octets and the {@link BytesRefusal} that answers a refusal, and a
  * parser built without it answers the octets ({@link BytesValue#octets()}) and refuses with
@@ -50,7 +58,8 @@ public final class BytesParser<T> {
 
     /**
      * {@code tryParse}'s refusal, which answers every refusal alike, so that none is scanned for its reason or made a
-     * view of octets for. It is told by its identity, and never called.
+     * view of octets for, the text {@link java.util.Base64} refused among them. It is told by its identity, and never
+     * called.
      */
     private static final BytesRefusal<Optional<Object>> EMPTY = BytesRefusal.of(
             (text, from, to, encoding, reason, index) -> Optional.empty(),
@@ -68,6 +77,7 @@ public final class BytesParser<T> {
     private final long length;
     private final long minLength;
     private final long maxLength;
+    private final boolean allowMissingPadding;
     private final BytesValue<T> value;
     private final BytesRefusal<T> refusal;
     /** {@code value} under {@code tryParse}, made once here so that a call captures nothing. */
@@ -79,6 +89,7 @@ public final class BytesParser<T> {
         this.minLength = builder.minLength == null ? -1 : builder.minLength;
         Long most = builder.most();
         this.maxLength = most == null ? -1 : most;
+        this.allowMissingPadding = builder.allowMissingPadding;
         BytesValue<T> value = builder.value;
         this.value = value;
         this.refusal = builder.refusal;
@@ -129,16 +140,16 @@ public final class BytesParser<T> {
     public T parse(CharSequence text, int from, int to, byte[] destination, int offset) {
         Objects.requireNonNull(text, "text");
         Objects.requireNonNull(destination, "destination");
-        int count = admitted(Rfc4648.count(encoding, text, from, to));
+        int count = admitted(Rfc4648.count(encoding, text, from, to, allowMissingPadding));
         if (count < 0) {
             return refused(text, from, to, refusal);
         }
         Objects.checkFromIndexSize(offset, count, destination.length);
-        if (JdkBase64.decodes(encoding, text, from, to)) {
+        if (JdkBase64.decodes(encoding, text, from, to, allowMissingPadding)) {
             return JdkBase64.decode(encoding, text, from, to, count, destination, offset)
-                    ? value.of(destination, offset, offset + count) : refusedByTheJdk(text, from, to, refusal);
+                    ? value.of(destination, offset, offset + count) : refused(text, from, to, refusal);
         }
-        return Rfc4648.scan(encoding, text, from, to, destination, offset) == Rfc4648.ADMITTED
+        return Rfc4648.scan(encoding, text, from, to, destination, offset, allowMissingPadding) == Rfc4648.ADMITTED
                 ? value.of(destination, offset, offset + count) : refused(text, from, to, refusal);
     }
 
@@ -172,8 +183,8 @@ public final class BytesParser<T> {
 
     /** {@link #isValid(CharSequence)} of the text {@code text} holds over {@code [from, to)}. */
     public boolean isValid(CharSequence text, int from, int to) {
-        return admitted(Rfc4648.count(encoding, text, from, to)) >= 0
-                && Rfc4648.scan(encoding, text, from, to, null, 0) == Rfc4648.ADMITTED;
+        return admitted(Rfc4648.count(encoding, text, from, to, allowMissingPadding)) >= 0
+                && Rfc4648.scan(encoding, text, from, to, null, 0, allowMissingPadding) == Rfc4648.ADMITTED;
     }
 
     /**
@@ -204,14 +215,14 @@ public final class BytesParser<T> {
     public T parse(byte[] text, int from, int to, byte[] destination, int offset) {
         Objects.requireNonNull(text, "text");
         Objects.requireNonNull(destination, "destination");
-        int count = admitted(Rfc4648.count(encoding, text, from, to));
+        int count = admitted(Rfc4648.count(encoding, text, from, to, allowMissingPadding));
         if (count < 0) {
             return refused(text, from, to, refusal);
         }
         Objects.checkFromIndexSize(offset, count, destination.length);
-        if (JdkBase64.decodes(encoding, from, to)) {
+        if (JdkBase64.decodes(encoding, text, from, to, allowMissingPadding)) {
             return JdkBase64.decode(encoding, text, from, to, count, destination, offset)
-                    ? value.of(destination, offset, offset + count) : refusedByTheJdk(text, from, to, refusal);
+                    ? value.of(destination, offset, offset + count) : refused(text, from, to, refusal);
         }
         return Rfc4648.admits(encoding, text, from, to, destination, offset)
                 ? value.of(destination, offset, offset + count) : refused(text, from, to, refusal);
@@ -224,8 +235,28 @@ public final class BytesParser<T> {
 
     /** {@link #isValid(CharSequence)} of the text the ASCII octets of {@code text} hold over {@code [from, to)}. */
     public boolean isValid(byte[] text, int from, int to) {
-        return admitted(Rfc4648.count(encoding, text, from, to)) >= 0
+        return admitted(Rfc4648.count(encoding, text, from, to, allowMissingPadding)) >= 0
                 && Rfc4648.admits(encoding, text, from, to, null, 0);
+    }
+
+    /**
+     * The number of octets the text over {@code [from, to)} holds if this parser admits its form, known from its length
+     * and its padding alone, so that an array can be sized for {@link #parse(CharSequence, int, int, byte[], int)}
+     * before the text is read; -1 where those already refuse it. It is {@link BytesEncoding#count} of the encoding,
+     * but where {@link #allowMissingPadding()} is set: then a text whose last quantum is short of its padding is
+     * counted as its padded quantum is, {@code TQ} and {@code TQ=} as {@code TQ==}. The options are not judged, and a
+     * text counted may still be refused.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public int count(CharSequence text, int from, int to) {
+        return Rfc4648.count(encoding, text, from, to, allowMissingPadding);
+    }
+
+    /** {@link #count(CharSequence, int, int)} of the ASCII octets of {@code text} over {@code [from, to)}. */
+    public int count(byte[] text, int from, int to) {
+        return Rfc4648.count(encoding, text, from, to, allowMissingPadding);
     }
 
     /** The first option the number of {@code octets} breaks, or empty where every one admits it. */
@@ -251,6 +282,11 @@ public final class BytesParser<T> {
         return option(maxLength);
     }
 
+    /** Whether a base64 or base64url text's last quantum may be short of its padding: false unless it is set. */
+    public boolean allowMissingPadding() {
+        return allowMissingPadding;
+    }
+
     private static OptionalLong option(long value) {
         return value < 0 ? OptionalLong.empty() : OptionalLong.of(value);
     }
@@ -269,36 +305,36 @@ public final class BytesParser<T> {
      * which builds no refusal. {@link java.util.Base64} decodes into an array of its own, which is the value's.
      */
     private <R> R read(CharSequence text, int from, int to, BytesValue<R> value, BytesRefusal<R> refusal) {
-        int count = admitted(Rfc4648.count(encoding, text, from, to));
+        int count = admitted(Rfc4648.count(encoding, text, from, to, allowMissingPadding));
         if (count < 0) {
             return refused(text, from, to, refusal);
         }
-        if (JdkBase64.decodes(encoding, text, from, to)) {
+        if (JdkBase64.decodes(encoding, text, from, to, allowMissingPadding)) {
             byte[] octets;
             try {
                 octets = JdkBase64.decode(encoding, text, from, to);
             } catch (IllegalArgumentException refused) {
-                return refusedByTheJdk(text, from, to, refusal);
+                return refused(text, from, to, refusal);
             }
             return value.of(octets, 0, octets.length);
         }
         byte[] octets = new byte[count];
-        return Rfc4648.scan(encoding, text, from, to, octets, 0) == Rfc4648.ADMITTED ? value.of(octets, 0, count)
-                : refused(text, from, to, refusal);
+        return Rfc4648.scan(encoding, text, from, to, octets, 0, allowMissingPadding) == Rfc4648.ADMITTED
+                ? value.of(octets, 0, count) : refused(text, from, to, refusal);
     }
 
     /** {@link #read(CharSequence, int, int, BytesValue, BytesRefusal)} of octets, each the character of its value. */
     private <R> R read(byte[] text, int from, int to, BytesValue<R> value, BytesRefusal<R> refusal) {
-        int count = admitted(Rfc4648.count(encoding, text, from, to));
+        int count = admitted(Rfc4648.count(encoding, text, from, to, allowMissingPadding));
         if (count < 0) {
             return refused(text, from, to, refusal);
         }
-        if (JdkBase64.decodes(encoding, from, to)) {
+        if (JdkBase64.decodes(encoding, text, from, to, allowMissingPadding)) {
             byte[] octets;
             try {
                 octets = JdkBase64.decode(encoding, text, from, to);
             } catch (IllegalArgumentException refused) {
-                return refusedByTheJdk(text, from, to, refusal);
+                return refused(text, from, to, refusal);
             }
             return value.of(octets, 0, octets.length);
         }
@@ -322,13 +358,12 @@ public final class BytesParser<T> {
         return refusal == EMPTY ? answeredEmpty() : refused(new Octets(text), from, to, refusal);
     }
 
-    private <R> R refusedByTheJdk(byte[] text, int from, int to, BytesRefusal<R> refusal) {
-        return refusal == EMPTY ? answeredEmpty() : refusedByTheJdk(new Octets(text), from, to, refusal);
-    }
-
     /**
      * What {@code refusal} answers of a text refused, scanned once more for its reason and index, so that one scanner
-     * judges why, whatever found it refused. {@code tryParse}'s answers the same whatever the reason, and scans none.
+     * judges why, whatever found it refused: the scanner, the length or {@link java.util.Base64}, which names neither.
+     * That second read is the slower path a reason and an index cost, and only a caller who asks for them pays it:
+     * {@code tryParse}'s refusal answers the same whatever the reason, and scans none, and {@code isValid} has no
+     * refusal. So {@link BytesRefusal#decoder} is called by no read.
      */
     private <R> R refused(CharSequence text, int from, int to, BytesRefusal<R> refusal) {
         if (refusal == EMPTY) {
@@ -337,22 +372,7 @@ public final class BytesParser<T> {
         int count = counted(text, from, to);
         Constraint broken = count < 0 ? null : judge(count);
         return broken != null ? refusal.constraint(text, from, to, broken, count, bound(broken))
-                : report(text, from, to, refusal, Rfc4648.refusal(encoding, text, from, to));
-    }
-
-    /** {@link #refused(CharSequence, int, int, BytesRefusal)} of a text the JDK's decoder refused. */
-    private <R> R refusedByTheJdk(CharSequence text, int from, int to, BytesRefusal<R> refusal) {
-        if (refusal == EMPTY) {
-            return answeredEmpty();
-        }
-        int count = counted(text, from, to);
-        Constraint broken = count < 0 ? null : judge(count);
-        if (broken != null) {
-            return refusal.constraint(text, from, to, broken, count, bound(broken));
-        }
-        long judged = Rfc4648.refusedByTheJdk(encoding, text, from, to);
-        return Rfc4648.reason(judged) == BytesSyntaxException.Reason.DECODER
-                ? refusal.decoder(text, from, to, encoding) : report(text, from, to, refusal, judged);
+                : report(text, from, to, refusal, Rfc4648.refusal(encoding, text, from, to, allowMissingPadding));
     }
 
     private <R> R report(CharSequence text, int from, int to, BytesRefusal<R> refusal, long scanned) {
@@ -393,8 +413,9 @@ public final class BytesParser<T> {
     }
 
     /**
-     * The options of a {@link BytesParser}, each a number of octets of 134,217,728 at most, which is 128 MiB, and each unset
-     * until given; an option given twice is the second. Beside them, the value function and the refusal the parser
+     * The options of a {@link BytesParser}, each unset until given; an option given twice is the second. Three are a
+     * number of octets of 134,217,728 at most, which is 128 MiB, and one, {@link #allowMissingPadding}, admits base64
+     * whose padding is left off, and is off unless it is set. Beside them, the value function and the refusal the parser
      * answers with, {@link BytesValue#octets()} and {@link BytesRefusal#throwing()} until {@link #reading} gives others.
      *
      * @param <T> the value a parse of the parser built returns
@@ -407,6 +428,7 @@ public final class BytesParser<T> {
         private Long length;
         private Long minLength;
         private Long maxLength;
+        private boolean allowMissingPadding;
 
         Builder(BytesEncoding encoding, BytesValue<T> value, BytesRefusal<T> refusal) {
             this.encoding = encoding;
@@ -427,6 +449,7 @@ public final class BytesParser<T> {
             reading.length = length;
             reading.minLength = minLength;
             reading.maxLength = maxLength;
+            reading.allowMissingPadding = allowMissingPadding;
             return reading;
         }
 
@@ -449,13 +472,38 @@ public final class BytesParser<T> {
         }
 
         /**
+         * Whether the last quantum of a base64 or base64url text may be short of its padding, as RFC 9651's Byte
+         * Sequence and RFC 7515's base64url write it: false, RFC 4648 §3.2's reading, unless it is set. Set, the
+         * quantum's {@code =} may be left off, or one of its two: {@code TQ} and {@code TQ=} read as {@code TQ==}
+         * does, and {@code TWE} as {@code TWE=}. A text of whole quanta is read as it is without the option, and
+         * the text a parse is written back as is padded. Still refused: a last quantum of one character, for
+         * {@link BytesSyntaxException.Reason#LENGTH} with no {@code =} and for
+         * {@link BytesSyntaxException.Reason#PADDING} at its {@code =} with one; more {@code =} than complete the
+         * quantum, for {@link BytesSyntaxException.Reason#TRAILING} at the first too many; and everything the
+         * encoding refuses without the option, with the same reason and index. The options count the octets as
+         * without it, from the text's code points less the {@code =} that end it, up to two.
+         *
+         * <p>Only a parser of {@link BytesEncoding#BASE64} or {@link BytesEncoding#BASE64URL} takes it:
+         * {@link #build()} refuses it set for base32 or base16.
+         */
+        public Builder<T> allowMissingPadding(boolean allow) {
+            this.allowMissingPadding = allow;
+            return this;
+        }
+
+        /**
          * The parser of these options.
          *
          * @throws IllegalArgumentException naming the options, where one is negative or above 134,217,728,
          *         {@code minLength} is above {@code maxLength}, given or by default, or {@code length} is below
-         *         {@code minLength} or above {@code maxLength}: options that admit no number of octets
+         *         {@code minLength} or above {@code maxLength}: options that admit no number of octets; or where
+         *         {@code allowMissingPadding} is set for an encoding other than base64 and base64url
          */
         public BytesParser<T> build() {
+            if (allowMissingPadding && encoding != BytesEncoding.BASE64 && encoding != BytesEncoding.BASE64URL) {
+                throw new IllegalArgumentException("allowMissingPadding is an option of base64 and base64url, and "
+                        + encoding.label + " does not take it");
+            }
             checkRange("minLength", minLength);
             checkRange("maxLength", maxLength);
             Long most = most();

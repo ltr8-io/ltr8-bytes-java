@@ -2,15 +2,14 @@ package io.ltr8.bytes;
 
 /**
  * Thrown when text is not of the {@link BytesEncoding} it is read in. {@link #reason()} and {@link #index()} say what
- * was wrong and where, and are the same in every port of this library, but where the reason is {@link Reason#DECODER};
- * the message is for reading, and may change. <b>A refusal holds nothing of the text, and is safe to log</b>: base64 is
- * how keys and tokens travel. Its message states the reason, the index and the text's length, and it has no cause, so
- * that {@link java.util.Base64}'s exception, whose message names a character of the text, is not kept.
+ * was wrong and where, and are the same in every port of this library; the message is for reading, and may change.
+ * <b>A refusal holds nothing of the text, and is safe to log</b>: base64 is how keys and tokens travel. Its message
+ * states the reason, the index and the text's length, and it has no cause, so that {@link java.util.Base64}'s
+ * exception, whose message names a character of the text, is not kept.
  *
- * <p><b>A long base64 or base64url text is refused for {@link Reason#DECODER}</b>, with no index, where its length
- * is right: a {@code parse} of one held in a {@code String}, a {@code StringBuilder} or a {@code byte[]} is decoded
- * by {@link java.util.Base64}, which names no reason any port can give. No caller should rely on the index there; the
- * other reasons are given where this library scans the text itself.
+ * <p>A long base64 or base64url text is decoded by {@link java.util.Base64} for speed, and the JDK names no reason and
+ * no index where it refuses. The library then reads the text again itself for both, so a refusal gives them whatever
+ * holds the text: a {@code String}, a {@code StringBuilder}, any other {@link CharSequence}, a range or octets.
  *
  * <p><b>The order a text is judged in</b>, which decides the reason where text breaks two rules, is its encoding's,
  * stated on each {@link BytesEncoding} constant: its length first in every encoding, so that a text of the wrong length
@@ -62,9 +61,9 @@ public final class BytesSyntaxException extends BytesParserException {
         TRAILING,
 
         /**
-         * The text was judged by the JDK's built-in decoder, {@link java.util.Base64}, which refused it and names no
-         * character: given only for base64 and base64url. Which of the other reasons the text breaks is not judged,
-         * and a port without such a decoder gives that one instead. The index is -1.
+         * Given by no read of this library. A text that {@link java.util.Base64} refuses is read again by the library
+         * for one of the other four reasons and its index. The constant is kept so that a caller's switch over the
+         * reasons that names it still compiles, and {@link BytesRefusal#decoder} beside it; its index is -1.
          */
         DECODER
     }
@@ -83,7 +82,7 @@ public final class BytesSyntaxException extends BytesParserException {
         return reason;
     }
 
-    /** The index, from 0, the {@link Reason} names, or -1 where it is {@link Reason#LENGTH} or {@link Reason#DECODER}. */
+    /** The index, from 0, the {@link Reason} names, or -1 where it is {@link Reason#LENGTH}. */
     public int index() {
         return index;
     }

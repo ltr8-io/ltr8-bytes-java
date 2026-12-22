@@ -89,13 +89,15 @@ final class Rfc4648 {
 
     /**
      * The octets a valid text over {@code [from, to)} holds, or -1 where its length, or base32's run of padding,
-     * already refuses it. Every read calls this first, so the range is checked here.
+     * already refuses it. Every read calls this first, so the range is checked here. Where {@code missingPadding}
+     * is set, as only a parser of base64 or base64url sets it, a text whose last quantum is short of its padding is
+     * counted too ({@link #lengthRefuses}).
      */
-    static int count(BytesEncoding encoding, CharSequence text, int from, int to) {
+    static int count(BytesEncoding encoding, CharSequence text, int from, int to, boolean missingPadding) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
         int length = to - from;
         if (length % encoding.quantum != 0) {
-            return -1;
+            return missingPadding ? shortCount(length, padding(text, from, to)) : -1;
         }
         return switch (encoding) {
             case BASE64, BASE64URL -> length == 0 ? 0 : length / 4 * 3 - (charAt(text, to - 1) != PAD ? 0
@@ -105,12 +107,12 @@ final class Rfc4648 {
         };
     }
 
-    /** {@link #count(BytesEncoding, CharSequence, int, int)} of octets, each the character of its value. */
-    static int count(BytesEncoding encoding, byte[] text, int from, int to) {
+    /** {@link #count(BytesEncoding, CharSequence, int, int, boolean)} of octets, each the character of its value. */
+    static int count(BytesEncoding encoding, byte[] text, int from, int to, boolean missingPadding) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length);
         int length = to - from;
         if (length % encoding.quantum != 0) {
-            return -1;
+            return missingPadding ? shortCount(length, padding(text, from, to)) : -1;
         }
         return switch (encoding) {
             case BASE64, BASE64URL -> length == 0 ? 0 : length / 4 * 3 - (text[to - 1] != PAD ? 0
@@ -118,6 +120,30 @@ final class Rfc4648 {
             case BASE32 -> base32Count(length, padding(text, from, to));
             case BASE16 -> length / 2;
         };
+    }
+
+    /**
+     * The octets of a base64 text of {@code length} characters, not a whole number of quanta, ending in {@code pads}
+     * {@code =}: its characters before at most two of them, of which a last quantum of one holds no octet. A text
+     * counted here may still be refused; one that ends in more {@code =}, or has one elsewhere, is ({@link #scan}).
+     */
+    private static int shortCount(int length, int pads) {
+        int characters = length - Math.min(pads, 2);
+        int last = characters % 4;
+        return last == 1 ? -1 : characters / 4 * 3 + (last == 0 ? 0 : last - 1);
+    }
+
+    /**
+     * Whether the length of a text alone refuses it, in the units it is counted in, before any character is judged:
+     * the one place a parser's {@code allowMissingPadding} acts, by which base64 and base64url admit a last quantum
+     * short of its padding, RFC 9651's and RFC 7515's reading of RFC 4648 §3.2. Then a text of 4n + 1 characters is
+     * still refused for its length where it ends in no {@code =}, since a quantum of one character holds no octet;
+     * one that ends in {@code =} is judged by {@link #scan}, which refuses that {@code =}.
+     */
+    private static boolean lengthRefuses(BytesEncoding encoding, long length, CharSequence text, int from, int to,
+            boolean missingPadding) {
+        return length % encoding.quantum != 0
+                && (!missingPadding || length % 4 == 1 && (to == from || charAt(text, to - 1) != PAD));
     }
 
     private static int base32Count(int length, int pads) {
@@ -172,8 +198,9 @@ final class Rfc4648 {
      * {@code octets} from {@code at} where that is not null, or the refusal, whose length {@link #refusal} judges again
      * before it is given. With that, the one judge of why a text is refused.
      */
-    static long scan(BytesEncoding encoding, CharSequence text, int from, int to, byte[] octets, int at) {
-        if ((to - from) % encoding.quantum != 0) {
+    static long scan(BytesEncoding encoding, CharSequence text, int from, int to, byte[] octets, int at,
+            boolean missingPadding) {
+        if (lengthRefuses(encoding, to - from, text, from, to, missingPadding)) {
             return refusal(Reason.LENGTH, -1);
         }
         return characters(encoding, text, from, to, octets, at);
@@ -196,22 +223,13 @@ final class Rfc4648 {
      * same in either unit, and that character, outside every alphabet, ends the scan where the length in the text's own
      * units is wrong. So a scanner may be given a range that is no whole number of quanta, and reads none of what follows
      * it ({@code OctetRangeTest}).
+     *
+     * <p>It is the slower read a refusal's reason and index cost, run only where a caller asks for them: a text that
+     * {@link JdkBase64} refused is read again here, since the JDK names neither.
      */
-    static long refusal(BytesEncoding encoding, CharSequence text, int from, int to) {
-        return codePoints(text, from, to) % encoding.quantum != 0 ? refusal(Reason.LENGTH, -1)
-                : characters(encoding, text, from, to, null, 0);
-    }
-
-    /**
-     * The refusal of a text the JDK's decoder was handed and refused. The JDK was handed it for its length in the text's
-     * own units, and a refusal's length is in code points, which a character beyond ASCII makes fewer: so a text not whole
-     * in them is refused for that, one shorter in them than the JDK is given is scanned for its reason and index, writing
-     * nothing, and any other is the decoder's, {@link Reason#DECODER}.
-     */
-    static long refusedByTheJdk(BytesEncoding encoding, CharSequence text, int from, int to) {
-        return codePoints(text, from, to) < JdkBase64.SHORTEST ? refusal(encoding, text, from, to)
-                : codePoints(text, from, to) % encoding.quantum != 0 ? refusal(Reason.LENGTH, -1)
-                : refusal(Reason.DECODER, -1);
+    static long refusal(BytesEncoding encoding, CharSequence text, int from, int to, boolean missingPadding) {
+        return lengthRefuses(encoding, codePoints(text, from, to), text, from, to, missingPadding)
+                ? refusal(Reason.LENGTH, -1) : characters(encoding, text, from, to, null, 0);
     }
 
     /**
@@ -227,6 +245,10 @@ final class Rfc4648 {
      * From the left, a quantum at a time. A {@code =} ends the text's data: after two characters of a quantum it
      * must be followed by a second, after three it stands alone, and after none or one it is refused, since a quantum
      * of one character holds six bits, short of an octet.
+     *
+     * <p>A last quantum short of its padding, two characters and one {@code =} or none, or three and none, reaches
+     * this scan only where {@link #lengthRefuses} admitted its length, under {@code allowMissingPadding}, and is read
+     * as its padded quantum is. A text of whole quanta is read the same whether the option is set or not.
      */
     private static long base64(byte[] values, CharSequence text, int from, int to, byte[] octets, int at) {
         int bits = 0;
@@ -258,8 +280,8 @@ final class Rfc4648 {
                     octets[at] = (byte) (bits >> 10);
                     octets[at + 1] = (byte) (bits >> 2);
                 }
-            } else if (held == 2 && charAt(text, i + 1) == PAD) {
-                end = i + 2;
+            } else if (held == 2 && (i + 1 == to || charAt(text, i + 1) == PAD)) {
+                end = Math.min(i + 2, to);
                 if (octets != null) {
                     octets[at] = (byte) (bits >> 4);
                 }
@@ -267,6 +289,12 @@ final class Rfc4648 {
                 return refusal(Reason.PADDING, i);
             }
             return end == to ? ADMITTED : refusal(Reason.TRAILING, end);
+        }
+        if (held > 1 && octets != null) {
+            octets[at] = (byte) (bits >> (held == 2 ? 4 : 10));
+            if (held == 3) {
+                octets[at + 1] = (byte) (bits >> 2);
+            }
         }
         return ADMITTED;
     }
@@ -339,7 +367,7 @@ final class Rfc4648 {
     }
 
     /**
-     * Whether the octets over {@code [from, to)}, a whole number of quanta, are of {@code encoding}, its octets
+     * Whether the octets over {@code [from, to)}, whose length {@link #count} admitted, are of {@code encoding}, its octets
      * written to {@code octets} from {@code at} where that is not null. It only admits: a refusal's reason and index
      * are {@link #scan}'s, over {@link Octets}, so that this loop judges a whole quantum at a time, and an octet
      * array needs no second copy of the rules.
@@ -354,11 +382,17 @@ final class Rfc4648 {
     }
 
     /**
-     * Every quantum but a padded last one four values, whose sign a value of -1 carries into the sum; then that last
-     * one, three values and {@code =}, or two and {@code ==}.
+     * Every quantum but a padded or short last one four values, whose sign a value of -1 carries into the sum; then
+     * that last one, three values and {@code =}, or two and {@code ==}, or, where {@link #count} admitted a length that
+     * is no whole number of quanta, two values and {@code =}, two alone or three alone. A last quantum of one
+     * character is refused here, and its reason is {@link #scan}'s.
      */
     private static boolean base64(byte[] values, byte[] text, int from, int to, byte[] octets, int at) {
-        int whole = to > from && text[to - 1] == PAD ? to - 4 : to;
+        int partial = (to - from) % 4;
+        if (partial == 1) {
+            return false;
+        }
+        int whole = partial != 0 ? to - partial : to > from && text[to - 1] == PAD ? to - 4 : to;
         for (int i = from; i < whole; i += 4, at += 3) {
             int bits = values[text[i] & 0xFF] << 18 | values[text[i + 1] & 0xFF] << 12
                     | values[text[i + 2] & 0xFF] << 6 | values[text[i + 3] & 0xFF];
@@ -375,7 +409,7 @@ final class Rfc4648 {
             return true;
         }
         int bits = values[text[whole] & 0xFF] << 12 | values[text[whole + 1] & 0xFF] << 6;
-        if (text[whole + 2] == PAD) {
+        if (whole + 2 == to || text[whole + 2] == PAD) {
             if (bits < 0) {
                 return false;
             }

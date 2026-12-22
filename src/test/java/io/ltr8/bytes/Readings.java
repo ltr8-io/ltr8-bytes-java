@@ -18,6 +18,7 @@ final class Readings {
         parser.length().ifPresent(builder::length);
         parser.minLength().ifPresent(builder::minLength);
         parser.maxLength().ifPresent(builder::maxLength);
+        builder.allowMissingPadding(parser.allowMissingPadding());
         return builder.reading(value, refusal).build();
     }
 

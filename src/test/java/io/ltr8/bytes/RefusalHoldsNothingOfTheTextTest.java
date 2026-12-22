@@ -33,7 +33,7 @@ class RefusalHoldsNothingOfTheTextTest {
      */
     private static final String UNSAID = "ACDEFGHIJKMNOPQRSTUVWXYZ$=é";
 
-    /** Refused texts of each encoding, by each reason a scan gives, and by the JDK's decoder. */
+    /** Refused texts of each encoding, by each reason a scan gives, and refused by the JDK's decoder and scanned. */
     private static final Map<BytesEncoding, List<String>> REFUSED = Map.of(
             BASE64, List.of("QZ$W", "QZX", "Q===", "QZ==QZXW", "QZéW", "QZXW".repeat(8) + "QZ$W",
                     "QZXW".repeat(16) + "QZ$W"),
@@ -63,7 +63,7 @@ class RefusalHoldsNothingOfTheTextTest {
                 }
             }
         }
-        assertEquals(EnumSet.allOf(Reason.class), reasons);
+        assertEquals(EnumSet.complementOf(EnumSet.of(Reason.DECODER)), reasons);
         assertEquals(418, refusals);
     }
 
@@ -75,8 +75,7 @@ class RefusalHoldsNothingOfTheTextTest {
         assertEquals("padding that cannot end base64 at index 1", message(() -> BASE64.parse("Q===")));
         assertEquals("expected the end of the base64 after its padding, found more at index 4",
                 message(() -> BASE64.parse("QZ==QZXW")));
-        assertEquals("expected base64, which java.util.Base64 refuses",
-                message(() -> BASE64.parse("QZXW".repeat(8) + "QZ$W")));
+        assertEquals("expected a base64 character at index 34", message(() -> BASE64.parse("QZXW".repeat(8) + "QZ$W")));
         assertEquals("3 octets by the text's code points are fewer than minLength 1000",
                 message(() -> BASE64.parser().minLength(1_000).build().parse("QZ$W")));
     }

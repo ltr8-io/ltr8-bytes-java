@@ -1,6 +1,7 @@
 package io.ltr8.bytes;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import java.util.ArrayList;
 import java.util.HexFormat;
@@ -196,13 +197,8 @@ class EquivalenceTest {
         try {
             outcome = HexFormat.of().formatHex(encoding.parse(text));
         } catch (BytesSyntaxException e) {
-            // The JDK's decoder judges a text of whole quanta, and of the length JdkBase64 takes, in UTF-16 units and
-            // in code points; the scanner, which gives the reason and index the words are rebuilt from, judges
-            // every other.
-            boolean decoded = JdkBase64.decodes(encoding, text, 0, text.length()) && text.length() % 4 == 0
-                    && text.codePointCount(0, text.length()) % 4 == 0
-                    && text.codePointCount(0, text.length()) >= JdkBase64.SHORTEST;
-            assertEquals(decoded, e.reason() == BytesSyntaxException.Reason.DECODER, "reason " + e.reason());
+            // The scanner gives the reason and index the words are rebuilt from, whatever refused the text first.
+            assertNotEquals(BytesSyntaxException.Reason.DECODER, e.reason());
             outcome = "refused: " + LegacyBytesCodec.words(encoding, e, text);
         }
         boolean refused = outcome.startsWith("refused: ");

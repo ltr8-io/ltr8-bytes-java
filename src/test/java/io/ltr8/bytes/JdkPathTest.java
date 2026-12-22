@@ -100,12 +100,12 @@ class JdkPathTest {
      * its start and from an offset, at every length, the thresholds aside.
      */
     private static void assertSameDecode(BytesEncoding encoding, String text) {
-        int count = Rfc4648.count(encoding, text, 0, text.length());
+        int count = Rfc4648.count(encoding, text, 0, text.length(), false);
         if (count < 0) {
             return;
         }
         byte[] scanned = new byte[count];
-        String hex = Rfc4648.scan(encoding, text, 0, text.length(), scanned, 0) == Rfc4648.ADMITTED
+        String hex = Rfc4648.scan(encoding, text, 0, text.length(), scanned, 0, false) == Rfc4648.ADMITTED
                 ? HexFormat.of().formatHex(scanned) : null;
         assertEquals(hex != null, Rfc4648.admits(encoding, ascii(text), 0, text.length(), null, 0), text);
         String buffer = "é=" + text + "=A";

@@ -66,8 +66,8 @@ class CallerFunctionsTest {
         assertEquals(-200 - Constraint.MAX_LENGTH.ordinal(), four.parse("aabbccddee"));
         String decoded = "A".repeat(40) + "A$AA";
         BytesParser<Integer> base64 = BytesEncoding.BASE64.parser().reading(Readings.END, routed).build();
-        assertEquals(-100 - Reason.DECODER.ordinal(), base64.parse(decoded, 0, decoded.length(), new byte[33], 0));
-        assertEquals(-100 - Reason.DECODER.ordinal(), base64.parse(decoded));
+        assertEquals(-100 - Reason.CHARACTER.ordinal(), base64.parse(decoded, 0, decoded.length(), new byte[33], 0));
+        assertEquals(-100 - Reason.CHARACTER.ordinal(), base64.parse(decoded));
     }
 
     /** Every parser has a bound, and a refusal made by {@code of} answers a text past it as it says, never throwing. */
@@ -85,29 +85,33 @@ class CallerFunctionsTest {
         assertEquals(-2, BytesEncoding.BASE64.parser().reading(Readings.END, never).build().parse(past));
     }
 
-    /** The JDK's refusal reaches the caller as {@code DECODER} at -1, by {@code decoder}, which every refusal has. */
+    /**
+     * The JDK's refusal reaches the caller as the scanner's reason and index, by {@code syntax}, whatever the text is
+     * held in; {@code decoder}, which every refusal has, is called by no read.
+     */
     @Test
-    void theDecodersRefusalIsDecoderAtNoIndex() {
+    void theDecodersRefusalIsTheScannersReasonAtItsIndex() {
         String text = "A".repeat(40) + "A$AA";
         byte[] octets = text.getBytes(StandardCharsets.US_ASCII);
         BytesParser<Integer> lambda = BytesEncoding.BASE64.parser().reading(Readings.END, BytesRefusal.of(
-                (sequence, from, to, encoding, reason, index) -> reason == Reason.DECODER ? index : 0,
+                (sequence, from, to, encoding, reason, index) -> reason == Reason.CHARACTER ? index : 0,
                 (sequence, from, to, constraint, count, bound) -> {
                     throw new AssertionError(constraint);
                 })).build();
         byte[] destination = new byte[33];
-        assertEquals(-1, lambda.parse(text, 0, text.length(), destination, 0));
-        assertEquals(-1, lambda.parse(text));
+        assertEquals(41, lambda.parse(text, 0, text.length(), destination, 0));
+        assertEquals(41, lambda.parse(text));
+        assertEquals(41, lambda.parse(new StringBuilder(text)));
         BytesParser<Integer> cause = BytesEncoding.BASE64.parser().reading(Readings.END, new BytesRefusal<>() {
             @Override
             public Integer syntax(CharSequence sequence, int from, int to, BytesEncoding encoding, Reason reason,
                     int index) {
-                throw new AssertionError(reason);
+                return reason == Reason.CHARACTER ? -index : 0;
             }
 
             @Override
             public Integer decoder(CharSequence sequence, int from, int to, BytesEncoding encoding) {
-                return -7;
+                throw new AssertionError("decoder is called by no read");
             }
 
             @Override
@@ -116,12 +120,12 @@ class CallerFunctionsTest {
                 throw new AssertionError(constraint);
             }
         }).build();
-        assertEquals(-7, cause.parse(text, 0, text.length(), destination, 0));
+        assertEquals(-41, cause.parse(text, 0, text.length(), destination, 0));
         String longer = "A".repeat(JdkBase64.SHORTEST_OCTETS) + "A$AA";
         byte[] longOctets = longer.getBytes(StandardCharsets.US_ASCII);
-        assertEquals(-7, cause.parse(longOctets, 0, longOctets.length, new byte[99], 0));
-        assertEquals(-7, cause.parse(longOctets, 0, longOctets.length));
-        assertEquals(0, lambda.parse(octets, 0, octets.length, destination, 0),
+        assertEquals(-65, cause.parse(longOctets, 0, longOctets.length, new byte[99], 0));
+        assertEquals(-65, cause.parse(longOctets, 0, longOctets.length));
+        assertEquals(41, lambda.parse(octets, 0, octets.length, destination, 0),
                 "octets this short are scanned, and refused for the character");
     }
 
@@ -248,15 +252,13 @@ class CallerFunctionsTest {
         String refused = "$" + text.substring(1);
         String refusedBuffer = "x=" + refused + ";";
         byte[] refusedAscii = refusedBuffer.getBytes(StandardCharsets.US_ASCII);
-        boolean decoded = encoding == BytesEncoding.BASE64 || encoding == BytesEncoding.BASE64URL;
-        String syntax = refusedBuffer.length() + " " + refused + " " + encoding + " ";
-        String scanned = syntax + Reason.CHARACTER + " 2";
-        String jdk = decoded ? syntax + Reason.DECODER + " -1" : scanned;
-        assertEquals(jdk, parser.parse(refusedBuffer, 2, to));
+        // Base64's is the JDK's to refuse, as a String and as octets, and is scanned again for its reason and index.
+        String scanned = refusedBuffer.length() + " " + refused + " " + encoding + " " + Reason.CHARACTER + " 2";
+        assertEquals(scanned, parser.parse(refusedBuffer, 2, to));
         assertEquals(scanned, parser.parse(CharBuffer.wrap(refusedBuffer), 2, to));
-        assertEquals(jdk, parser.parse(refusedAscii, 2, to));
-        assertEquals(jdk, parser.parse(refusedBuffer, 2, to, destination, 0));
-        assertEquals(jdk, parser.parse(refusedAscii, 2, to, destination, 0));
+        assertEquals(scanned, parser.parse(refusedAscii, 2, to));
+        assertEquals(scanned, parser.parse(refusedBuffer, 2, to, destination, 0));
+        assertEquals(scanned, parser.parse(refusedAscii, 2, to, destination, 0));
         String longer = encoding.text(new byte[65]);
         String constraint = (longer.length() + 2) + " " + longer + " " + Constraint.MAX_LENGTH + " 65 64";
         assertEquals(constraint, parser.parse("x=" + longer, 2, 2 + longer.length()));
@@ -351,7 +353,8 @@ class CallerFunctionsTest {
         String text = encoding.text(new byte[48]);
         byte[] ascii = text.getBytes(StandardCharsets.US_ASCII);
         String buffer = "x=" + text + ";";
-        assertTrue(JdkBase64.decodes(encoding, text, 0, text.length()) && JdkBase64.decodes(encoding, 0, ascii.length));
+        assertTrue(JdkBase64.decodes(encoding, text, 0, text.length(), false)
+                && JdkBase64.decodes(encoding, ascii, 0, ascii.length, false));
         for (Executable parse : List.<Executable>of(
                 () -> parser.parse(text),
                 () -> parser.parse(buffer, 2, 2 + text.length()),
