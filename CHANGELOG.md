@@ -3,6 +3,21 @@
 What each version of `ltr8-bytes` changed. Its `MAJOR.MINOR` is the project's, the same in every port; its patch
 is this port's own.
 
+## Unreleased
+
+- A base64 or base64url text that `java.util.Base64` refuses is read again by the library's own scan, and a `parse`
+  refuses it with the reason and the index the scan gives, whatever holds the text: a `String`, a `StringBuilder`, a
+  range or octets, as a `CharBuffer` already was. `DECODER` stays in `BytesSyntaxException.Reason`, and
+  `BytesRefusal.decoder` stays, so that a caller's code still compiles; no read gives the one or calls the other. The
+  second read runs only where a caller asks for the reason and the index: `tryParse` and `isValid` do not run it, and a
+  text the JDK accepts is read once (ltr8-io/ltr8-bytes#54).
+- `BytesParser.Builder.allowMissingPadding(boolean)`, off unless it is set: a parser of base64 or base64url that
+  allows missing padding reads a last quantum short of its padding as its padded quantum, `TQ` and `TQ=` as `TQ==`
+  and `TWE` as `TWE=`, as RFC 9651 and RFC 7515 write it. A quantum of one character is still refused, for `LENGTH`
+  with no `=` and for `PADDING` with one, and more `=` than complete the quantum for `TRAILING`. Off, every text is
+  read as before. `build()` refuses it set for base32 or base16. `BytesParser.allowMissingPadding()` says whether it
+  is set, and `BytesParser.count`, of a text and of octets, counts the octets under it (ltr8-io/ltr8-bytes#55).
+
 ## 1.0.0 - 2026-12-17
 
 The first release. It reads and writes the base encodings of RFC 4648: base64, base64url, base32 and base16. The value
