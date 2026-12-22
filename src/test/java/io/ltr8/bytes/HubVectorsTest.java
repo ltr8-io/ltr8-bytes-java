@@ -34,11 +34,13 @@ import org.junit.jupiter.api.TestFactory;
 class HubVectorsTest {
 
     private static final Set<String> LENGTHS = Set.of("length", "min_length", "max_length");
+    private static final String MISSING_PADDING = "allow_missing_padding";
+    private static final Set<String> BASE64_OPTIONS = Set.of("length", "min_length", "max_length", MISSING_PADDING);
     private static final Map<String, Format> FORMATS = Map.of(
-            "base64", format("LENGTH", "CHARACTER", "PADDING", "TRAILING"),
-            "base64url", format("LENGTH", "CHARACTER", "PADDING", "TRAILING"),
-            "base32", format("LENGTH", "CHARACTER", "PADDING"),
-            "base16", format("LENGTH", "CHARACTER"));
+            "base64", format(BASE64_OPTIONS, "LENGTH", "CHARACTER", "PADDING", "TRAILING"),
+            "base64url", format(BASE64_OPTIONS, "LENGTH", "CHARACTER", "PADDING", "TRAILING"),
+            "base32", format(LENGTHS, "LENGTH", "CHARACTER", "PADDING"),
+            "base16", format(LENGTHS, "LENGTH", "CHARACTER"));
 
     private static final long DEFAULT_MAX_LENGTH = 16_777_216;
 
@@ -46,16 +48,16 @@ class HubVectorsTest {
     private static final String BEFORE = "xyz";
     private static final String AFTER = "TWFu";
 
-    private static Format format(String... reasons) {
+    private static Format format(Set<String> options, String... reasons) {
         Map<String, Boolean> indexed = new HashMap<>();
         for (String reason : reasons) {
             indexed.put(reason, !reason.equals("LENGTH"));
         }
-        return new Format(LENGTHS, indexed, LENGTHS);
+        return new Format(options, indexed, LENGTHS);
     }
 
     /** What the suite at {@code SUITE_PIN} comes to: the cases asked, and none skipped. It changes with the pin. */
-    private static final Counts COUNTS = new Counts(3927, Map.of());
+    private static final Counts COUNTS = new Counts(6063, Map.of());
 
     @TestFactory
     List<DynamicTest> everyCaseOfTheHubsSuiteHolds() {
@@ -73,6 +75,9 @@ class HubVectorsTest {
         }
         if (c.option("max_length") != null) {
             builder.maxLength(HubSuite.longValue(c.option("max_length")));
+        }
+        if (c.option(MISSING_PADDING) != null) {
+            builder.allowMissingPadding((Boolean) c.option(MISSING_PADDING));
         }
         BytesParser<byte[]> parser;
         try {
@@ -110,7 +115,7 @@ class HubVectorsTest {
                         to), ranged),
                 new Read("parser.parse(CharBuffer, from, to)", () -> parser.parse(CharBuffer.wrap(buffer), from, to),
                         ranged)));
-        if (c.options() == null) {
+        if (asTheEncodingReads(c)) {
             reads.add(new Read("encoding.parse(String)", () -> encoding.parse(text), whole));
             reads.add(new Read("encoding.parse(StringBuilder)", () -> encoding.parse(new StringBuilder(text)), whole));
             reads.add(new Read("encoding.parse(CharBuffer, from, to)",
@@ -140,13 +145,18 @@ class HubVectorsTest {
                 return (int) new String(octets, 0, index, StandardCharsets.UTF_8).codePoints().count();
             }, differences);
         }
-        if (c.options() == null) {
+        if (asTheEncodingReads(c)) {
             quiet("encoding.tryParse", encoding.tryParse(text), accepts, c, differences);
             same("encoding.isValid", encoding.isValid(text), accepts, differences);
             same("encoding.isValid(from, to)", encoding.isValid(buffer, from, to), accepts, differences);
         }
         holds(c, encoding.tryParse(text), parser, differences);
         return differences;
+    }
+
+    /** Whether the case is the encoding's own reading: no option, or {@code allow_missing_padding} set false alone. */
+    private static boolean asTheEncodingReads(Case c) {
+        return c.options() == null || c.options().equals(Map.of(MISSING_PADDING, false));
     }
 
     /** Asks the parser's options of {@code held}, the octets the text is read to without them, and writes them. */
@@ -195,7 +205,7 @@ class HubVectorsTest {
                 .tryParse(buffer, from, to).isPresent(), accepts, differences);
         quiet("parser.tryParse(" + of + ")", parser.tryParse(buffer, from, to), accepts, c, differences);
         same("parser.isValid(" + of + ")", parser.isValid(buffer, from, to), accepts, differences);
-        if (c.options() == null) {
+        if (asTheEncodingReads(c)) {
             new Read("encoding.parse(" + of + ")", () -> encoding.parse(buffer, from, to), characters)
                     .judge(c, differences);
             quiet("encoding.tryParse(" + of + ")", encoding.tryParse(buffer, from, to), accepts, c, differences);
