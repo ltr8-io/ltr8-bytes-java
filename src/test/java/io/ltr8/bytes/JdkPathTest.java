@@ -3,9 +3,13 @@ package io.ltr8.bytes;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.CharBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -201,5 +205,45 @@ class JdkPathTest {
             }
         }
         return new ArrayList<>(texts);
+    }
+    /**
+     * Where {@link java.util.Base64} refuses a text the library's scan admits, which no JDK is known to do, the scan's
+     * verdict stands and the text is read by it. The parser's handler of the JDK's refusal is called here as the
+     * catch of the JDK's exception calls it, for every holder, into a new array and into the caller's.
+     */
+    @ParameterizedTest
+    @EnumSource(value = BytesEncoding.class, names = {"BASE64", "BASE64URL"})
+    void aTextTheScanAdmitsIsReadByItWhereTheJdkRefusesIt(BytesEncoding encoding) {
+        byte[] octets = new byte[47];
+        new Random(54).nextBytes(octets);
+        String padded = encoding.text(octets);
+        for (BytesParser<byte[]> parser : List.of(encoding.parser().build(),
+                encoding.parser().allowMissingPadding(true).build())) {
+            List<String> texts = parser.allowMissingPadding() ? List.of(padded, padded.replace("=", "")) : List.of(padded);
+            for (String text : texts) {
+                String buffer = "xy" + text + "z";
+                int from = 2;
+                int to = from + text.length();
+                for (CharSequence held : List.of(buffer, new StringBuilder(buffer), CharBuffer.wrap(buffer))) {
+                    assertArrayEquals(octets, parser.hostRefused(held, from, to, null, 0, BytesValue.octets(),
+                            BytesRefusal.throwing()), text);
+                    byte[] into = new byte[octets.length + 5];
+                    assertSame(into, parser.hostRefused(held, from, to, into, 3, BytesValue.octets(),
+                            BytesRefusal.throwing()));
+                    assertArrayEquals(octets, Arrays.copyOfRange(into, 3, 3 + octets.length));
+                    assertEquals(0, into[0] | into[1] | into[2] | into[octets.length + 3] | into[octets.length + 4]);
+                }
+                byte[] ascii = buffer.getBytes(StandardCharsets.US_ASCII);
+                assertArrayEquals(octets, parser.hostRefused(ascii, from, to, null, 0, BytesValue.octets(),
+                        BytesRefusal.throwing()));
+                byte[] into = new byte[octets.length + 1];
+                parser.hostRefused(ascii, from, to, into, 1, BytesValue.octets(), BytesRefusal.throwing());
+                assertArrayEquals(octets, Arrays.copyOfRange(into, 1, into.length));
+            }
+            String refused = padded.substring(0, 30) + "$" + padded.substring(31);
+            BytesSyntaxException e = assertThrows(BytesSyntaxException.class, () -> parser.hostRefused(refused, 0,
+                    refused.length(), null, 0, BytesValue.octets(), BytesRefusal.throwing()));
+            assertEquals(List.of(BytesSyntaxException.Reason.CHARACTER, 30), List.of(e.reason(), e.index()));
+        }
     }
 }

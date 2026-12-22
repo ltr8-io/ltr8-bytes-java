@@ -97,12 +97,12 @@ final class Rfc4648 {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
         int length = to - from;
         if (length % encoding.quantum != 0) {
-            return missingPadding ? shortCount(length, padding(text, from, to)) : -1;
+            return missingPadding ? shortCount(length, padding(text, from, to, 2)) : -1;
         }
         return switch (encoding) {
             case BASE64, BASE64URL -> length == 0 ? 0 : length / 4 * 3 - (charAt(text, to - 1) != PAD ? 0
                     : charAt(text, to - 2) != PAD ? 1 : 2);
-            case BASE32 -> base32Count(length, padding(text, from, to));
+            case BASE32 -> base32Count(length, padding(text, from, to, to - from));
             case BASE16 -> length / 2;
         };
     }
@@ -112,19 +112,19 @@ final class Rfc4648 {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length);
         int length = to - from;
         if (length % encoding.quantum != 0) {
-            return missingPadding ? shortCount(length, padding(text, from, to)) : -1;
+            return missingPadding ? shortCount(length, padding(text, from, to, 2)) : -1;
         }
         return switch (encoding) {
             case BASE64, BASE64URL -> length == 0 ? 0 : length / 4 * 3 - (text[to - 1] != PAD ? 0
                     : text[to - 2] != PAD ? 1 : 2);
-            case BASE32 -> base32Count(length, padding(text, from, to));
+            case BASE32 -> base32Count(length, padding(text, from, to, to - from));
             case BASE16 -> length / 2;
         };
     }
 
     /**
      * The octets of a base64 text of {@code length} characters, not a whole number of quanta, ending in {@code pads}
-     * {@code =}: its characters before at most two of them, of which a last quantum of one holds no octet. A text
+     * {@code =}, read up to two: its characters before them, of which a last quantum of one holds no octet. A text
      * counted here may still be refused; one that ends in more {@code =}, or has one elsewhere, is ({@link #scan}).
      */
     private static int shortCount(int length, int pads) {
@@ -301,7 +301,7 @@ final class Rfc4648 {
 
     /** The run of padding that ends the text first, then its characters from the left. */
     private static long base32(CharSequence text, int from, int to, byte[] octets, int at) {
-        int pads = padding(text, from, to);
+        int pads = padding(text, from, to, to - from);
         if (pads >= BASE32_SHORTFALL.length || BASE32_SHORTFALL[pads] < 0) {
             return refusal(Reason.PADDING, to - pads);
         }
@@ -349,18 +349,24 @@ final class Rfc4648 {
         return paired == to ? ADMITTED : refusal(Reason.CHARACTER, paired);
     }
 
-    /** The length of the run of {@code =} that ends the text. */
-    private static int padding(CharSequence text, int from, int to) {
+    /**
+     * The length of the run of {@code =} that ends the text, read no further than {@code most} of them: base32's index
+     * of a run too long is the run's start, and base64 under the option counts two at most, so that a long run is not
+     * read only to be counted.
+     */
+    private static int padding(CharSequence text, int from, int to, int most) {
         int end = to;
-        while (end > from && charAt(text, end - 1) == PAD) {
+        int stop = Math.max(from, to - most);
+        while (end > stop && charAt(text, end - 1) == PAD) {
             end--;
         }
         return to - end;
     }
 
-    private static int padding(byte[] text, int from, int to) {
+    private static int padding(byte[] text, int from, int to, int most) {
         int end = to;
-        while (end > from && text[end - 1] == PAD) {
+        int stop = Math.max(from, to - most);
+        while (end > stop && text[end - 1] == PAD) {
             end--;
         }
         return to - end;
@@ -430,7 +436,7 @@ final class Rfc4648 {
     }
 
     private static boolean base32(byte[] text, int from, int to, byte[] octets, int at) {
-        int pads = padding(text, from, to);
+        int pads = padding(text, from, to, to - from);
         if (pads >= BASE32_SHORTFALL.length || BASE32_SHORTFALL[pads] < 0) {
             return false;
         }

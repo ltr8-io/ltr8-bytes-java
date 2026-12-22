@@ -147,7 +147,8 @@ public final class BytesParser<T> {
         Objects.checkFromIndexSize(offset, count, destination.length);
         if (JdkBase64.decodes(encoding, text, from, to, allowMissingPadding)) {
             return JdkBase64.decode(encoding, text, from, to, count, destination, offset)
-                    ? value.of(destination, offset, offset + count) : refused(text, from, to, refusal);
+                    ? value.of(destination, offset, offset + count)
+                    : hostRefused(text, from, to, destination, offset, value, refusal);
         }
         return Rfc4648.scan(encoding, text, from, to, destination, offset, allowMissingPadding) == Rfc4648.ADMITTED
                 ? value.of(destination, offset, offset + count) : refused(text, from, to, refusal);
@@ -222,7 +223,8 @@ public final class BytesParser<T> {
         Objects.checkFromIndexSize(offset, count, destination.length);
         if (JdkBase64.decodes(encoding, text, from, to, allowMissingPadding)) {
             return JdkBase64.decode(encoding, text, from, to, count, destination, offset)
-                    ? value.of(destination, offset, offset + count) : refused(text, from, to, refusal);
+                    ? value.of(destination, offset, offset + count)
+                    : hostRefused(text, from, to, destination, offset, value, refusal);
         }
         return Rfc4648.admits(encoding, text, from, to, destination, offset)
                 ? value.of(destination, offset, offset + count) : refused(text, from, to, refusal);
@@ -314,7 +316,7 @@ public final class BytesParser<T> {
             try {
                 octets = JdkBase64.decode(encoding, text, from, to);
             } catch (IllegalArgumentException refused) {
-                return refused(text, from, to, refusal);
+                return hostRefused(text, from, to, null, 0, value, refusal);
             }
             return value.of(octets, 0, octets.length);
         }
@@ -334,7 +336,7 @@ public final class BytesParser<T> {
             try {
                 octets = JdkBase64.decode(encoding, text, from, to);
             } catch (IllegalArgumentException refused) {
-                return refused(text, from, to, refusal);
+                return hostRefused(text, from, to, null, 0, value, refusal);
             }
             return value.of(octets, 0, octets.length);
         }
@@ -355,31 +357,59 @@ public final class BytesParser<T> {
     }
 
     private <R> R refused(byte[] text, int from, int to, BytesRefusal<R> refusal) {
-        return refusal == EMPTY ? answeredEmpty() : refused(new Octets(text), from, to, refusal);
+        return refusal == EMPTY ? answeredEmpty() : judged(new Octets(text), from, to, null, 0, null, refusal);
     }
 
     /**
      * What {@code refusal} answers of a text refused, scanned once more for its reason and index, so that one scanner
-     * judges why, whatever found it refused: the scanner, the length or {@link java.util.Base64}, which names neither.
-     * That second read is the slower path a reason and an index cost, and only a caller who asks for them pays it:
-     * {@code tryParse}'s refusal answers the same whatever the reason, and scans none, and {@code isValid} has no
-     * refusal. So {@link BytesRefusal#decoder} is called by no read.
+     * judges why, whatever found it refused: the scanner or the length. That second read is the slower path a reason
+     * and an index cost, and only a caller who asks for them pays it: {@code tryParse}'s refusal answers the same
+     * whatever the reason, and scans none, and {@code isValid} has no refusal. So {@link BytesRefusal#decoder} is
+     * called by no read.
      */
     private <R> R refused(CharSequence text, int from, int to, BytesRefusal<R> refusal) {
+        return judged(text, from, to, null, 0, null, refusal);
+    }
+
+    <R> R hostRefused(byte[] text, int from, int to, byte[] octets, int at, BytesValue<R> value,
+            BytesRefusal<R> refusal) {
+        return refusal == EMPTY ? answeredEmpty() : judged(new Octets(text), from, to, octets, at, value, refusal);
+    }
+
+    /**
+     * {@link #refused(CharSequence, int, int, BytesRefusal)} of a text {@link java.util.Base64} refused, which names
+     * no reason and no index. The library's scan is the authority on the grammar, so where it admits the text, which
+     * no JDK is known to refuse, the text is decoded by that scan, into {@code octets} from {@code at}, or into a new
+     * array where {@code octets} is null, and answered as a text the JDK read. {@code tryParse} takes the JDK's
+     * refusal as it stands, since it reads no refused text again.
+     */
+    <R> R hostRefused(CharSequence text, int from, int to, byte[] octets, int at, BytesValue<R> value,
+            BytesRefusal<R> refusal) {
+        return judged(text, from, to, octets, at, value, refusal);
+    }
+
+    private <R> R judged(CharSequence text, int from, int to, byte[] octets, int at, BytesValue<R> value,
+            BytesRefusal<R> refusal) {
         if (refusal == EMPTY) {
             return answeredEmpty();
         }
         int count = counted(text, from, to);
         Constraint broken = count < 0 ? null : judge(count);
-        return broken != null ? refusal.constraint(text, from, to, broken, count, bound(broken))
-                : report(text, from, to, refusal, Rfc4648.refusal(encoding, text, from, to, allowMissingPadding));
-    }
-
-    private <R> R report(CharSequence text, int from, int to, BytesRefusal<R> refusal, long scanned) {
-        if (scanned == Rfc4648.ADMITTED) {
+        if (broken != null) {
+            return refusal.constraint(text, from, to, broken, count, bound(broken));
+        }
+        long scanned = Rfc4648.refusal(encoding, text, from, to, allowMissingPadding);
+        if (scanned != Rfc4648.ADMITTED) {
+            return refusal.syntax(text, from, to, encoding, Rfc4648.reason(scanned), Rfc4648.index(scanned));
+        }
+        // Only the JDK can refuse a text this scan admits: the scanner and the length read it as this scan does.
+        if (value == null) {
             throw new IllegalStateException("a text the scanner admits was refused as " + encoding.label);
         }
-        return refusal.syntax(text, from, to, encoding, Rfc4648.reason(scanned), Rfc4648.index(scanned));
+        int read = Rfc4648.count(encoding, text, from, to, allowMissingPadding);
+        byte[] into = octets != null ? octets : new byte[read];
+        Rfc4648.scan(encoding, text, from, to, into, at, allowMissingPadding);
+        return value.of(into, at, at + read);
     }
 
     /**

@@ -377,6 +377,42 @@ class MissingPaddingTest {
         }
     }
 
+    /**
+     * A long run of {@code =} is read no further than the option needs: two of them are counted, and the text is read
+     * through only by a {@code parse}, for the count of octets its refusal states, as without the option. Each text
+     * holds 1,000,002 characters, and {@code maxLength(16)} refuses it.
+     */
+    @ParameterizedTest(name = "{0}, allowMissingPadding {1}, {2}")
+    @MethodSource("longRuns")
+    void aLongRunOfPaddingIsNotReadToCountIt(BytesEncoding encoding, boolean allow, String shape, int count,
+            int isValid, int tryParse, int parse) {
+        String text = shape.equals("A and a run of =") ? "A" + "=".repeat(1_000_001) : "A".repeat(1_000_002);
+        BytesParser<byte[]> parser = encoding.parser().allowMissingPadding(allow).maxLength(16).build();
+        Counting counting = new Counting(text);
+        parser.count(counting, 0, text.length());
+        int counted = counting.reads;
+        counting.reads = 0;
+        parser.isValid(counting);
+        int validated = counting.reads;
+        counting.reads = 0;
+        parser.tryParse(counting);
+        int tried = counting.reads;
+        counting.reads = 0;
+        assertThrows(BytesParserException.class, () -> parser.parse(counting));
+        assertEquals(List.of(count, isValid, tryParse, parse), List.of(counted, validated, tried, counting.reads));
+    }
+
+    static Stream<Arguments> longRuns() {
+        List<Arguments> runs = new ArrayList<>();
+        for (BytesEncoding encoding : List.of(BytesEncoding.BASE64, BytesEncoding.BASE64URL)) {
+            runs.add(Arguments.of(encoding, false, "A and a run of =", 0, 0, 0, 1_000_003));
+            runs.add(Arguments.of(encoding, true, "A and a run of =", 2, 2, 2, 1_000_005));
+            runs.add(Arguments.of(encoding, false, "no =", 0, 0, 0, 1_000_003));
+            runs.add(Arguments.of(encoding, true, "no =", 1, 1, 1, 1_000_004));
+        }
+        return runs.stream();
+    }
+
     /** A {@code CharSequence} that counts the characters read from it. */
     private static final class Counting implements CharSequence {
 
