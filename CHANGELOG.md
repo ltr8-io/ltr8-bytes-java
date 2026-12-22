@@ -10,7 +10,8 @@ is this port's own.
   range or octets, as a `CharBuffer` already was. `DECODER` stays in `BytesSyntaxException.Reason`, and
   `BytesRefusal.decoder` stays, so that a caller's code still compiles; no read gives the one or calls the other. The
   second read runs only where a caller asks for the reason and the index: `tryParse` and `isValid` do not run it, and a
-  text the JDK accepts is read once (ltr8-io/ltr8-bytes#54).
+  text the JDK accepts is read once. It costs a refused `parse` about one more read of the text: for 64 KiB, about 41
+  µs where the JDK's refusal alone was 10 µs, on JDK 25 (ltr8-io/ltr8-bytes#54).
 - `BytesParser.Builder.allowMissingPadding(boolean)`, off unless it is set: a parser of base64 or base64url that
   allows missing padding reads a last quantum short of its padding as its padded quantum, `TQ` and `TQ=` as `TQ==`
   and `TWE` as `TWE=`, as RFC 9651 and RFC 7515 write it. A quantum of one character is still refused, for `LENGTH`

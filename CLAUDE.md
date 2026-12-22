@@ -208,15 +208,19 @@ Each is easy to break silently; the test that holds it is named.
 - **A refusal's reason and index are the scanner's, whatever holds the text, and only a caller who asks for them pays
   for a second read.** The JDK names neither, so a text it refuses is read again by `Rfc4648.refusal`, from
   `BytesParser.refused`, where the refusal is not `tryParse`'s; `isValid` uses no JDK. `DECODER` is given by no read and
-  `BytesRefusal.decoder` is called by none; both are kept so that a caller's code compiles. A text the JDK accepts is
-  read once (`ReasonTest.theJdksRefusalIsScannedForItsReasonAndIndex`,
+  `BytesRefusal.decoder` is called by none; both are kept so that a caller's code compiles. Where the scan admits a
+  text the JDK refused, which no JDK is known to do, the scan's verdict stands and the text is read by it, so nothing
+  but a typed refusal is thrown (`JdkPathTest.aTextTheScanAdmitsIsReadByItWhereTheJdkRefusesIt`). A text the JDK
+  accepts is read once (`ReasonTest.theJdksRefusalIsScannedForItsReasonAndIndex`,
   `ReasonTest.theJdksRefusalCountsCodePointsForTheLength`, `ReasonTest.theLengthOfOctetsIsCountedInCodePoints`,
   `MissingPaddingTest.theReasonAndTheIndexDoNotTurnOnWhatHoldsTheText`,
   `MissingPaddingTest.onlyAParseReadsARefusedTextAgain`, `BytesParseAllocationTest`).
 - **`allowMissingPadding` acts on the length alone**: in `Rfc4648.lengthRefuses`, in `Rfc4648.shortCount` and in the
   texts `JdkBase64.decodes`. The scanners read a short last quantum wherever the length admitted one, so a text of
   whole quanta is read the same with the option or without it, and off, a text is refused as `BytesEncoding` refuses
-  it. `build()` refuses it for base32 and base16 (`MissingPaddingTest`, `InputAgreementTest`).
+  it. `build()` refuses it for base32 and base16 (`MissingPaddingTest`, `InputAgreementTest`). It counts two `=` at
+  most, so that a long run of them is read only where a refusal's count of code points reads the text
+  (`MissingPaddingTest.aLongRunOfPaddingIsNotReadToCountIt`).
 - **A refusal's reason and index are the contract**, the index into the caller's sequence, in its own units, never into
   a copy or a range (`ReasonTest`, `CharSequenceInputTest.aRangeIsReadAsTheTextItHoldsAndARefusalIndexesTheBuffer`).
 - **Non-canonical trailing bits are read, and written canonical** (RFC 4648 §3.5 lets a decoder refuse them;

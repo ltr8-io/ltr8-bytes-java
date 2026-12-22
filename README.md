@@ -123,7 +123,9 @@ quantum it stands for: two characters and one `=` or none, or three and none.
 BytesParser<byte[]> jws = BytesEncoding.BASE64URL.parser().allowMissingPadding(true).build();
 jws.parse("eyJhbGciOiJIUzI1NiJ9");                  // {"alg":"HS256"}, padded or not
 jws.parse("TQ");                                    // the octet 4d, as TQ== is
-int count = jws.count(text, from, to);              // the octets, counted under the option
+String field = ":eyJhbGciOiJIUzI1NiJ9:";
+byte[] octets = new byte[jws.count(field, 1, field.length() - 1)];  // 15, counted under the option
+jws.parse(field, 1, field.length() - 1, octets, 0);
 ```
 
 | Text | Without the option | With it |
@@ -368,12 +370,12 @@ the JDK where it is faster, and this library's own scanner and writer elsewhere:
   64 or more, are decoded by the JDK, which accepts exactly what the scanner does. Below those lengths the copy the JDK
   needs costs what it saves, and any other `CharSequence` would be copied one `charAt` at a time, which costs what the
   scan does; those are scanned. The JDK names no reason and no index where it refuses, so a `parse` of a text it refuses
-  reads the text again with the scanner, and a `tryParse` answers empty without that read (measured below). Under
-  `allowMissingPadding` the JDK is handed a text whose last quantum is short and has no `=`, which it reads as the
-  scanner does; one that ends in one `=` of two, which it refuses, is scanned. A `parse` returns the array the JDK
-  decodes into; a parse into the caller's array is decoded into it where the octets are all of it, unless the text is a
-  range of octets, and is otherwise copied across, so an array of exactly `count` octets is the fastest to give. With
-  room after the octets, a whole `String` of 24 to 44 characters is slower than its scan would be.
+  reads the text again with the scanner, and a `tryParse` answers empty without that read (see the table of refusals
+  below). Under `allowMissingPadding` the JDK is handed a text whose last quantum is short and has no `=`, which it
+  reads as the scanner does; one that ends in one `=` of two, which it refuses, is scanned. A `parse` returns the array
+  the JDK decodes into; a parse into the caller's array is decoded into it where the octets are all of it, unless the
+  text is a range of octets, and is otherwise copied across, so an array of exactly `count` octets is the fastest to
+  give. With room after the octets, a whole `String` of 24 to 44 characters is slower than its scan would be.
 - **`isValid`** always scans: it builds no array and no exception, so it allocates nothing. Octets are scanned a
   quantum at a time.
 - **Base32 and base16 are always scanned**: the JDK has no base32, and `HexFormat.parseHex` is a `charAt` loop like
@@ -423,6 +425,24 @@ read from within a larger `String` or array:
 | the JDK: `HexFormat.of().formatHex(byte[])` | 758 | 2,634 | 2,802 | 3,280 |
 
 At 16 octets (24 characters) the figures move by a third between JVMs.
+
+A refused text costs a `parse` a second read, where the JDK refused it, and costs `tryParse` and `isValid` nothing
+more. Microseconds a call for base64 of 64 KiB and of 12 MiB, the `$` that refuses it six characters before its end
+or as its first. Each call was measured in a JVM of its own, so that no other holder shaped what the JIT compiled:
+2 s of warm-up, then the median of 9 runs of 250 ms, in two JVMs, JDK 25.0.2, Apple M3 Max. The text accepted is
+there to compare:
+
+| | 64 KiB, `String` | `StringBuilder` | octets | 12 MiB, `String` | `StringBuilder` | octets |
+|---|---|---|---|---|---|---|
+| `parse`, accepted | 9.2-9.7 | 11.5-11.7 | 7.0-7.1 | 8,172-8,315 | 8,519-8,722 | 7,432-7,706 |
+| `parse`, refused at the end | 40-42 | 42-43 | 39-40 | 17,719-18,153 | 18,306-18,508 | 17,873-18,608 |
+| `parse`, refused at the start | 3.3-3.4 | 6.2 | 3.2-3.5 | 376-396 | 809-845 | 399-413 |
+| `tryParse`, refused at the end | 9.9-10.1 | 12.0 | 7.5 | 7,194-7,370 | 7,799-8,038 | 6,784-7,076 |
+| `isValid`, refused at the end | 29.7-30.1 | 29.5-29.8 | 16.3-16.4 | 10,182-10,375 | 10,230-10,574 | 4,416-4,577 |
+
+A `parse` refused at the end costs about 31 µs more for 64 KiB, and about 10 ms more for 12 MiB, than the JDK's
+refusal alone: about one more read of the text, by the scan an `isValid` makes. A parser that allows missing padding
+reads an unpadded text the JDK decodes at the speed of the padded one (9.4 µs at 64 KiB, 8,076-8,503 µs at 12 MiB).
 
 ## Building
 
