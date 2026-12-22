@@ -209,7 +209,13 @@ class JdkPathTest {
     /**
      * Where {@link java.util.Base64} refuses a text the library's scan admits, which no JDK is known to do, the scan's
      * verdict stands and the text is read by it. The parser's handler of the JDK's refusal is called here as the
-     * catch of the JDK's exception calls it, for every holder, into a new array and into the caller's.
+     * catch of the JDK's exception calls it, for every holder, into a new array and into the caller's from an offset
+     * that is not 0, through a value that holds the array, the range and the octets it is handed.
+     *
+     * <p>No real text reaches the handler's four callers in {@link BytesParser} with a text the scan admits: the JDK
+     * refuses none, and a seam that made it refuse would put a field and a branch on every ordinary read. Those
+     * callers pass the destination and the value function, so this test does not hold that they pass them; every test
+     * of a text the JDK refuses goes through all four, and holds what they pass for a refusal.
      */
     @ParameterizedTest
     @EnumSource(value = BytesEncoding.class, names = {"BASE64", "BASE64URL"})
@@ -217,6 +223,7 @@ class JdkPathTest {
         byte[] octets = new byte[47];
         new Random(54).nextBytes(octets);
         String padded = encoding.text(octets);
+        BytesValue<Handed> handed = (array, from, to) -> new Handed(array, from, to, Arrays.copyOfRange(array, from, to));
         for (BytesParser<byte[]> parser : List.of(encoding.parser().build(),
                 encoding.parser().allowMissingPadding(true).build())) {
             List<String> texts = parser.allowMissingPadding() ? List.of(padded, padded.replace("=", "")) : List.of(padded);
@@ -224,26 +231,45 @@ class JdkPathTest {
                 String buffer = "xy" + text + "z";
                 int from = 2;
                 int to = from + text.length();
-                for (CharSequence held : List.of(buffer, new StringBuilder(buffer), CharBuffer.wrap(buffer))) {
-                    assertArrayEquals(octets, parser.hostRefused(held, from, to, null, 0, BytesValue.octets(),
-                            BytesRefusal.throwing()), text);
-                    byte[] into = new byte[octets.length + 5];
-                    assertSame(into, parser.hostRefused(held, from, to, into, 3, BytesValue.octets(),
-                            BytesRefusal.throwing()));
-                    assertArrayEquals(octets, Arrays.copyOfRange(into, 3, 3 + octets.length));
-                    assertEquals(0, into[0] | into[1] | into[2] | into[octets.length + 3] | into[octets.length + 4]);
-                }
                 byte[] ascii = buffer.getBytes(StandardCharsets.US_ASCII);
-                assertArrayEquals(octets, parser.hostRefused(ascii, from, to, null, 0, BytesValue.octets(),
-                        BytesRefusal.throwing()));
-                byte[] into = new byte[octets.length + 1];
-                parser.hostRefused(ascii, from, to, into, 1, BytesValue.octets(), BytesRefusal.throwing());
-                assertArrayEquals(octets, Arrays.copyOfRange(into, 1, into.length));
+                List<Supplier<Handed>> fresh = new ArrayList<>();
+                for (CharSequence held : List.of(buffer, new StringBuilder(buffer), CharBuffer.wrap(buffer))) {
+                    fresh.add(() -> parser.hostRefused(held, from, to, null, 0, handed, BytesRefusal.throwing()));
+                }
+                fresh.add(() -> parser.hostRefused(ascii, from, to, null, 0, handed, BytesRefusal.throwing()));
+                for (Supplier<Handed> read : fresh) {
+                    Handed value = read.get();
+                    assertEquals(List.of(0, octets.length, octets.length), List.of(value.from, value.to,
+                            value.array.length), text);
+                    assertArrayEquals(octets, value.octets, text);
+                }
+                List<byte[]> intos = new ArrayList<>();
+                List<Supplier<Handed>> into = new ArrayList<>();
+                for (CharSequence held : List.of(buffer, new StringBuilder(buffer), CharBuffer.wrap(buffer))) {
+                    byte[] destination = new byte[octets.length + 5];
+                    intos.add(destination);
+                    into.add(() -> parser.hostRefused(held, from, to, destination, 3, handed, BytesRefusal.throwing()));
+                }
+                byte[] destination = new byte[octets.length + 5];
+                intos.add(destination);
+                into.add(() -> parser.hostRefused(ascii, from, to, destination, 3, handed, BytesRefusal.throwing()));
+                for (int i = 0; i < into.size(); i++) {
+                    Handed value = into.get(i).get();
+                    byte[] array = intos.get(i);
+                    assertSame(array, value.array, text);
+                    assertEquals(List.of(3, 3 + octets.length), List.of(value.from, value.to), text);
+                    assertArrayEquals(octets, value.octets, text);
+                    assertEquals(0, array[0] | array[1] | array[2] | array[octets.length + 3] | array[octets.length + 4]);
+                }
             }
             String refused = padded.substring(0, 30) + "$" + padded.substring(31);
             BytesSyntaxException e = assertThrows(BytesSyntaxException.class, () -> parser.hostRefused(refused, 0,
-                    refused.length(), null, 0, BytesValue.octets(), BytesRefusal.throwing()));
+                    refused.length(), null, 0, handed, BytesRefusal.throwing()));
             assertEquals(List.of(BytesSyntaxException.Reason.CHARACTER, 30), List.of(e.reason(), e.index()));
         }
+    }
+
+    /** What a value function was handed: the array, the range, and a copy of the octets in the range then. */
+    private record Handed(byte[] array, int from, int to, byte[] octets) {
     }
 }
