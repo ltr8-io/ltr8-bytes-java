@@ -1,32 +1,23 @@
 package io.ltr8.bytes;
 
 /**
- * Makes the value of the octets a parse admits: given to a parser's builder ({@link BytesParser.Builder#reading}) in
- * place of {@link #octets()}, so that the caller decides what a parse answers. A parse calls it once for a text it
- * admits, after the octets are written and the options are judged, and never for a text it refuses.
+ * Makes the value of the octets a read admits: given at the read ({@link BytesFormat#readValue}), so that the caller
+ * decides what that read answers while the format's options and refusals stay the same. A read calls it once for a
+ * text it admits, after the octets are written and the options are judged, and never for a text it refuses.
  *
  * <p>It is handed the octets and not the text: the octets are the value of a text, whose spelling the caller already
- * holds. It is handed the array and the range, so that a function capturing nothing serves every call. What a parse
- * allocates is in the README's table of what a parse allocates.
+ * holds. It is handed the array and the range, so that a function capturing nothing serves every call, and a format's
+ * write of the same array and range, {@link BytesFormat#write(StringBuilder, byte[], int, int)}, writes them back.
  *
- * @param <T> the value the parse returns
+ * @param <T> the value the read returns
  */
 @FunctionalInterface
 public interface BytesValue<T> {
 
     /**
-     * The value of the octets {@code octets} holds over {@code [from, to)}. A parse into the caller's array hands it
-     * that array, the octets written from the offset given, so that {@code to} is the index after the last of them;
-     * every other parse hands it a new array of the octets alone, from 0, which is the caller's to keep. What it
-     * returns, null included, is the parse's result, and a {@code tryParse} answers a null empty.
+     * The value of the octets {@code octets} holds over {@code [from, to)}: a new array of the octets alone, from 0,
+     * which is the caller's to keep. What it returns, null included, is the read's result, and a {@code tryReadValue}
+     * answers a null empty.
      */
     T of(byte[] octets, int from, int to);
-
-    /**
-     * The value of a parser built without {@link BytesParser.Builder#reading}: the array the octets are in. That is a
-     * new array of exactly the octets, but from a parse into the caller's array, which answers that array.
-     */
-    static BytesValue<byte[]> octets() {
-        return (octets, from, to) -> octets;
-    }
 }

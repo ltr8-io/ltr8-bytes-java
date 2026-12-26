@@ -63,7 +63,7 @@ public final class BytesSyntaxException extends BytesParserException {
         /**
          * Given by no read of this library. A text that {@link java.util.Base64} refuses is read again by the library
          * for one of the other four reasons and its index. The constant is kept so that a caller's switch over the
-         * reasons that names it still compiles, and {@link BytesRefusal#decoder} beside it; its index is -1.
+         * reasons that names it still compiles; its index is -1.
          */
         DECODER
     }

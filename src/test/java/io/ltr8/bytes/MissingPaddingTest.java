@@ -54,8 +54,8 @@ class MissingPaddingTest {
         }
     }
 
-    private static BytesParser<byte[]> lenient(BytesEncoding encoding) {
-        return encoding.parser().allowMissingPadding(true).build();
+    private static BytesFormat lenient(BytesEncoding encoding) {
+        return Formats.builder(encoding).allowMissingPadding(true).build();
     }
 
     /**
@@ -84,12 +84,12 @@ class MissingPaddingTest {
     @MethodSource("theIssuesCases")
     void theIssuesCasesAreAnsweredAsItProposes(BytesEncoding encoding, String text, Outcome without, Outcome with,
             String written) {
-        assertEveryEntryPoint(encoding.parser().build(), text, without);
-        assertEveryEntryPoint(encoding.parser().allowMissingPadding(false).build(), text, without);
-        assertEquals(without, outcome(() -> encoding.parse(text)), text);
+        assertEveryEntryPoint(Formats.builder(encoding).build(), text, without);
+        assertEveryEntryPoint(Formats.builder(encoding).allowMissingPadding(false).build(), text, without);
+        assertEquals(without, outcome(() -> Formats.of(encoding).readBytes(text)), text);
         assertEveryEntryPoint(lenient(encoding), text, with);
         if (written != null) {
-            assertEquals(written, encoding.text(lenient(encoding).parse(text)));
+            assertEquals(written, Formats.text(encoding, lenient(encoding).readBytes(text)));
         }
     }
 
@@ -104,15 +104,16 @@ class MissingPaddingTest {
     @EnumSource(value = BytesEncoding.class, names = {"BASE64", "BASE64URL"})
     void everyShortTextReadsAsItsLastQuantumPadded(BytesEncoding encoding) {
         String[] symbols = {"A", "Q", "=", "$", "é", "\uD83D\uDE00"};
-        BytesParser<byte[]> lenient = lenient(encoding);
-        BytesParser<byte[]> strict = encoding.parser().build();
+        BytesFormat lenient = lenient(encoding);
+        BytesFormat strict = Formats.builder(encoding).build();
         int asked = 0;
         for (String filler : new String[] {"", "A".repeat(20), "A".repeat(24), "A".repeat(60), "A".repeat(64)}) {
             int longest = filler.isEmpty() ? 5 : 4;
             for (String tail : texts(symbols, longest)) {
                 for (String text : filler.isEmpty() ? List.of(tail) : List.of(filler + tail, tail + filler)) {
                     assertEveryEntryPoint(lenient, text, padded(encoding, text));
-                    assertEveryEntryPoint(strict, text, outcome(() -> encoding.parse(CharBuffer.wrap(text))));
+                    assertEveryEntryPoint(strict, text,
+                            outcome(() -> Formats.of(encoding).readBytes(CharBuffer.wrap(text))));
                     asked++;
                 }
             }
@@ -131,7 +132,7 @@ class MissingPaddingTest {
             return Outcome.refused(LENGTH, -1);
         }
         String completed = text + "=".repeat((4 - characters % 4) % 4);
-        Outcome read = outcome(() -> encoding.parse(CharBuffer.wrap(completed)));
+        Outcome read = outcome(() -> Formats.of(encoding).readBytes(CharBuffer.wrap(completed)));
         assertTrue(read.index < text.length(), () -> "refused within the padding added to " + text);
         if (read.admitted()) {
             Base64.Decoder jdk = encoding == BytesEncoding.BASE64 ? Base64.getDecoder() : Base64.getUrlDecoder();
@@ -193,54 +194,67 @@ class MissingPaddingTest {
             int index) {
         Outcome expected = reason == null ? Outcome.read(HexFormat.of().formatHex(new byte[46]))
                 : Outcome.refused(reason, index);
-        assertEveryEntryPoint(encoding.parser().build(), text, expected);
+        assertEveryEntryPoint(Formats.builder(encoding).build(), text, expected);
         assertEveryEntryPoint(lenient(encoding), text, expected);
-        assertEquals(expected, outcome(() -> encoding.parse(text)));
-        assertEquals(expected, outcome(() -> encoding.parse(new StringBuilder(text))));
-        assertEquals(expected, outcome(() -> encoding.parse(CharBuffer.wrap(text))));
+        assertEquals(expected, outcome(() -> Formats.of(encoding).readBytes(text)));
+        assertEquals(expected, outcome(() -> Formats.of(encoding).readBytes(new StringBuilder(text))));
+        assertEquals(expected, outcome(() -> Formats.of(encoding).readBytes(CharBuffer.wrap(text))));
     }
 
     /**
      * Every entry point of {@code parser} over every holder of {@code text}: a {@code String}, a {@code StringBuilder}
      * and a {@code CharBuffer}, each whole and as a range of a larger buffer, and its UTF-8 octets where it has them,
-     * whole and ranged; {@code parse}, {@code tryParse}, {@code isValid}, the parse into the caller's array, sized by
+     * whole and ranged; {@code readBytes}, {@code tryReadBytes}, {@code isValid}, the read into the caller's array, sized by
      * the parser's {@code count}, and a parser whose refusal is the caller's.
      */
-    private static void assertEveryEntryPoint(BytesParser<byte[]> parser, String text, Outcome expected) {
+    private static void assertEveryEntryPoint(BytesFormat parser, String text, Outcome expected) {
         String before = "x=";
         String buffer = before + text + "=A";
         int from = before.length();
         int to = from + text.length();
         boolean admitted = expected.admitted();
-        BytesParser<Integer> ending = Readings.ending(parser);
-        BytesParser<String> recording = Readings.reading(parser, (octets, start, end) -> "read",
-                BytesRefusal.of((sequence, start, end, encoding, reason, index) -> reason + " " + index,
-                        (sequence, start, end, constraint, count, bound) -> constraint + " " + count));
+        String[] told = {null};
+        BytesFormat recording = Readings.refusing(parser, new ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence sequence, int start, int end, BytesEncoding encoding,
+                    Reason reason, int index) {
+                told[0] = reason + " " + index;
+                return Readings.ANSWERED;
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence sequence, int start, int end, Constraint constraint,
+                    int count, long bound) {
+                told[0] = constraint + " " + count;
+                return Readings.ANSWERED;
+            }
+        });
+        BytesValue<String> read = (octets, start, end) -> "read";
         for (CharSequence whole : List.<CharSequence>of(text, new StringBuilder(text), CharBuffer.wrap(text))) {
-            assertEquals(expected, outcome(() -> parser.parse(whole)), () -> describe(parser, whole, text));
-            assertEquals(admitted, parser.tryParse(whole).isPresent(), text);
+            assertEquals(expected, outcome(() -> parser.readBytes(whole)), () -> describe(parser, whole, text));
+            assertEquals(admitted, parser.tryReadBytes(whole).isPresent(), text);
             assertEquals(admitted, parser.isValid(whole), text);
         }
         for (CharSequence ranged : List.<CharSequence>of(buffer, new StringBuilder(buffer), CharBuffer.wrap(buffer))) {
             Outcome shifted = expected.shifted(from);
-            assertEquals(shifted, outcome(() -> parser.parse(ranged, from, to)), () -> describe(parser, ranged, text));
-            assertEquals(admitted, parser.tryParse(ranged, from, to).isPresent(), text);
+            assertEquals(shifted, outcome(() -> parser.readBytes(ranged, from, to)), () -> describe(parser, ranged, text));
+            assertEquals(admitted, parser.tryReadBytes(ranged, from, to).isPresent(), text);
             assertEquals(admitted, parser.isValid(ranged, from, to), text);
             int count = parser.count(ranged, from, to);
             if (admitted) {
                 assertEquals(expected.octets.length() / 2, count, text);
                 byte[] destination = new byte[count + 3];
-                assertEquals(3 + count, ending.parse(ranged, from, to, destination, 3), text);
+                assertEquals(3 + count, parser.read(destination, 3, ranged, from, to), text);
                 assertEquals(expected.octets, HexFormat.of().formatHex(destination, 3, destination.length), text);
             } else {
                 byte[] destination = new byte[Math.max(count, 0) + 3];
                 assertEquals(shifted, outcome(() -> {
-                    ending.parse(ranged, from, to, destination, 3);
+                    parser.read(destination, 3, ranged, from, to);
                     return new byte[0];
                 }), text);
             }
             assertEquals(admitted ? "read" : shifted.reason + " " + shifted.index,
-                    recording.parse(ranged, from, to), text);
+                    answer(() -> recording.readValue(ranged, from, to, read), told), text);
         }
         if (StandardCharsets.UTF_8.newEncoder().canEncode(text)) {
             byte[] octets = text.getBytes(StandardCharsets.UTF_8);
@@ -249,25 +263,37 @@ class MissingPaddingTest {
             int octetsTo = octetsFrom + octets.length;
             Outcome ofOctets = expected.index < 0 ? expected : Outcome.refused(expected.reason,
                     text.substring(0, expected.index).getBytes(StandardCharsets.UTF_8).length);
-            assertEquals(ofOctets, outcome(() -> parser.parse(octets, 0, octets.length)), text);
-            assertEquals(ofOctets.shifted(octetsFrom), outcome(() -> parser.parse(octetsBuffer, octetsFrom, octetsTo)),
+            assertEquals(ofOctets, outcome(() -> parser.readBytes(octets, 0, octets.length)), text);
+            assertEquals(ofOctets.shifted(octetsFrom), outcome(() -> parser.readBytes(octetsBuffer, octetsFrom, octetsTo)),
                     text);
-            assertEquals(admitted, parser.tryParse(octets, 0, octets.length).isPresent(), text);
+            assertEquals(admitted, parser.tryReadBytes(octets, 0, octets.length).isPresent(), text);
             assertEquals(admitted, parser.isValid(octetsBuffer, octetsFrom, octetsTo), text);
             int count = parser.count(octetsBuffer, octetsFrom, octetsTo);
             if (admitted) {
                 assertEquals(count, parser.count(text, 0, text.length()), text);
                 byte[] destination = new byte[count];
-                assertEquals(count, ending.parse(octetsBuffer, octetsFrom, octetsTo, destination, 0), text);
+                assertEquals(count, parser.read(destination, 0, octetsBuffer, octetsFrom, octetsTo), text);
                 assertEquals(expected.octets, HexFormat.of().formatHex(destination), text);
             }
             Outcome shifted = ofOctets.shifted(octetsFrom);
             assertEquals(admitted ? "read" : shifted.reason + " " + shifted.index,
-                    recording.parse(octetsBuffer, octetsFrom, octetsTo), text);
+                    answer(() -> recording.readValue(octetsBuffer, octetsFrom, octetsTo, read), told), text);
         }
     }
 
-    private static String describe(BytesParser<?> parser, CharSequence holder, String text) {
+    /** What {@code read} answers, or what its refusal recorded in {@code told} where it refused. */
+    private static String answer(Supplier<String> read, String[] told) {
+        try {
+            return read.get();
+        } catch (RuntimeException e) {
+            if (e != Readings.ANSWERED) {
+                throw e;
+            }
+            return told[0];
+        }
+    }
+
+    private static String describe(BytesFormat parser, CharSequence holder, String text) {
         return parser.encoding() + (parser.allowMissingPadding() ? " allowing missing padding, " : ", ")
                 + holder.getClass().getSimpleName() + " \"" + text + "\"";
     }
@@ -286,22 +312,22 @@ class MissingPaddingTest {
     /** The options count the octets from the text's code points less the {@code =} that end it, as without it. */
     @Test
     void theOptionsCountTheOctetsAsWithoutTheOption() {
-        BytesParser<byte[]> one = BytesEncoding.BASE64.parser().allowMissingPadding(true).length(1).build();
-        assertEquals("4d", HexFormat.of().formatHex(one.parse("TQ")));
-        assertEquals("4d", HexFormat.of().formatHex(one.parse("TQ=")));
-        assertConstraint(Constraint.LENGTH, 2, () -> one.parse("TWE"));
-        assertConstraint(Constraint.LENGTH, 3, () -> one.parse("TWFuT"));
+        BytesFormat one = Formats.builder(BytesEncoding.BASE64).allowMissingPadding(true).length(1).build();
+        assertEquals("4d", HexFormat.of().formatHex(one.readBytes("TQ")));
+        assertEquals("4d", HexFormat.of().formatHex(one.readBytes("TQ=")));
+        assertConstraint(Constraint.LENGTH, 2, () -> one.readBytes("TWE"));
+        assertConstraint(Constraint.LENGTH, 3, () -> one.readBytes("TWFuT"));
         assertFalse(one.isValid("TWE"));
-        assertTrue(one.tryParse("TWE").isEmpty());
-        BytesParser<byte[]> three = BytesEncoding.BASE64.parser().allowMissingPadding(true).length(3).build();
-        assertEquals(LENGTH, assertThrows(BytesSyntaxException.class, () -> three.parse("TWFuT")).reason());
-        assertEquals(PADDING, assertThrows(BytesSyntaxException.class, () -> three.parse("TWFuT=")).reason());
-        BytesParser<byte[]> two = BytesEncoding.BASE64.parser().allowMissingPadding(true).minLength(2).build();
-        assertConstraint(Constraint.MIN_LENGTH, 1, () -> two.parse("TQ="));
-        assertEquals("4d61", HexFormat.of().formatHex(two.parse("TWE")));
-        BytesParser<byte[]> most = BytesEncoding.BASE64URL.parser().allowMissingPadding(true).maxLength(4).build();
-        assertConstraint(Constraint.MAX_LENGTH, 5, () -> most.parse("TWFuTWE"));
-        assertEquals("4d616e4d", HexFormat.of().formatHex(most.parse("TWFuTQ")));
+        assertTrue(one.tryReadBytes("TWE").isEmpty());
+        BytesFormat three = Formats.builder(BytesEncoding.BASE64).allowMissingPadding(true).length(3).build();
+        assertEquals(LENGTH, assertThrows(BytesSyntaxException.class, () -> three.readBytes("TWFuT")).reason());
+        assertEquals(PADDING, assertThrows(BytesSyntaxException.class, () -> three.readBytes("TWFuT=")).reason());
+        BytesFormat two = Formats.builder(BytesEncoding.BASE64).allowMissingPadding(true).minLength(2).build();
+        assertConstraint(Constraint.MIN_LENGTH, 1, () -> two.readBytes("TQ="));
+        assertEquals("4d61", HexFormat.of().formatHex(two.readBytes("TWE")));
+        BytesFormat most = Formats.builder(BytesEncoding.BASE64URL).allowMissingPadding(true).maxLength(4).build();
+        assertConstraint(Constraint.MAX_LENGTH, 5, () -> most.readBytes("TWFuTWE"));
+        assertEquals("4d616e4d", HexFormat.of().formatHex(most.readBytes("TWFuTQ")));
     }
 
     private static void assertConstraint(Constraint constraint, int count, Runnable parse) {
@@ -312,12 +338,12 @@ class MissingPaddingTest {
 
     @Test
     void theCountOfAParserIsTheEncodingsButUnderTheOption() {
-        BytesParser<byte[]> lenient = lenient(BytesEncoding.BASE64);
+        BytesFormat lenient = lenient(BytesEncoding.BASE64);
         for (String text : List.of("", "TWFu", "TQ==", "TWE=", "T$==", "TWFu====", "TW=A")) {
             assertEquals(BytesEncoding.BASE64.count(text, 0, text.length()), lenient.count(text, 0, text.length()),
                     text);
             assertEquals(BytesEncoding.BASE64.count(text, 0, text.length()),
-                    BytesEncoding.BASE64.parser().build().count(text, 0, text.length()), text);
+                    Formats.builder(BytesEncoding.BASE64).build().count(text, 0, text.length()), text);
         }
         assertEquals(1, lenient.count("TQ", 0, 2));
         assertEquals(1, lenient.count("<TQ=>", 1, 4));
@@ -328,7 +354,7 @@ class MissingPaddingTest {
         assertEquals(-1, lenient.count("TWFuT=", 0, 6));
         assertEquals(2, lenient.count("TQ===", 0, 5), "a count is not a verdict");
         assertEquals(1, lenient.count("TQ".getBytes(StandardCharsets.US_ASCII), 0, 2));
-        assertEquals(-1, BytesEncoding.BASE64.parser().build().count("TQ", 0, 2));
+        assertEquals(-1, Formats.builder(BytesEncoding.BASE64).build().count("TQ", 0, 2));
         assertEquals(-1, BytesEncoding.BASE64.count("TQ", 0, 2));
         assertThrows(IndexOutOfBoundsException.class, () -> lenient.count("TQ", 1, 3));
         assertThrows(NullPointerException.class, () -> lenient.count((CharSequence) null, 0, 0));
@@ -337,18 +363,18 @@ class MissingPaddingTest {
     @Test
     void theOptionIsOffUnlessSetAndIsBase64sAlone() {
         for (BytesEncoding encoding : BytesEncoding.values()) {
-            assertFalse(encoding.parser().build().allowMissingPadding());
+            assertFalse(Formats.builder(encoding).build().allowMissingPadding());
             assertFalse(ConfigurableParserTest.readyMade(encoding).allowMissingPadding());
-            assertFalse(encoding.parser().allowMissingPadding(false).build().allowMissingPadding());
+            assertFalse(Formats.builder(encoding).allowMissingPadding(false).build().allowMissingPadding());
             if (encoding.quantum == 4) {
                 assertTrue(lenient(encoding).allowMissingPadding());
-                assertTrue(encoding.parser().allowMissingPadding(true).reading(Readings.END, BytesRefusal.throwing())
-                        .build().allowMissingPadding(), "reading keeps the option");
-                assertFalse(encoding.parser().allowMissingPadding(true).allowMissingPadding(false).build()
+                assertTrue(Formats.builder(encoding).allowMissingPadding(true).readRefusal(ReadRefusal.throwing())
+                        .build().allowMissingPadding(), "a refusal given keeps the option");
+                assertFalse(Formats.builder(encoding).allowMissingPadding(true).allowMissingPadding(false).build()
                         .allowMissingPadding(), "the option given twice is the second");
             } else {
                 IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                        () -> encoding.parser().allowMissingPadding(true).build());
+                        () -> Formats.builder(encoding).allowMissingPadding(true).build());
                 assertEquals("allowMissingPadding is an option of base64 and base64url, and " + encoding.label
                         + " does not take it", refused.getMessage());
             }
@@ -358,21 +384,21 @@ class MissingPaddingTest {
     /**
      * A text the JDK decodes is read once; a text it refuses is read again for its reason and index by a
      * {@code parse}, and by nothing else. A sequence that counts its reads stands for the scanned text here, since a
-     * {@code String} cannot be counted: {@code tryParse} and {@code isValid} read a refused text once, to the fault,
+     * {@code String} cannot be counted: {@code tryReadBytes} and {@code isValid} read a refused text once, to the fault,
      * and {@code parse} reads it again.
      */
     @Test
     void onlyAParseReadsARefusedTextAgain() {
-        for (BytesParser<byte[]> parser : List.of(BytesParser.BASE64, lenient(BytesEncoding.BASE64))) {
+        for (BytesFormat parser : List.of(Formats.of(BytesEncoding.BASE64), lenient(BytesEncoding.BASE64))) {
             String text = "TWFu".repeat(250) + "TW$u";
             Counting counting = new Counting(text);
-            assertTrue(parser.tryParse(counting).isEmpty());
+            assertTrue(parser.tryReadBytes(counting).isEmpty());
             assertTrue(counting.reads <= text.length(), counting.reads + " reads");
             counting.reads = 0;
             assertFalse(parser.isValid(counting));
             assertTrue(counting.reads <= text.length(), counting.reads + " reads");
             counting.reads = 0;
-            assertThrows(BytesSyntaxException.class, () -> parser.parse(counting));
+            assertThrows(BytesSyntaxException.class, () -> parser.readBytes(counting));
             assertTrue(counting.reads > 2 * text.length(), counting.reads + " reads");
         }
     }
@@ -387,7 +413,7 @@ class MissingPaddingTest {
     void aLongRunOfPaddingIsNotReadToCountIt(BytesEncoding encoding, boolean allow, String shape, int count,
             int isValid, int tryParse, int parse) {
         String text = shape.equals("A and a run of =") ? "A" + "=".repeat(1_000_001) : "A".repeat(1_000_002);
-        BytesParser<byte[]> parser = encoding.parser().allowMissingPadding(allow).maxLength(16).build();
+        BytesFormat parser = Formats.builder(encoding).allowMissingPadding(allow).maxLength(16).build();
         Counting counting = new Counting(text);
         parser.count(counting, 0, text.length());
         int counted = counting.reads;
@@ -395,10 +421,10 @@ class MissingPaddingTest {
         parser.isValid(counting);
         int validated = counting.reads;
         counting.reads = 0;
-        parser.tryParse(counting);
+        parser.tryReadBytes(counting);
         int tried = counting.reads;
         counting.reads = 0;
-        assertThrows(BytesParserException.class, () -> parser.parse(counting));
+        assertThrows(BytesParserException.class, () -> parser.readBytes(counting));
         assertEquals(List.of(count, isValid, tryParse, parse), List.of(counted, validated, tried, counting.reads));
     }
 

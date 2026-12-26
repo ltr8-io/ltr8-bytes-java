@@ -66,12 +66,12 @@ class LengthBoundTest {
         }
     }
 
-    private static void refused(BytesParser<byte[]> parser, CharSequence text, int count) {
+    private static void refused(BytesFormat parser, CharSequence text, int count) {
         assertFalse(parser.isValid(text));
-        assertTrue(parser.tryParse(text).isEmpty());
-        refused(count, assertThrows(BytesConstraintException.class, () -> parser.parse(text)));
+        assertTrue(parser.tryReadBytes(text).isEmpty());
+        refused(count, assertThrows(BytesConstraintException.class, () -> parser.readBytes(text)));
         refused(count, assertThrows(BytesConstraintException.class,
-                () -> parser.parse(text, 0, text.length(), new byte[0], 0)));
+                () -> parser.read(new byte[0], 0, text, 0, text.length())));
     }
 
     private static void refused(int count, BytesConstraintException refused) {
@@ -86,47 +86,47 @@ class LengthBoundTest {
         byte[] most = new Zeros(encoding, DEFAULT).octets();
         String text = new String(most, StandardCharsets.ISO_8859_1);
         byte[] zeros = new byte[DEFAULT];
-        assertArrayEquals(zeros, encoding.parse(text));
-        assertTrue(encoding.isValid(text));
-        assertArrayEquals(zeros, encoding.tryParse(text).orElseThrow());
-        assertArrayEquals(zeros, encoding.parse(most, 0, most.length));
-        assertTrue(encoding.isValid(most, 0, most.length));
+        assertArrayEquals(zeros, Formats.of(encoding).readBytes(text));
+        assertTrue(Formats.of(encoding).isValid(text));
+        assertArrayEquals(zeros, Formats.of(encoding).tryReadBytes(text).orElseThrow());
+        assertArrayEquals(zeros, Formats.of(encoding).readBytes(most, 0, most.length));
+        assertTrue(Formats.of(encoding).isValid(most, 0, most.length));
         byte[] destination = new byte[DEFAULT];
-        BytesParser<Integer> ending = Readings.ending(encoding);
-        assertEquals(DEFAULT, ending.parse(text, 0, text.length(), destination, 0));
-        assertEquals(DEFAULT, ending.parse(most, 0, most.length, destination, 0));
+        BytesFormat ending = Formats.of(encoding);
+        assertEquals(DEFAULT, ending.read(destination, 0, text, 0, text.length()));
+        assertEquals(DEFAULT, ending.read(destination, 0, most, 0, most.length));
 
         byte[] more = new Zeros(encoding, DEFAULT + 1).octets();
         String longer = new String(more, StandardCharsets.ISO_8859_1);
-        refused(DEFAULT + 1, assertThrows(BytesConstraintException.class, () -> encoding.parse(longer)));
-        assertFalse(encoding.isValid(longer));
-        assertTrue(encoding.tryParse(longer).isEmpty());
+        refused(DEFAULT + 1, assertThrows(BytesConstraintException.class, () -> Formats.of(encoding).readBytes(longer)));
+        assertFalse(Formats.of(encoding).isValid(longer));
+        assertTrue(Formats.of(encoding).tryReadBytes(longer).isEmpty());
         refused(DEFAULT + 1, assertThrows(BytesConstraintException.class,
-                () -> encoding.parse(more, 0, more.length)));
-        assertFalse(encoding.isValid(more, 0, more.length));
-        assertTrue(encoding.tryParse(more, 0, more.length).isEmpty());
-        refused(DEFAULT + 1, assertThrows(BytesConstraintException.class, () -> ending.parse(longer, 0,
-                longer.length(), destination, 0)));
-        refused(DEFAULT + 1, assertThrows(BytesConstraintException.class, () -> ending.parse(more, 0,
-                more.length, destination, 0)));
+                () -> Formats.of(encoding).readBytes(more, 0, more.length)));
+        assertFalse(Formats.of(encoding).isValid(more, 0, more.length));
+        assertTrue(Formats.of(encoding).tryReadBytes(more, 0, more.length).isEmpty());
+        refused(DEFAULT + 1, assertThrows(BytesConstraintException.class, () -> ending.read(destination, 0, longer, 0,
+                longer.length())));
+        refused(DEFAULT + 1, assertThrows(BytesConstraintException.class, () -> ending.read(destination, 0, more, 0,
+                more.length)));
         refused(ConfigurableParserTest.readyMade(encoding), longer, DEFAULT + 1);
         // A range is held to its own text, however long the buffer is.
-        assertTrue(encoding.isValid(longer, 0, 40));
+        assertTrue(Formats.of(encoding).isValid(longer, 0, 40));
     }
 
     /** A text of 128 MiB of octets is read where {@code maxLength} is that, and one octet more is refused. */
     @ParameterizedTest
     @EnumSource(BytesEncoding.class)
     void aReadIsHeldTo128MebibytesAtMost(BytesEncoding encoding) {
-        BytesParser<byte[]> parser = encoding.parser().maxLength(MOST).build();
+        BytesFormat parser = Formats.builder(encoding).maxLength(MOST).build();
         Zeros most = new Zeros(encoding, MOST);
         assertTrue(parser.isValid(most));
-        assertEquals(MOST, parser.parse(most).length);
+        assertEquals(MOST, parser.readBytes(most).length);
         refused(parser, new Zeros(encoding, MOST + 1), MOST + 1);
-        BytesParser<byte[]> exact = encoding.parser().length(MOST).build();
+        BytesFormat exact = Formats.builder(encoding).length(MOST).build();
         assertTrue(exact.isValid(most));
         assertFalse(exact.isValid(new Zeros(encoding, MOST + 1)));
-        assertFalse(encoding.isValid(most));
+        assertFalse(Formats.of(encoding).isValid(most));
     }
 
     /** The bound is told from a text's length and its last characters, and a thrown refusal reads the text once. */
@@ -134,12 +134,12 @@ class LengthBoundTest {
     @EnumSource(BytesEncoding.class)
     void aTextPastTheBoundIsNotReadToJudgeIt(BytesEncoding encoding) {
         Zeros text = new Zeros(encoding, DEFAULT + 1);
-        BytesParser<byte[]> parser = ConfigurableParserTest.readyMade(encoding);
+        BytesFormat parser = ConfigurableParserTest.readyMade(encoding);
         assertFalse(parser.isValid(text));
-        assertTrue(parser.tryParse(text).isEmpty());
+        assertTrue(parser.tryReadBytes(text).isEmpty());
         assertTrue(text.read <= 2 * 8, () -> text.read + " characters were read");
         text.read = 0;
-        assertThrows(BytesConstraintException.class, () -> parser.parse(text));
+        assertThrows(BytesConstraintException.class, () -> parser.readBytes(text));
         assertTrue(text.read <= text.length + 2 * 8, () -> text.read + " characters were read");
     }
 
@@ -151,10 +151,10 @@ class LengthBoundTest {
     @EnumSource(BytesEncoding.class)
     void aTextRefusedForItsFormIsNotReadForTheOptions(BytesEncoding encoding) {
         int length = 1 << 20;
-        for (BytesParser<byte[]> parser : List.of(encoding.parser().build(), encoding.parser().minLength(4).build(),
-                encoding.parser().maxLength(length).build())) {
+        for (BytesFormat parser : List.of(Formats.builder(encoding).build(), Formats.builder(encoding).minLength(4).build(),
+                Formats.builder(encoding).maxLength(length).build())) {
             Counted text = new Counted('$', length);
-            assertThrows(BytesSyntaxException.class, () -> parser.parse(text));
+            assertThrows(BytesSyntaxException.class, () -> parser.readBytes(text));
             assertTrue(text.read <= length + 64, () -> text.read + " characters were read");
         }
     }
@@ -166,7 +166,7 @@ class LengthBoundTest {
         int length = 1 << 20;
         Counted text = new Counted('\u00E9', length);
         assertEquals(Constraint.LENGTH, assertThrows(BytesConstraintException.class,
-                () -> encoding.parser().length(4).build().parse(text)).constraint());
+                () -> Formats.builder(encoding).length(4).build().readBytes(text)).constraint());
         assertTrue(text.read <= length + 2 * 8, () -> text.read + " characters were read");
     }
 
@@ -220,31 +220,38 @@ class LengthBoundTest {
     @Test
     void theNumberOfOctetsOfTheLongestTextsDoesNotOverflow() {
         refused(300_000_000, assertThrows(BytesConstraintException.class,
-                () -> BytesParser.BASE64.parse(new Same('A', 400_000_000))));
+                () -> Formats.of(BytesEncoding.BASE64).readBytes(new Same('A', 400_000_000))));
         refused(750_000_000, assertThrows(BytesConstraintException.class,
-                () -> BytesParser.BASE64.parse(new Same('\u4E2D', 1_000_000_000))));
+                () -> Formats.of(BytesEncoding.BASE64).readBytes(new Same('\u4E2D', 1_000_000_000))));
     }
 
+    /** A write is bounded as a read is, so that what a format writes it reads back: past the bound it appends nothing. */
     @Test
-    void writingIsNotBounded() {
+    void writingIsBoundedAsReadingIs() {
         byte[] octets = new byte[DEFAULT + 1];
         for (BytesEncoding encoding : BytesEncoding.values()) {
-            assertEquals(encoding.textLength(octets.length), encoding.text(octets).length());
+            StringBuilder sink = new StringBuilder("x");
+            refused(DEFAULT + 1, assertThrows(BytesConstraintException.class,
+                    () -> Formats.of(encoding).write(sink, octets)));
+            assertEquals("x", sink.toString());
+            assertEquals(encoding.textLength(octets.length), Formats.text(encoding, octets).length());
+            assertEquals(encoding.textLength(DEFAULT), Formats.text(encoding, octets, 0, DEFAULT).length());
         }
     }
 
-    /** The figures the README states are those the parsers hold. */
+    /** The figures the README states are those the formats hold. */
     @Test
     void theReadmeStatesTheBounds() throws IOException {
         String readme = Files.readString(Path.of("README.md"));
-        assertEquals(DEFAULT, BytesParser.BASE64.maxLength().orElseThrow());
-        BytesEncoding.BASE64.parser().maxLength(MOST).build();
-        assertThrows(IllegalArgumentException.class, () -> BytesEncoding.BASE64.parser().maxLength(MOST + 1).build());
+        assertEquals(DEFAULT, Formats.of(BytesEncoding.BASE64).maxLength().orElseThrow());
+        Formats.builder(BytesEncoding.BASE64).maxLength(MOST).build();
+        assertThrows(IllegalArgumentException.class,
+                () -> Formats.builder(BytesEncoding.BASE64).maxLength(MOST + 1).build());
         assertTrue(readme.contains("| `maxLength` | 16 MiB, 16,777,216 octets; none where `length` is set "
                 + "| 0 to 128 MiB, 134,217,728 | more octets |"));
         assertTrue(readme.contains(String.format(Locale.ROOT, "16 MiB of octets is %,d characters of base64 "
                 + "and %,d of base16.", BytesEncoding.BASE64.textLength(DEFAULT),
                 BytesEncoding.BASE16.textLength(DEFAULT))));
-        assertTrue(readme.contains("BytesEncoding.BASE64.parser().maxLength(64 << 20).build()"));
+        assertTrue(readme.contains("BytesFormat.builder().maxLength(64 << 20).build()"));
     }
 }

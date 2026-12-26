@@ -28,7 +28,7 @@ class FormatParseAllocationTest {
     }
 
     /** An exception made once, of no stack trace, which a refusal answers, so that a refusal allocates nothing. */
-    private static final RuntimeException HELD = new RuntimeException("refused", null, false, false) {
+    static final RuntimeException HELD = new RuntimeException("refused", null, false, false) {
     };
 
     private static final ReadRefusal HOLDING = new ReadRefusal() {
@@ -138,7 +138,7 @@ class FormatParseAllocationTest {
     }
 
     /** {@code call}, its refusal of {@link #HELD} caught; made once, so that a measured call makes no lambda. */
-    private static Runnable held(Runnable call) {
+    static Runnable held(Runnable call) {
         return () -> {
             try {
                 call.run();

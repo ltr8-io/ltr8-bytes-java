@@ -8,9 +8,9 @@ import java.util.HexFormat;
 import java.util.Objects;
 
 /**
- * The scanner, and the writer behind every {@link BytesEncoding#text} and {@link BytesEncoding#writeText}. A read is
+ * The scanner, and the writer behind every write of a {@link BytesFormat}. A read is
  * two steps: {@link #count} answers from the text's length and its padding alone how many octets a valid text holds,
- * so that a parser can judge the count, and size the array, before a character is scanned; {@link #scan} then scans
+ * so that a format can judge the count, and size the array, before a character is scanned; {@link #scan} then scans
  * every character, writing the octets where it is given an array, unless {@link JdkBase64} decodes the text instead.
  *
  * <p>A scan answers {@link #ADMITTED} or a refusal packed in a {@code long}, its reason above its index, so that a
@@ -90,7 +90,7 @@ final class Rfc4648 {
     /**
      * The octets a valid text over {@code [from, to)} holds, or -1 where its length, or base32's run of padding,
      * already refuses it. Every read calls this first, so the range is checked here. Where {@code missingPadding}
-     * is set, as only a parser of base64 or base64url sets it, a text whose last quantum is short of its padding is
+     * is set, as only a format of base64 or base64url sets it, a text whose last quantum is short of its padding is
      * counted too ({@link #lengthRefuses}).
      */
     static int count(BytesEncoding encoding, CharSequence text, int from, int to, boolean missingPadding) {
@@ -135,7 +135,7 @@ final class Rfc4648 {
 
     /**
      * Whether the length of a text alone refuses it, in the units it is counted in, before any character is judged:
-     * the one place a parser's {@code allowMissingPadding} acts, by which base64 and base64url admit a last quantum
+     * the one place a format's {@code allowMissingPadding} acts, by which base64 and base64url admit a last quantum
      * short of its padding, RFC 9651's and RFC 7515's reading of RFC 4648 §3.2. Then a text of 4n + 1 characters is
      * still refused for its length where it ends in no {@code =}, since a quantum of one character holds no octet;
      * one that ends in {@code =} is judged by {@link #scan}, which refuses that {@code =}.

@@ -1,7 +1,7 @@
 package io.ltr8.bytes;
 
 /**
- * Thrown by {@link BytesParser#parse} when the parser's options refuse the number of octets the text's code points say
+ * Thrown by a {@link BytesFormat}'s read when its options refuse the number of octets the text's code points say
  * it holds: a different type from {@link BytesSyntaxException} so that text not of the encoding and octets of the wrong
  * number are told apart. {@link #constraint()} names the option, {@link #bound()} is its value and {@link #count()} is
  * the number refused; the message is for reading, and may change.
@@ -12,7 +12,7 @@ package io.ltr8.bytes;
 public final class BytesConstraintException extends BytesParserException {
 
     /**
-     * The option that refused the octets, in the order a parser judges them. A minor version may
+     * The option that refused the octets, in the order a format judges them. A minor version may
      * add a constraint; a caller that matches every constraint keeps a default arm. A new kind of refusal, a new
      * subclass of {@link BytesParserException}, is a change a caller sees: it breaks a switch over that base with no
      * default.

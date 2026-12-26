@@ -86,11 +86,11 @@ class ReasonTest {
     @ParameterizedTest
     @MethodSource("refusals")
     void eachRefusalNamesItsReasonAndIndex(BytesEncoding encoding, String text, Reason reason, int index) {
-        BytesSyntaxException refused = assertThrows(BytesSyntaxException.class, () -> encoding.parse(text));
+        BytesSyntaxException refused = assertThrows(BytesSyntaxException.class, () -> Formats.of(encoding).readBytes(text));
         assertEquals(reason, refused.reason());
         assertEquals(index, refused.index());
-        assertFalse(encoding.isValid(text));
-        assertTrue(encoding.tryParse(text).isEmpty());
+        assertFalse(Formats.of(encoding).isValid(text));
+        assertTrue(Formats.of(encoding).tryReadBytes(text).isEmpty());
     }
 
     @ParameterizedTest
@@ -98,11 +98,11 @@ class ReasonTest {
     void aRangesRefusalIndexesTheCallersBuffer(BytesEncoding encoding, String text, Reason reason, int index) {
         String buffer = "xyz" + text + "TWFu";
         BytesSyntaxException refused = assertThrows(BytesSyntaxException.class,
-                () -> encoding.parse(buffer, 3, 3 + text.length()));
+                () -> Formats.of(encoding).readBytes(buffer, 3, 3 + text.length()));
         assertEquals(reason, refused.reason());
         assertEquals(index < 0 ? -1 : index + 3, refused.index());
-        assertFalse(encoding.isValid(buffer, 3, 3 + text.length()));
-        assertTrue(encoding.tryParse(buffer, 3, 3 + text.length()).isEmpty());
+        assertFalse(Formats.of(encoding).isValid(buffer, 3, 3 + text.length()));
+        assertTrue(Formats.of(encoding).tryReadBytes(buffer, 3, 3 + text.length()).isEmpty());
     }
 
     @Test
@@ -133,21 +133,22 @@ class ReasonTest {
                 boolean whole = length % 4 == 0;
                 Reason scanned = whole ? CHARACTER : LENGTH;
                 int at = whole ? length - 3 : -1;
-                assertRefused(scanned, at, () -> encoding.parse(text));
-                assertRefused(scanned, at, () -> encoding.parse(new StringBuilder(text)));
-                assertRefused(scanned, at, () -> encoding.parse(CharBuffer.wrap(text)));
+                assertRefused(scanned, at, () -> Formats.of(encoding).readBytes(text));
+                assertRefused(scanned, at, () -> Formats.of(encoding).readBytes(new StringBuilder(text)));
+                assertRefused(scanned, at, () -> Formats.of(encoding).readBytes(CharBuffer.wrap(text)));
                 // A range shorter than the threshold in a buffer longer than it, and the reverse.
                 String buffer = "TWFuTWFu" + text + "TWFu";
-                assertRefused(scanned, whole ? at + 8 : -1, () -> encoding.parse(buffer, 8, 8 + length));
-                assertRefused(scanned, whole ? at + 8 : -1, () -> encoding.parse(new StringBuilder(buffer), 8,
+                assertRefused(scanned, whole ? at + 8 : -1, () -> Formats.of(encoding).readBytes(buffer, 8, 8 + length));
+                assertRefused(scanned, whole ? at + 8 : -1, () -> Formats.of(encoding).readBytes(new StringBuilder(buffer),
+                        8,
                         8 + length));
-                assertFalse(encoding.isValid(text));
-                assertTrue(encoding.tryParse(text).isEmpty());
-                assertTrue(encoding.tryParse(buffer, 8, 8 + length).isEmpty());
+                assertFalse(Formats.of(encoding).isValid(text));
+                assertTrue(Formats.of(encoding).tryReadBytes(text).isEmpty());
+                assertTrue(Formats.of(encoding).tryReadBytes(buffer, 8, 8 + length).isEmpty());
             }
         }
         BytesSyntaxException refused = assertThrows(BytesSyntaxException.class,
-                () -> BASE64.parse("A".repeat(20) + "TW=A"));
+                () -> Formats.of(BASE64).readBytes("A".repeat(20) + "TW=A"));
         assertEquals(PADDING, refused.reason());
         assertEquals(22, refused.index());
         assertNull(refused.getCause());
@@ -159,27 +160,28 @@ class ReasonTest {
      */
     @Test
     void theLengthIsCountedInCodePointsOnEveryPath() {
-        assertRefused(LENGTH, -1, () -> BASE16.parse("4d61😀"));
-        assertRefused(CHARACTER, 1, () -> BASE16.parse("4😀"));
+        assertRefused(LENGTH, -1, () -> Formats.of(BASE16).readBytes("4d61😀"));
+        assertRefused(CHARACTER, 1, () -> Formats.of(BASE16).readBytes("4😀"));
         String long64 = "A".repeat(JdkBase64.SHORTEST - 2) + "😀";
         String buffer = "xyz" + long64 + "=";
         int to = 3 + long64.length();
         for (BytesEncoding encoding : new BytesEncoding[] {BASE64, BASE64URL}) {
             for (CharSequence whole : new CharSequence[] {long64, new StringBuilder(long64), CharBuffer.wrap(long64)}) {
-                assertRefused(LENGTH, -1, () -> encoding.parse(whole));
-                assertTrue(encoding.tryParse(whole).isEmpty());
-                assertFalse(encoding.isValid(whole));
+                assertRefused(LENGTH, -1, () -> Formats.of(encoding).readBytes(whole));
+                assertTrue(Formats.of(encoding).tryReadBytes(whole).isEmpty());
+                assertFalse(Formats.of(encoding).isValid(whole));
             }
             for (CharSequence ranged : new CharSequence[] {buffer, new StringBuilder(buffer), CharBuffer.wrap(buffer)}) {
-                assertRefused(LENGTH, -1, () -> encoding.parse(ranged, 3, to));
+                assertRefused(LENGTH, -1, () -> Formats.of(encoding).readBytes(ranged, 3, to));
                 byte[] destination = new byte[long64.length()];
-                assertRefused(LENGTH, -1, () -> Readings.ending(encoding).parse(ranged, 3, to, destination, 0));
+                assertRefused(LENGTH, -1, () -> Formats.of(encoding).read(destination, 0, ranged, 3, to));
                 assertEquals(-2 - LENGTH.ordinal(), syntaxOnly(encoding,
                         (text, from, end, refusing, reason, index) -> index - 1 - reason.ordinal())
-                        .parse(ranged, 3, to, destination, 0));
+                        .read(destination, 0, ranged, 3, to));
             }
         }
-        assertRefused(CHARACTER, JdkBase64.SHORTEST - 1, () -> BASE64.parse("A".repeat(JdkBase64.SHORTEST - 1) + "😀"));
+        assertRefused(CHARACTER, JdkBase64.SHORTEST - 1,
+                () -> Formats.of(BASE64).readBytes("A".repeat(JdkBase64.SHORTEST - 1) + "😀"));
     }
 
     /**
@@ -218,14 +220,14 @@ class ReasonTest {
             int to = octets.length - 2;
             byte[] held = before.isEmpty() ? Arrays.copyOf(octets, to) : octets;
             int at = index < 0 ? -1 : from + index;
-            assertRefused(reason, at, () -> encoding.parse(held, from, to));
+            assertRefused(reason, at, () -> Formats.of(encoding).readBytes(held, from, to));
             byte[] destination = new byte[held.length];
-            assertRefused(reason, at, () -> Readings.ending(encoding).parse(held, from, to, destination, 0));
+            assertRefused(reason, at, () -> Formats.of(encoding).read(destination, 0, held, from, to));
             assertEquals(-2 - reason.ordinal(), syntaxOnly(encoding,
                     (refused, start, end, refusing, why, where) -> where == at ? -2 - why.ordinal() : -1)
-                    .parse(held, from, to, destination, 0));
-            assertFalse(encoding.isValid(held, from, to));
-            assertTrue(encoding.tryParse(held, from, to).isEmpty());
+                    .read(destination, 0, held, from, to));
+            assertFalse(Formats.of(encoding).isValid(held, from, to));
+            assertTrue(Formats.of(encoding).tryReadBytes(held, from, to).isEmpty());
         }
     }
 
@@ -235,12 +237,12 @@ class ReasonTest {
      */
     @Test
     void theIndexOfBase32sPaddingCountsTheUnitsRead() {
-        assertRefused(PADDING, 7, () -> BASE32.parse("😀AAAAA=="));
-        assertRefused(PADDING, 7, () -> BASE32.parse(CharBuffer.wrap("😀AAAAA==")));
-        assertRefused(PADDING, 10, () -> BASE32.parse("xyz😀AAAAA==A", 3, 12));
+        assertRefused(PADDING, 7, () -> Formats.of(BASE32).readBytes("😀AAAAA=="));
+        assertRefused(PADDING, 7, () -> Formats.of(BASE32).readBytes(CharBuffer.wrap("😀AAAAA==")));
+        assertRefused(PADDING, 10, () -> Formats.of(BASE32).readBytes("xyz😀AAAAA==A", 3, 12));
         assertOctetsRefused(BASE32, "😀AAAAA==", PADDING, 9);
         assertOctetsRefused(BASE32, "éAAAAA==", PADDING, 7);
-        assertRefused(PADDING, 6, () -> BASE32.parse("éAAAAA=="));
+        assertRefused(PADDING, 6, () -> Formats.of(BASE32).readBytes("éAAAAA=="));
     }
 
     static Stream<Arguments> textsTheJdkRefusesAroundTheThreshold() {
@@ -281,20 +283,20 @@ class ReasonTest {
             int to = from + text.length();
             int at = index < 0 ? -1 : from + index;
             if (from == 0) {
-                assertRefused(reason, at, () -> encoding.parse(sequence));
+                assertRefused(reason, at, () -> Formats.of(encoding).readBytes(sequence));
             }
-            assertRefused(reason, at, () -> encoding.parse(sequence, from, to));
-            assertTrue(encoding.tryParse(sequence, from, to).isEmpty());
+            assertRefused(reason, at, () -> Formats.of(encoding).readBytes(sequence, from, to));
+            assertTrue(Formats.of(encoding).tryReadBytes(sequence, from, to).isEmpty());
             for (int[] room : new int[][] {{0, 0}, {0, 5}, {2, 5}}) {
                 byte[] destination = new byte[room[0] + count + room[1]];
-                assertRefused(reason, at, () -> Readings.ending(encoding).parse(sequence, from, to, destination,
-                        room[0]));
+                assertRefused(reason, at, () -> Formats.of(encoding).read(destination, room[0], sequence, from,
+                        to));
                 Object[] handed = new Object[2];
                 assertEquals(-7, syntaxOnly(encoding, (refused, start, end, refusing, why, where) -> {
                     handed[0] = why;
                     handed[1] = where;
                     return -7;
-                }).parse(sequence, from, to, destination, room[0]));
+                }).read(destination, room[0], sequence, from, to));
                 assertEquals(reason, handed[0]);
                 assertEquals(at, handed[1]);
                 for (int i = 0; i < destination.length; i++) {
@@ -302,15 +304,46 @@ class ReasonTest {
                 }
             }
         }
-        assertRefused(reason, index, () -> encoding.parse(CharBuffer.wrap(text)));
+        assertRefused(reason, index, () -> Formats.of(encoding).readBytes(CharBuffer.wrap(text)));
     }
 
-    /** The parser of {@code encoding} whose refusal is {@code syntax}, where no option can refuse the text. */
-    private static BytesParser<Integer> syntaxOnly(BytesEncoding encoding, BytesRefusal.SyntaxFunction<Integer> syntax) {
-        return encoding.parser().reading(Readings.END, BytesRefusal.of(syntax,
-                (text, from, to, constraint, count, bound) -> {
-                    throw new AssertionError(constraint);
-                })).build();
+    /** What a test's syntax refusal answers in place of the exception, which a read then answers. */
+    @FunctionalInterface
+    private interface Syntax {
+        int answer(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason, int index);
+    }
+
+    /** A format whose read into the caller's array answers the end, or what its refusal's {@link Syntax} answered. */
+    private record SyntaxOnly(BytesFormat format, int[] answered) {
+
+        int read(byte[] destination, int offset, CharSequence text, int from, int to) {
+            int end = Readings.ended(() -> format.read(destination, offset, text, from, to));
+            return end < 0 ? answered[0] : end;
+        }
+
+        int read(byte[] destination, int offset, byte[] text, int from, int to) {
+            int end = Readings.ended(() -> format.read(destination, offset, text, from, to));
+            return end < 0 ? answered[0] : end;
+        }
+    }
+
+    /** The format of {@code encoding} whose refusal is {@code syntax}, where no option can refuse the text. */
+    private static SyntaxOnly syntaxOnly(BytesEncoding encoding, Syntax syntax) {
+        int[] answered = {0};
+        return new SyntaxOnly(Formats.builder(encoding).readRefusal(new ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding refusing, Reason reason,
+                    int index) {
+                answered[0] = syntax.answer(text, from, to, refusing, reason, index);
+                return Readings.ANSWERED;
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to, BytesConstraintException.Constraint
+                    constraint, int count, long bound) {
+                throw new AssertionError(constraint);
+            }
+        }).build(), answered);
     }
 
     private static void assertRefused(Reason reason, int index, Executable parse) {
@@ -322,20 +355,21 @@ class ReasonTest {
 
     @Test
     void theMessageNamesTheEncodingTheIndexAndTheLength() {
-        BytesSyntaxException refused = assertThrows(BytesSyntaxException.class, () -> BASE64.parse("TW\n="));
+        BytesSyntaxException refused = assertThrows(BytesSyntaxException.class, () -> Formats.of(BASE64).readBytes("TW\n="));
         assertEquals("expected a base64 character at index 2", refused.getMessage());
         String longText = "A".repeat(44) + "$AAA";
-        refused = assertThrows(BytesSyntaxException.class, () -> BASE64.parse(CharBuffer.wrap(longText)));
+        refused = assertThrows(BytesSyntaxException.class, () -> Formats.of(BASE64).readBytes(CharBuffer.wrap(longText)));
         assertEquals("expected a base64 character at index 44", refused.getMessage());
-        refused = assertThrows(BytesSyntaxException.class, () -> BASE64.parse(longText));
+        refused = assertThrows(BytesSyntaxException.class, () -> Formats.of(BASE64).readBytes(longText));
         assertEquals("expected a base64 character at index 44", refused.getMessage());
         assertEquals("expected base32 in a multiple of 8 characters, found 3",
-                assertThrows(BytesSyntaxException.class, () -> BASE32.parse("MY=")).getMessage());
+                assertThrows(BytesSyntaxException.class, () -> Formats.of(BASE32).readBytes("MY=")).getMessage());
         assertEquals("expected base16 in a multiple of 2 characters, found 5",
-                assertThrows(BytesSyntaxException.class, () -> BASE16.parse("4d61\uD83D\uDE00")).getMessage());
+                assertThrows(BytesSyntaxException.class,
+                () -> Formats.of(BASE16).readBytes("4d61\uD83D\uDE00")).getMessage());
         assertEquals("padding that cannot end base32 at index 6",
-                assertThrows(BytesSyntaxException.class, () -> BASE32.parse("MZXW6Y==")).getMessage());
+                assertThrows(BytesSyntaxException.class, () -> Formats.of(BASE32).readBytes("MZXW6Y==")).getMessage());
         assertEquals("expected the end of the base64url after its padding, found more at index 4",
-                assertThrows(BytesSyntaxException.class, () -> BASE64URL.parse("-_==-_-_")).getMessage());
+                assertThrows(BytesSyntaxException.class, () -> Formats.of(BASE64URL).readBytes("-_==-_-_")).getMessage());
     }
 }

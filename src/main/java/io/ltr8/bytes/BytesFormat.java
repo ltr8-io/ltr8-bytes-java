@@ -595,6 +595,19 @@ public final class BytesFormat {
         return value.of(into, at, at + read);
     }
 
+    /**
+     * What a read answers of a text {@link java.util.Base64} refused, as its catch of the JDK's exception calls
+     * {@link #judged}: the seam by which a test hands it a text the scan admits, which no JDK refuses.
+     */
+    Object hostRefused(CharSequence text, int from, int to, byte[] octets, int at, BytesValue<?> value) {
+        return judged(text, from, to, octets, at, value, READ);
+    }
+
+    /** {@link #hostRefused(CharSequence, int, int, byte[], int, BytesValue)} of octets. */
+    Object hostRefused(byte[] text, int from, int to, byte[] octets, int at, BytesValue<?> value) {
+        return judged(text, from, to, octets, at, value, READ);
+    }
+
     /** A write of {@code count} octets, judged by the options as a read of their text is. */
     private void judged(int count) {
         Constraint broken = judge(count);

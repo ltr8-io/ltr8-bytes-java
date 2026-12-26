@@ -32,259 +32,281 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * A parser's value function and refusal, bound by its builder: what each is handed and when, whole and ranged, over
- * text and octets, into a new array and into the caller's; that their answer is the parse's; that {@code tryParse} and
- * {@code isValid} never call the refusal; that a short array is refused before anything is written, and that the room a
- * long one has about the octets is left as it was. That every verdict agrees with {@code parse} is
- * {@link InputAgreementTest}'s.
+ * A format's refusals, given to its builder, and the value function, given at the read: what each is handed and when,
+ * whole and ranged, over text and octets, into a new array and into the caller's; that the exception a refusal answers
+ * is the read's; that the quiet reads never call a refusal; that a short array is refused before anything is written,
+ * and that the room a long one has about the octets is left as it was. That every verdict agrees with
+ * {@code readBytes} is {@link InputAgreementTest}'s.
  */
 class CallerFunctionsTest {
 
-    private static final BytesParser<byte[]> FOUR = BytesEncoding.BASE16.parser().maxLength(4).build();
+    private static final BytesFormat FOUR = Formats.builder(BytesEncoding.BASE16).maxLength(4).build();
 
     /** A refusal a test asserts is never called. */
-    private static <T> BytesRefusal<T> never() {
-        return BytesRefusal.of((text, from, to, encoding, reason, index) -> {
+    private static final ReadRefusal NEVER = new ReadRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason,
+                int index) {
             throw new AssertionError("the refusal was called for " + reason);
-        }, (text, from, to, constraint, count, bound) -> {
+        }
+
+        @Override
+        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int count,
+                long bound) {
             throw new AssertionError("the refusal was called for " + constraint);
-        });
+        }
+    };
+
+    /** A refusal that records what it is handed, as each of its functions makes it, and answers the test's exception. */
+    private static final class Told implements ReadRefusal {
+
+        final List<String> handed = new ArrayList<>();
+        private final Syntax syntax;
+        private final Bound bound;
+
+        Told(Syntax syntax, Bound bound) {
+            this.syntax = syntax;
+            this.bound = bound;
+        }
+
+        @Override
+        public RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason,
+                int index) {
+            handed.add(syntax.told(text, from, to, encoding, reason, index));
+            return Readings.ANSWERED;
+        }
+
+        @Override
+        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int count,
+                long option) {
+            handed.add(bound.told(text, from, to, constraint, count, option));
+            return Readings.ANSWERED;
+        }
+
+        /** What {@code read} answers, or the last thing this refusal recorded where it refused. */
+        String answer(Supplier<?> read) {
+            try {
+                return String.valueOf(read.get());
+            } catch (RuntimeException e) {
+                if (e != Readings.ANSWERED) {
+                    throw e;
+                }
+                return handed.get(handed.size() - 1);
+            }
+        }
     }
 
-    /** {@code of} answers each kind of refusal with its own function, the JDK decoder's with the syntax one. */
+    @FunctionalInterface
+    private interface Syntax {
+        String told(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason, int index);
+    }
+
+    @FunctionalInterface
+    private interface Bound {
+        String told(CharSequence text, int from, int to, Constraint constraint, int count, long bound);
+    }
+
+    /** What a read into the caller's array answers, or -1 where it is refused. */
+    private static int ended(java.util.function.IntSupplier read) {
+        try {
+            return read.getAsInt();
+        } catch (BytesParserException e) {
+            return -1;
+        }
+    }
+
+    /** Each kind of refusal reaches its own function, the JDK decoder's as the syntax one. */
     @Test
-    void ofRoutesEachKindToItsOwnFunction() {
-        BytesRefusal<Integer> routed = BytesRefusal.of(
-                (text, from, to, encoding, reason, index) -> -100 - reason.ordinal(),
-                (text, from, to, constraint, count, bound) -> -200 - constraint.ordinal());
-        BytesParser<Integer> four = Readings.reading(FOUR, Readings.END, routed);
+    void eachKindOfRefusalReachesItsOwnFunction() {
+        Told routed = new Told((text, from, to, encoding, reason, index) -> "syntax " + reason,
+                (text, from, to, constraint, count, bound) -> "constraint " + constraint);
+        BytesFormat four = Readings.refusing(FOUR, routed);
         byte[] destination = new byte[8];
-        assertEquals(-100 - Reason.CHARACTER.ordinal(), four.parse("zz", 0, 2, destination, 0));
-        assertEquals(-100 - Reason.LENGTH.ordinal(), four.parse("abc", 0, 3, destination, 0));
-        assertEquals(3, four.parse("ab", 0, 2, destination, 2));
-        assertEquals(-200 - Constraint.MAX_LENGTH.ordinal(), four.parse("aabbccddee", 0, 10, destination, 0));
-        assertEquals(-200 - Constraint.MAX_LENGTH.ordinal(), four.parse("aabbccddee"));
+        assertEquals("syntax CHARACTER", routed.answer(() -> four.read(destination, 0, "zz", 0, 2)));
+        assertEquals("syntax LENGTH", routed.answer(() -> four.read(destination, 0, "abc", 0, 3)));
+        assertEquals("3", routed.answer(() -> four.read(destination, 2, "ab", 0, 2)));
+        assertEquals("constraint MAX_LENGTH", routed.answer(() -> four.read(destination, 0, "aabbccddee", 0, 10)));
+        assertEquals("constraint MAX_LENGTH", routed.answer(() -> four.readBytes("aabbccddee")));
         String decoded = "A".repeat(40) + "A$AA";
-        BytesParser<Integer> base64 = BytesEncoding.BASE64.parser().reading(Readings.END, routed).build();
-        assertEquals(-100 - Reason.CHARACTER.ordinal(), base64.parse(decoded, 0, decoded.length(), new byte[33], 0));
-        assertEquals(-100 - Reason.CHARACTER.ordinal(), base64.parse(decoded));
-    }
-
-    /** Every parser has a bound, and a refusal made by {@code of} answers a text past it as it says, never throwing. */
-    @Test
-    void aRefusalMadeByOfNeverThrowsForALongText() {
-        BytesRefusal<Integer> never = BytesRefusal.of((text, from, to, encoding, reason, index) -> -1,
-                (text, from, to, constraint, count, bound) -> -2);
+        BytesFormat base64 = Formats.builder(BytesEncoding.BASE64).readRefusal(routed).build();
+        assertEquals("syntax CHARACTER", routed.answer(() -> base64.read(new byte[33], 0, decoded, 0,
+                decoded.length())));
+        assertEquals("syntax CHARACTER", routed.answer(() -> base64.readBytes(decoded)));
         String past = "ab".repeat((16 << 20) + 1);
         byte[] octets = past.getBytes(StandardCharsets.US_ASCII);
-        BytesParser<Integer> base16 = BytesEncoding.BASE16.parser().reading(Readings.END, never).build();
-        assertEquals(-2, base16.parse(past, 0, past.length(), new byte[0], 0));
-        assertEquals(-2, base16.parse(octets, 0, octets.length, new byte[0], 0));
-        assertEquals(-2, base16.parse(past));
-        assertEquals(-2, base16.parse(octets, 0, octets.length));
-        assertEquals(-2, BytesEncoding.BASE64.parser().reading(Readings.END, never).build().parse(past));
+        BytesFormat base16 = Formats.builder(BytesEncoding.BASE16).readRefusal(routed).build();
+        assertEquals("constraint MAX_LENGTH", routed.answer(() -> base16.read(new byte[0], 0, past, 0, past.length())));
+        assertEquals("constraint MAX_LENGTH", routed.answer(() -> base16.read(new byte[0], 0, octets, 0,
+                octets.length)));
+        assertEquals("constraint MAX_LENGTH", routed.answer(() -> base16.readBytes(past)));
+        assertEquals("constraint MAX_LENGTH", routed.answer(() -> base16.readBytes(octets, 0, octets.length)));
     }
 
-    /**
-     * The JDK's refusal reaches the caller as the scanner's reason and index, by {@code syntax}, whatever the text is
-     * held in; {@code decoder}, which every refusal has, is called by no read.
-     */
+    /** The JDK's refusal reaches the caller as the scanner's reason and index, whatever the text is held in. */
     @Test
     void theDecodersRefusalIsTheScannersReasonAtItsIndex() {
         String text = "A".repeat(40) + "A$AA";
         byte[] octets = text.getBytes(StandardCharsets.US_ASCII);
-        BytesParser<Integer> lambda = BytesEncoding.BASE64.parser().reading(Readings.END, BytesRefusal.of(
-                (sequence, from, to, encoding, reason, index) -> reason == Reason.CHARACTER ? index : 0,
+        Told told = new Told((sequence, from, to, encoding, reason, index) -> reason + " " + index,
                 (sequence, from, to, constraint, count, bound) -> {
                     throw new AssertionError(constraint);
-                })).build();
+                });
+        BytesFormat format = Formats.builder(BytesEncoding.BASE64).readRefusal(told).build();
         byte[] destination = new byte[33];
-        assertEquals(41, lambda.parse(text, 0, text.length(), destination, 0));
-        assertEquals(41, lambda.parse(text));
-        assertEquals(41, lambda.parse(new StringBuilder(text)));
-        BytesParser<Integer> cause = BytesEncoding.BASE64.parser().reading(Readings.END, new BytesRefusal<>() {
-            @Override
-            public Integer syntax(CharSequence sequence, int from, int to, BytesEncoding encoding, Reason reason,
-                    int index) {
-                return reason == Reason.CHARACTER ? -index : 0;
-            }
-
-            @Override
-            public Integer decoder(CharSequence sequence, int from, int to, BytesEncoding encoding) {
-                throw new AssertionError("decoder is called by no read");
-            }
-
-            @Override
-            public Integer constraint(CharSequence sequence, int from, int to, Constraint constraint, int count,
-                    long bound) {
-                throw new AssertionError(constraint);
-            }
-        }).build();
-        assertEquals(-41, cause.parse(text, 0, text.length(), destination, 0));
+        assertEquals("CHARACTER 41", told.answer(() -> format.read(destination, 0, text, 0, text.length())));
+        assertEquals("CHARACTER 41", told.answer(() -> format.readBytes(text)));
+        assertEquals("CHARACTER 41", told.answer(() -> format.readBytes(new StringBuilder(text))));
         String longer = "A".repeat(JdkBase64.SHORTEST_OCTETS) + "A$AA";
         byte[] longOctets = longer.getBytes(StandardCharsets.US_ASCII);
-        assertEquals(-65, cause.parse(longOctets, 0, longOctets.length, new byte[99], 0));
-        assertEquals(-65, cause.parse(longOctets, 0, longOctets.length));
-        assertEquals(41, lambda.parse(octets, 0, octets.length, destination, 0),
+        assertEquals("CHARACTER 65", told.answer(() -> format.read(new byte[99], 0, longOctets, 0,
+                longOctets.length)));
+        assertEquals("CHARACTER 65", told.answer(() -> format.readBytes(longOctets, 0, longOctets.length)));
+        assertEquals("CHARACTER 41", told.answer(() -> format.read(destination, 0, octets, 0, octets.length)),
                 "octets this short are scanned, and refused for the character");
     }
 
+    /** The exception a refusal answers is the one the read throws, as it is. */
     @Test
-    void aRefusalsAnswerIsTheResultAndIsNotJudged() {
-        BytesParser<Integer> answering = Readings.reading(FOUR, Readings.END, new BytesRefusal<>() {
+    void theExceptionARefusalAnswersIsTheReadsAsItIs() {
+        IllegalStateException syntax = new IllegalStateException("syntax");
+        IllegalStateException constraint = new IllegalStateException("constraint");
+        BytesFormat answering = Readings.refusing(FOUR, new ReadRefusal() {
             @Override
-            public Integer syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason,
+            public RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason,
                     int index) {
-                return 42;
+                return syntax;
             }
 
             @Override
-            public Integer decoder(CharSequence text, int from, int to, BytesEncoding encoding) {
-                return 44;
-            }
-
-            @Override
-            public Integer constraint(CharSequence text, int from, int to, Constraint constraint, int count,
+            public RuntimeException constraint(CharSequence text, int from, int to, Constraint broken, int count,
                     long bound) {
-                return 43;
+                return constraint;
             }
         });
-        assertEquals(42, answering.parse("zz", 0, 2, new byte[1], 0));
-        assertEquals(43, answering.parse("aabbccddee", 0, 10, new byte[0], 0));
-        assertEquals(42, answering.parse("zz".getBytes(StandardCharsets.US_ASCII), 0, 2, new byte[1], 0));
-        assertEquals(42, answering.parse("zz"));
-        assertEquals(43, answering.parse("aabbccddee"));
+        assertSame(syntax, assertThrows(IllegalStateException.class, () -> answering.read(new byte[1], 0, "zz", 0,
+                2)));
+        assertSame(constraint, assertThrows(IllegalStateException.class, () -> answering.read(new byte[0], 0,
+                "aabbccddee", 0, 10)));
+        assertSame(syntax, assertThrows(IllegalStateException.class, () -> answering.read(new byte[1], 0,
+                "zz".getBytes(StandardCharsets.US_ASCII), 0, 2)));
+        assertSame(syntax, assertThrows(IllegalStateException.class, () -> answering.readBytes("zz")));
+        assertSame(constraint, assertThrows(IllegalStateException.class, () -> answering.readBytes("aabbccddee")));
+        assertSame(syntax, assertThrows(IllegalStateException.class, () -> answering.readString("zz")));
+        assertSame(syntax, assertThrows(IllegalStateException.class, () -> answering.readValue("zz", 0, 2,
+                (octets, from, to) -> "made")));
     }
 
     /** A constraint refusal is handed the count and the option, and nothing has been written for it. */
     @Test
     void aConstraintRefusalIsHandedTheCountAndTheBoundBeforeAnythingIsWritten() {
         byte[] destination = {9, 9, 9, 9};
-        int[] handed = new int[3];
-        BytesParser<Integer> parser = BytesEncoding.BASE64.parser().minLength(4).reading(Readings.END,
-                BytesRefusal.of((text, from, to, encoding, reason, index) -> {
-                    throw new AssertionError(reason);
-                }, (text, from, to, constraint, count, bound) -> {
-                    handed[0] = constraint.ordinal();
-                    handed[1] = count;
-                    handed[2] = (int) bound;
-                    assertEquals("TWFu", text.subSequence(from, to).toString());
-                    assertArrayEquals(new byte[] {9, 9, 9, 9}, destination);
-                    return Readings.ending(BytesEncoding.BASE64).parse(text, from, to, destination, 0);
-                })).build();
-        assertEquals(3, parser.parse("<TWFu>", 1, 5, destination, 0));
-        assertArrayEquals(new int[] {Constraint.MIN_LENGTH.ordinal(), 3, 4}, handed);
-        assertArrayEquals(new byte[] {'M', 'a', 'n', 9}, destination, "the refusal accepted, reading them itself");
+        Told told = new Told((text, from, to, encoding, reason, index) -> {
+            throw new AssertionError(reason);
+        }, (text, from, to, constraint, count, bound) -> {
+            assertEquals("TWFu", text.subSequence(from, to).toString());
+            assertArrayEquals(new byte[] {9, 9, 9, 9}, destination);
+            return constraint + " " + count + " " + bound;
+        });
+        BytesFormat format = Formats.builder(BytesEncoding.BASE64).minLength(4).readRefusal(told).build();
+        assertEquals("MIN_LENGTH 3 4", told.answer(() -> format.read(destination, 0, "<TWFu>", 1, 5)));
+        assertArrayEquals(new byte[] {9, 9, 9, 9}, destination);
     }
 
     /** Over octets, a refusal is handed a view whose every character is the octet at the same index. */
     @Test
     void aRefusalOverOctetsIsHandedTheOctetsAsText() {
         byte[] text = "<TWé=>".getBytes(StandardCharsets.ISO_8859_1);
-        StringBuilder handed = new StringBuilder();
-        BytesParser<Integer> recording = BytesEncoding.BASE64.parser().reading(Readings.END, BytesRefusal.of(
-                (sequence, from, to, encoding, reason, index) -> {
-                    handed.append(sequence.length()).append(' ').append(sequence.subSequence(from, to)).append(' ')
-                            .append(reason).append(' ').append(index).append(' ').append(sequence.charAt(index));
-                    return -1;
-                }, (sequence, from, to, constraint, count, bound) -> {
+        Told told = new Told((sequence, from, to, encoding, reason, index) -> sequence.length() + " "
+                + sequence.subSequence(from, to) + " " + reason + " " + index + " " + sequence.charAt(index),
+                (sequence, from, to, constraint, count, bound) -> {
                     throw new AssertionError(constraint);
-                })).build();
-        assertEquals(-1, recording.parse(text, 1, 5, new byte[2], 0));
-        assertEquals("6 TWé= CHARACTER 3 é", handed.toString());
-        handed.setLength(0);
-        assertEquals(-1, recording.parse(text, 1, 5));
-        assertEquals("6 TWé= CHARACTER 3 é", handed.toString());
+                });
+        BytesFormat recording = Formats.builder(BytesEncoding.BASE64).readRefusal(told).build();
+        assertEquals("6 TWé= CHARACTER 3 é", told.answer(() -> recording.read(new byte[2], 0, text, 1, 5)));
+        assertEquals("6 TWé= CHARACTER 3 é", told.answer(() -> recording.readBytes(text, 1, 5)));
+        assertEquals("6 TWé= CHARACTER 3 é", told.answer(() -> recording.readString(text, 1, 5)));
     }
 
-    /** A value is made and refused through the octets and the text the parse is given, over each input and form. */
+    /** A value is made through the octets the read is given, and refused through the text, over each input and form. */
     @ParameterizedTest
     @EnumSource(BytesEncoding.class)
-    void theBoundFunctionsReceiveWhatEachInputHandsThem(BytesEncoding encoding) {
-        List<String> handed = new ArrayList<>();
-        BytesParser<String> parser = encoding.parser().maxLength(64).reading((octets, from, to) -> {
-            String made = octets.length + " " + from + " " + to + " " + HexFormat.of().formatHex(octets, from, to);
-            handed.add(made);
-            return made;
-        }, BytesRefusal.of((text, from, to, refusing, reason, index) -> {
-            String made = text.length() + " " + text.subSequence(from, to) + " " + refusing + " " + reason + " "
-                    + index;
-            handed.add(made);
-            return made;
-        }, (text, from, to, constraint, count, bound) -> {
-            String made = text.length() + " " + text.subSequence(from, to) + " " + constraint + " " + count + " "
-                    + bound;
-            handed.add(made);
-            return made;
-        })).build();
+    void theFunctionsReceiveWhatEachInputHandsThem(BytesEncoding encoding) {
+        List<String> made = new ArrayList<>();
+        BytesValue<String> value = (octets, from, to) -> {
+            String answer = octets.length + " " + from + " " + to + " " + HexFormat.of().formatHex(octets, from, to);
+            made.add(answer);
+            return answer;
+        };
+        Told told = new Told((text, from, to, refusing, reason, index) -> text.length() + " "
+                + text.subSequence(from, to) + " " + refusing + " " + reason + " " + index,
+                (text, from, to, constraint, count, bound) -> text.length() + " " + text.subSequence(from, to) + " "
+                        + constraint + " " + count + " " + bound);
+        BytesFormat format = Formats.builder(encoding).maxLength(64).readRefusal(told).build();
         // Long enough that base64's is the JDK's to decode, as a String and as octets.
         byte[] octets = new byte[48];
         for (int i = 0; i < octets.length; i++) {
             octets[i] = (byte) (i * 7);
         }
-        String text = encoding.text(octets);
+        String text = Formats.text(encoding, octets);
         String hex = HexFormat.of().formatHex(octets);
         String buffer = "x=" + text + ";";
         byte[] ascii = text.getBytes(StandardCharsets.US_ASCII);
         byte[] asciiBuffer = buffer.getBytes(StandardCharsets.US_ASCII);
         int to = 2 + text.length();
-        byte[] destination = new byte[octets.length + 5];
 
-        String made = "48 0 48 " + hex;
-        assertEquals(made, parser.parse(text));
-        assertEquals(made, parser.parse(new StringBuilder(text)));
-        assertEquals(made, parser.parse(CharBuffer.wrap(text)));
-        assertEquals(made, parser.parse(buffer, 2, to));
-        assertEquals(made, parser.parse(ascii, 0, ascii.length));
-        assertEquals(made, parser.parse(asciiBuffer, 2, to));
-        assertEquals(Optional.of(made), parser.tryParse(text));
-        assertEquals(Optional.of(made), parser.tryParse(buffer, 2, to));
-        assertEquals(Optional.of(made), parser.tryParse(asciiBuffer, 2, to));
-        String written = "53 3 51 " + hex;
-        assertEquals(written, parser.parse(text, 0, text.length(), destination, 3));
-        assertEquals(written, parser.parse(buffer, 2, to, destination, 3));
-        assertEquals(written, parser.parse(CharBuffer.wrap(buffer), 2, to, destination, 3));
-        assertEquals(written, parser.parse(asciiBuffer, 2, to, destination, 3));
-        assertEquals(written, parser.parse(ascii, 0, ascii.length, destination, 3));
-        assertEquals(14, handed.size());
+        String whole = "48 0 48 " + hex;
+        assertEquals(whole, format.readValue(text, value));
+        assertEquals(whole, format.readValue(new StringBuilder(text), value));
+        assertEquals(whole, format.readValue(CharBuffer.wrap(text), value));
+        assertEquals(whole, format.readValue(buffer, 2, to, value));
+        assertEquals(whole, format.readValue(ascii, 0, ascii.length, value));
+        assertEquals(whole, format.readValue(asciiBuffer, 2, to, value));
+        assertEquals(Optional.of(whole), format.tryReadValue(text, value));
+        assertEquals(Optional.of(whole), format.tryReadValue(buffer, 2, to, value));
+        assertEquals(Optional.of(whole), format.tryReadValue(asciiBuffer, 2, to, value));
+        assertEquals(9, made.size());
+        assertTrue(told.handed.isEmpty());
 
-        handed.clear();
+        made.clear();
         String refused = "$" + text.substring(1);
         String refusedBuffer = "x=" + refused + ";";
         byte[] refusedAscii = refusedBuffer.getBytes(StandardCharsets.US_ASCII);
+        byte[] destination = new byte[octets.length + 5];
         // Base64's is the JDK's to refuse, as a String and as octets, and is scanned again for its reason and index.
         String scanned = refusedBuffer.length() + " " + refused + " " + encoding + " " + Reason.CHARACTER + " 2";
-        assertEquals(scanned, parser.parse(refusedBuffer, 2, to));
-        assertEquals(scanned, parser.parse(CharBuffer.wrap(refusedBuffer), 2, to));
-        assertEquals(scanned, parser.parse(refusedAscii, 2, to));
-        assertEquals(scanned, parser.parse(refusedBuffer, 2, to, destination, 0));
-        assertEquals(scanned, parser.parse(refusedAscii, 2, to, destination, 0));
-        String longer = encoding.text(new byte[65]);
+        assertEquals(scanned, told.answer(() -> format.readValue(refusedBuffer, 2, to, value)));
+        assertEquals(scanned, told.answer(() -> format.readValue(CharBuffer.wrap(refusedBuffer), 2, to, value)));
+        assertEquals(scanned, told.answer(() -> format.readValue(refusedAscii, 2, to, value)));
+        assertEquals(scanned, told.answer(() -> format.read(destination, 0, refusedBuffer, 2, to)));
+        assertEquals(scanned, told.answer(() -> format.read(destination, 0, refusedAscii, 2, to)));
+        String longer = Formats.text(encoding, new byte[65]);
         String constraint = (longer.length() + 2) + " " + longer + " " + Constraint.MAX_LENGTH + " 65 64";
-        assertEquals(constraint, parser.parse("x=" + longer, 2, 2 + longer.length()));
-        assertEquals(constraint, parser.parse(("x=" + longer).getBytes(StandardCharsets.US_ASCII), 2,
-                2 + longer.length(), new byte[0], 0));
-        assertEquals(7, handed.size());
+        assertEquals(constraint, told.answer(() -> format.readValue("x=" + longer, 2, 2 + longer.length(), value)));
+        assertEquals(constraint, told.answer(() -> format.read(new byte[0], 0, ("x=" + longer).getBytes(
+                StandardCharsets.US_ASCII), 2, 2 + longer.length())));
+        assertEquals(7, told.handed.size());
+        assertTrue(made.isEmpty());
     }
 
-    /** With no {@code reading}, the value is the array the octets are in: a new one, or the caller's. */
+    /** {@code readBytes} answers a new array each time; the read into the caller's array answers where it ends. */
     @Test
-    void theDefaultValueIsTheArrayTheOctetsAreIn() {
+    void readBytesAnswersANewArrayAndTheReadIntoTheCallersItsEnd() {
         for (BytesEncoding encoding : BytesEncoding.values()) {
-            BytesParser<byte[]> parser = ConfigurableParserTest.readyMade(encoding);
+            BytesFormat parser = ConfigurableParserTest.readyMade(encoding);
             for (int count : new int[] {0, 3, 32, 100}) {
                 byte[] octets = new byte[count];
                 Arrays.fill(octets, (byte) 0x41);
-                String text = encoding.text(octets);
+                String text = Formats.text(encoding, octets);
                 byte[] ascii = text.getBytes(StandardCharsets.US_ASCII);
                 String buffer = "x=" + text + ";";
                 // The JDK decodes base64 and base64url of 24 characters or more in a String or a StringBuilder, and of
                 // 64 or more as octets: the counts fall on both sides of each.
-                List<Supplier<byte[]>> reads = List.of(() -> parser.parse(text),
-                        () -> parser.parse(buffer, 2, 2 + text.length()),
-                        () -> parser.parse(new StringBuilder(text)), () -> parser.parse(CharBuffer.wrap(text)),
-                        () -> parser.parse(ascii, 0, ascii.length), () -> parser.tryParse(text).orElseThrow(),
-                        () -> parser.tryParse(ascii, 0, ascii.length).orElseThrow());
+                List<Supplier<byte[]>> reads = List.of(() -> parser.readBytes(text),
+                        () -> parser.readBytes(buffer, 2, 2 + text.length()),
+                        () -> parser.readBytes(new StringBuilder(text)), () -> parser.readBytes(CharBuffer.wrap(text)),
+                        () -> parser.readBytes(ascii, 0, ascii.length), () -> parser.tryReadBytes(text).orElseThrow(),
+                        () -> parser.tryReadBytes(ascii, 0, ascii.length).orElseThrow(),
+                        () -> parser.readValue(text, (held, from, to) -> Arrays.copyOfRange(held, from, to)));
                 for (Supplier<byte[]> read : reads) {
                     byte[] first = read.get();
                     assertArrayEquals(octets, first);
@@ -295,196 +317,155 @@ class CallerFunctionsTest {
                     }
                 }
                 byte[] destination = new byte[count + 4];
-                assertSame(destination, parser.parse(text, 0, text.length(), destination, 2));
-                assertSame(destination, parser.parse(ascii, 0, ascii.length, destination, 2));
+                assertEquals(2 + count, parser.read(destination, 2, text, 0, text.length()));
+                assertEquals(2 + count, parser.read(destination, 2, ascii, 0, ascii.length));
                 assertArrayEquals(octets, Arrays.copyOfRange(destination, 2, 2 + count));
             }
         }
-        BytesValue<byte[]> value = BytesValue.octets();
-        byte[] held = {1, 2, 3};
-        assertSame(held, value.of(held, 1, 2));
     }
 
-    /** The defaults hold no state, so that a parser with no {@code reading} is safe to share between threads. */
+    /** The defaults hold no state, so that a format with no refusal of the caller's is safe to share between threads. */
     @Test
-    void theDefaultFunctionsHoldNoState() {
-        for (Object function : List.of(BytesValue.octets(), BytesRefusal.throwing())) {
+    void theDefaultRefusalsHoldNoState() {
+        for (Object function : List.of(ReadRefusal.throwing(), WriteRefusal.throwing())) {
             for (Field field : function.getClass().getDeclaredFields()) {
                 assertTrue(Modifier.isStatic(field.getModifiers()), field::toString);
             }
         }
     }
 
-    /** {@code tryParse} makes its value with the bound function, and answers a refusal empty itself. */
+    /** {@code tryReadValue} makes its value with the function it is given, and answers a refusal empty itself. */
     @ParameterizedTest
     @EnumSource(BytesEncoding.class)
-    void tryParseMakesItsValueWithTheBoundFunctionAndNeverCallsTheBoundRefusal(BytesEncoding encoding) {
-        BytesParser<Integer> parser = encoding.parser().maxLength(64).reading((octets, from, to) -> to - from,
-                never()).build();
+    void tryReadValueMakesItsValueAndNeverCallsTheRefusal(BytesEncoding encoding) {
+        BytesFormat parser = Formats.builder(encoding).maxLength(64).readRefusal(NEVER).build();
+        BytesValue<Integer> value = (octets, from, to) -> to - from;
         byte[] octets = new byte[33];
-        String text = encoding.text(octets);
+        String text = Formats.text(encoding, octets);
         byte[] ascii = text.getBytes(StandardCharsets.US_ASCII);
         String buffer = "x=" + text + ";";
-        assertEquals(Optional.of(33), parser.tryParse(text));
-        assertEquals(Optional.of(33), parser.tryParse(buffer, 2, 2 + text.length()));
-        assertEquals(Optional.of(33), parser.tryParse(ascii, 0, ascii.length));
+        assertEquals(Optional.of(33), parser.tryReadValue(text, value));
+        assertEquals(Optional.of(33), parser.tryReadValue(buffer, 2, 2 + text.length(), value));
+        assertEquals(Optional.of(33), parser.tryReadValue(ascii, 0, ascii.length, value));
         // Refused for a character, as base64 by the JDK as text and then as octets too, for the length and the count.
-        for (String refused : List.of("$" + text.substring(1), "$" + encoding.text(new byte[48]).substring(1),
-                text.substring(1), encoding.text(new byte[65]))) {
+        for (String refused : List.of("$" + text.substring(1), "$" + Formats.text(encoding, new byte[48]).substring(1),
+                text.substring(1), Formats.text(encoding, new byte[65]))) {
             byte[] refusedAscii = refused.getBytes(StandardCharsets.US_ASCII);
-            assertEquals(Optional.empty(), parser.tryParse(refused), refused);
-            assertEquals(Optional.empty(), parser.tryParse(new StringBuilder(refused), 0, refused.length()));
-            assertEquals(Optional.empty(), parser.tryParse(CharBuffer.wrap(refused)), refused);
-            assertEquals(Optional.empty(), parser.tryParse(refusedAscii, 0, refusedAscii.length), refused);
+            assertEquals(Optional.empty(), parser.tryReadValue(refused, value), refused);
+            assertEquals(Optional.empty(), parser.tryReadValue(new StringBuilder(refused), 0, refused.length(),
+                    value));
+            assertEquals(Optional.empty(), parser.tryReadValue(CharBuffer.wrap(refused), value), refused);
+            assertEquals(Optional.empty(), parser.tryReadValue(refusedAscii, 0, refusedAscii.length, value), refused);
+            assertEquals(Optional.empty(), parser.tryReadBytes(refused), refused);
+            assertEquals(Optional.empty(), parser.tryReadString(refused), refused);
+            assertTrue(parser.tryRead(new byte[99], 0, refused).isEmpty(), refused);
         }
     }
 
     /**
-     * A value function's own {@code IllegalArgumentException} is the parse's, where {@link java.util.Base64}, whose
+     * A value function's own {@code IllegalArgumentException} is the read's, where {@link java.util.Base64}, whose
      * refusal is that exception's type, decoded the text: it is never taken for the decoder's refusal.
      */
     @ParameterizedTest
     @EnumSource(value = BytesEncoding.class, names = {"BASE64", "BASE64URL"})
-    void aValueFunctionsIllegalArgumentIsTheParsesOnTheJdksPath(BytesEncoding encoding) {
+    void aValueFunctionsIllegalArgumentIsTheReadsOnTheJdksPath(BytesEncoding encoding) {
         IllegalArgumentException thrown = new IllegalArgumentException("the value function's");
-        BytesParser<Object> parser = encoding.parser().reading((octets, from, to) -> {
+        BytesFormat parser = Formats.builder(encoding).readRefusal(NEVER).build();
+        BytesValue<Object> value = (octets, from, to) -> {
             throw thrown;
-        }, never()).build();
-        String text = encoding.text(new byte[48]);
+        };
+        String text = Formats.text(encoding, new byte[48]);
         byte[] ascii = text.getBytes(StandardCharsets.US_ASCII);
         String buffer = "x=" + text + ";";
         assertTrue(JdkBase64.decodes(encoding, text, 0, text.length(), false)
                 && JdkBase64.decodes(encoding, ascii, 0, ascii.length, false));
         for (Executable parse : List.<Executable>of(
-                () -> parser.parse(text),
-                () -> parser.parse(buffer, 2, 2 + text.length()),
-                () -> parser.parse(ascii, 0, ascii.length),
-                () -> parser.tryParse(text),
-                () -> parser.tryParse(buffer, 2, 2 + text.length()),
-                () -> parser.tryParse(ascii, 0, ascii.length),
-                () -> parser.parse(text, 0, text.length(), new byte[48], 0),
-                () -> parser.parse(ascii, 0, ascii.length, new byte[48], 0))) {
+                () -> parser.readValue(text, value),
+                () -> parser.readValue(buffer, 2, 2 + text.length(), value),
+                () -> parser.readValue(ascii, 0, ascii.length, value),
+                () -> parser.tryReadValue(text, value),
+                () -> parser.tryReadValue(buffer, 2, 2 + text.length(), value),
+                () -> parser.tryReadValue(ascii, 0, ascii.length, value))) {
             assertSame(thrown, assertThrows(IllegalArgumentException.class, parse));
         }
     }
 
     @Test
-    void isValidCallsNeitherFunction() {
+    void isValidCallsNoRefusal() {
         for (BytesEncoding encoding : BytesEncoding.values()) {
-            BytesParser<Object> parser = encoding.parser().maxLength(40).reading((octets, from, to) -> {
-                throw new AssertionError("the value function was called");
-            }, never()).build();
-            String text = encoding.text(new byte[33]);
+            BytesFormat parser = Formats.builder(encoding).maxLength(40).readRefusal(NEVER).build();
+            String text = Formats.text(encoding, new byte[33]);
             byte[] ascii = text.getBytes(StandardCharsets.US_ASCII);
             assertTrue(parser.isValid(text));
             assertTrue(parser.isValid(ascii, 0, ascii.length));
             assertTrue(parser.isValid("x" + text, 1, 1 + text.length()));
             assertFalse(parser.isValid("$" + text.substring(1)));
-            assertFalse(parser.isValid(encoding.text(new byte[41])));
+            assertFalse(parser.isValid(Formats.text(encoding, new byte[41])));
             assertFalse(parser.isValid(ascii, 1, ascii.length));
         }
     }
 
     @Test
-    void aValueOfNullIsNullToParseAndEmptyToTryParse() {
+    void aValueOfNullIsNullToReadValueAndEmptyToTryReadValue() {
         for (BytesEncoding encoding : BytesEncoding.values()) {
-            BytesParser<String> parser = encoding.parser().reading((octets, from, to) -> null,
-                    BytesRefusal.<String>throwing()).build();
-            String text = encoding.text(new byte[40]);
+            BytesFormat parser = Formats.of(encoding);
+            BytesValue<String> value = (octets, from, to) -> null;
+            String text = Formats.text(encoding, new byte[40]);
             byte[] ascii = text.getBytes(StandardCharsets.US_ASCII);
-            assertNull(parser.parse(text));
-            assertNull(parser.parse(ascii, 0, ascii.length));
-            assertNull(parser.parse(text, 0, text.length(), new byte[40], 0));
-            assertEquals(Optional.empty(), parser.tryParse(text));
-            assertEquals(Optional.empty(), parser.tryParse(ascii, 0, ascii.length));
-            assertThrows(BytesSyntaxException.class, () -> parser.parse("$" + text.substring(1)));
+            assertNull(parser.readValue(text, value));
+            assertNull(parser.readValue(ascii, 0, ascii.length, value));
+            assertEquals(Optional.empty(), parser.tryReadValue(text, value));
+            assertEquals(Optional.empty(), parser.tryReadValue(ascii, 0, ascii.length, value));
+            assertThrows(BytesSyntaxException.class, () -> parser.readValue("$" + text.substring(1), value));
         }
     }
 
-    /**
-     * A parser that validates, written into the caller's array, answers a held {@code Boolean}, and its refusal keeps
-     * why in a holder of the caller's, which {@code isValid} cannot say.
-     */
+    /** {@code build} makes a format of the options so far: the builder may be changed after, and the format is not. */
     @Test
-    void aBooleanParserValidatesAndItsRefusalKeepsTheReasonAndIndex() {
-        final class Why {
-            Enum<?> code;
-            long at = -1;
-        }
-        Why why = new Why();
-        BytesParser<Boolean> valid = BytesEncoding.BASE64.parser().maxLength(32).reading(
-                (octets, from, to) -> Boolean.TRUE, BytesRefusal.of((text, from, to, encoding, reason, index) -> {
-                    why.code = reason;
-                    why.at = index;
-                    return Boolean.FALSE;
-                }, (text, from, to, constraint, count, bound) -> {
-                    why.code = constraint;
-                    why.at = bound;
-                    return Boolean.FALSE;
-                })).build();
-        byte[] destination = new byte[32];
-        String digest = "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=";
-        assertSame(Boolean.TRUE, valid.parse(digest));
-        assertSame(Boolean.TRUE, valid.parse(digest, 0, digest.length(), destination, 0));
-        assertSame(Boolean.TRUE, valid.parse("<TWFu>", 1, 5));
-        assertSame(Boolean.TRUE, valid.parse("TWFu".getBytes(StandardCharsets.US_ASCII), 0, 4, destination, 0));
-        assertNull(why.code, "no refusal was called");
-
-        assertSame(Boolean.FALSE, valid.parse("<TW$u>", 1, 5, destination, 0));
-        assertEquals(Reason.CHARACTER + " 3", why.code + " " + why.at);
-        assertSame(Boolean.FALSE, valid.parse("TWF"));
-        assertEquals(Reason.LENGTH + " -1", why.code + " " + why.at);
-        assertSame(Boolean.FALSE, valid.parse(BytesEncoding.BASE64.text(new byte[33])));
-        assertEquals(Constraint.MAX_LENGTH + " 32", why.code + " " + why.at);
-    }
-
-    /** {@code reading} makes a new builder of the options so far: the one it is called on is left as it was. */
-    @Test
-    void readingLeavesTheBuilderItIsCalledOnAsItWas() {
-        BytesParser.Builder<byte[]> options = BytesEncoding.BASE16.parser().maxLength(2);
-        BytesParser<Integer> reading = options.reading(Readings.END, BytesRefusal.throwing()).build();
+    void aFormatIsNotChangedByItsBuilderAfterward() {
+        BytesFormat.Builder options = Formats.builder(BytesEncoding.BASE16).maxLength(2);
+        BytesFormat two = options.readRefusal(ReadRefusal.throwing()).build();
         options.maxLength(4);
-        BytesParser<byte[]> octets = options.build();
-        assertArrayEquals(new byte[] {1, 2, 3, 4}, octets.parse("01020304"));
-        assertEquals(2, reading.parse("0102", 0, 4, new byte[2], 0));
-        assertThrows(BytesConstraintException.class, () -> reading.parse("01020304"));
-        assertEquals(OptionalLong.of(2), reading.maxLength());
-        assertEquals(OptionalLong.of(4), octets.maxLength());
+        BytesFormat four = options.build();
+        assertArrayEquals(new byte[] {1, 2, 3, 4}, four.readBytes("01020304"));
+        assertEquals(2, two.read(new byte[2], 0, "0102", 0, 4));
+        assertThrows(BytesConstraintException.class, () -> two.readBytes("01020304"));
+        assertEquals(OptionalLong.of(2), two.maxLength());
+        assertEquals(OptionalLong.of(4), four.maxLength());
     }
 
     @Test
-    void readingKeepsTheEncodingAndTheOptionsGivenBeforeIt() {
-        BytesParser<String> parser = BytesEncoding.BASE32.parser().minLength(2).maxLength(4)
-                .reading((octets, from, to) -> "", BytesRefusal.of(
-                        (text, from, to, encoding, reason, index) -> encoding + " " + reason,
-                        (text, from, to, constraint, count, bound) -> constraint + " " + bound))
+    void aRefusalKeepsTheEncodingAndTheOptionsGivenAboutIt() {
+        Told told = new Told((text, from, to, encoding, reason, index) -> encoding + " " + reason,
+                (text, from, to, constraint, count, bound) -> constraint + " " + bound);
+        BytesFormat parser = Formats.builder(BytesEncoding.BASE32).minLength(2).maxLength(4).readRefusal(told)
                 .length(3).build();
         assertEquals(BytesEncoding.BASE32, parser.encoding());
-        assertEquals("", parser.parse("MFRGG==="));
-        assertEquals("BASE32 CHARACTER", parser.parse("MFRGg==="));
-        assertEquals("MIN_LENGTH 2", parser.parse("ME======"));
-        assertEquals("MAX_LENGTH 4", parser.parse("MFRGGZDF"));
-        assertEquals("LENGTH 3", parser.parse("MFRGGZA="));
-        assertEquals("length 5 is above maxLength 4, so the parser would admit nothing", assertThrows(
-                IllegalArgumentException.class, () -> BytesEncoding.BASE32.parser().maxLength(4)
-                        .reading(Readings.END, BytesRefusal.throwing()).length(5).build()).getMessage());
+        assertEquals(3, parser.readBytes("MFRGG===").length);
+        assertEquals("BASE32 CHARACTER", told.answer(() -> parser.readBytes("MFRGg===")));
+        assertEquals("MIN_LENGTH 2", told.answer(() -> parser.readBytes("ME======")));
+        assertEquals("MAX_LENGTH 4", told.answer(() -> parser.readBytes("MFRGGZDF")));
+        assertEquals("LENGTH 3", told.answer(() -> parser.readBytes("MFRGGZA=")));
+        assertEquals("length 5 is above maxLength 4, so the format would admit nothing", assertThrows(
+                IllegalArgumentException.class, () -> Formats.builder(BytesEncoding.BASE32).maxLength(4)
+                        .readRefusal(ReadRefusal.throwing()).length(5).build()).getMessage());
     }
 
     @Test
-    void readingTakesNoNullFunction() {
-        assertEquals("value", assertThrows(NullPointerException.class,
-                () -> BytesEncoding.BASE64.parser().reading(null, BytesRefusal.throwing())).getMessage());
+    void noFunctionIsNull() {
         assertEquals("refusal", assertThrows(NullPointerException.class,
-                () -> BytesEncoding.BASE64.parser().reading(Readings.END, null)).getMessage());
-        assertEquals("syntax", assertThrows(NullPointerException.class,
-                () -> BytesRefusal.of(null, (text, from, to, constraint, count, bound) -> 0)).getMessage());
-        assertEquals("constraint", assertThrows(NullPointerException.class,
-                () -> BytesRefusal.of((text, from, to, encoding, reason, index) -> 0, null)).getMessage());
+                () -> Formats.builder(BytesEncoding.BASE64).readRefusal(null)).getMessage());
+        assertEquals("refusal", assertThrows(NullPointerException.class,
+                () -> Formats.builder(BytesEncoding.BASE64).writeRefusal(null)).getMessage());
+        assertEquals("value", assertThrows(NullPointerException.class,
+                () -> Formats.of(BytesEncoding.BASE64).readValue("TWFu", null)).getMessage());
+        assertEquals("value", assertThrows(NullPointerException.class,
+                () -> Formats.of(BytesEncoding.BASE64).tryReadValue("TWFu", null)).getMessage());
     }
 
     @Test
-    void aParserIsImmutableByConstruction() {
-        for (Field field : BytesParser.class.getDeclaredFields()) {
+    void aFormatIsImmutableByConstruction() {
+        for (Field field : BytesFormat.class.getDeclaredFields()) {
             assertTrue(Modifier.isFinal(field.getModifiers()), field::toString);
         }
     }
@@ -493,24 +474,24 @@ class CallerFunctionsTest {
     @Test
     void aShortArrayIsRefusedBeforeAnythingIsWritten() {
         for (BytesEncoding encoding : BytesEncoding.values()) {
-            BytesParser<byte[]> parser = ConfigurableParserTest.readyMade(encoding);
+            BytesFormat parser = ConfigurableParserTest.readyMade(encoding);
             byte[] octets = new byte[100];
             Arrays.fill(octets, (byte) 7);
-            String text = encoding.text(octets);
+            String text = Formats.text(encoding, octets);
             byte[] ascii = text.getBytes(StandardCharsets.US_ASCII);
             for (int[] room : new int[][] {{99, 0}, {100, 1}, {0, 0}, {100, -1}}) {
                 byte[] destination = new byte[room[0]];
-                assertThrows(IndexOutOfBoundsException.class, () -> parser.parse(text, 0, text.length(),
-                        destination, room[1]), encoding::toString);
-                assertThrows(IndexOutOfBoundsException.class, () -> parser.parse(ascii, 0, ascii.length,
-                        destination, room[1]), encoding::toString);
+                assertThrows(IndexOutOfBoundsException.class, () -> parser.read(destination, room[1], text, 0,
+                        text.length()), encoding::toString);
+                assertThrows(IndexOutOfBoundsException.class, () -> parser.read(destination, room[1], ascii, 0,
+                        ascii.length), encoding::toString);
                 assertArrayEquals(new byte[room[0]], destination, encoding::toString);
             }
             byte[] none = new byte[0];
-            assertEquals(Reason.LENGTH, assertThrows(BytesSyntaxException.class, () -> parser.parse(
-                    text + "A", 0, text.length() + 1, none, 0)).reason());
-            assertThrows(BytesConstraintException.class, () -> encoding.parser().maxLength(99).build().parse(text, 0,
-                    text.length(), none, 0));
+            assertEquals(Reason.LENGTH, assertThrows(BytesSyntaxException.class, () -> parser.read(none, 0,
+                    text + "A", 0, text.length() + 1)).reason());
+            assertThrows(BytesConstraintException.class, () -> Formats.builder(encoding).maxLength(99).build()
+                    .read(none, 0, text, 0, text.length()));
         }
     }
 
@@ -529,7 +510,7 @@ class CallerFunctionsTest {
             for (int count = remainder; count <= 2 * JdkBase64.SHORTEST_OCTETS; count += 3) {
                 byte[] octets = new byte[count];
                 random.nextBytes(octets);
-                String text = encoding.text(octets);
+                String text = Formats.text(encoding, octets);
                 // A stray octet can equal one filler, and not a different one in every round.
                 byte filler = (byte) (0x5A + round);
                 assertRoomLeft(encoding, text, octets, filler);
@@ -549,7 +530,7 @@ class CallerFunctionsTest {
 
     /** Every read of {@code text}, which spells {@code octets}, or is refused where they are null. */
     private static void assertRoomLeft(BytesEncoding encoding, String text, byte[] octets, byte filler) {
-        BytesParser<Integer> parser = Readings.ending(ConfigurableParserTest.readyMade(encoding), -1);
+        BytesFormat parser = ConfigurableParserTest.readyMade(encoding);
         int count = encoding.count(text, 0, text.length());
         String buffer = "x=" + text + ";";
         for (int offset : new int[] {0, 3}) {
@@ -557,14 +538,14 @@ class CallerFunctionsTest {
                     new StringBuilder(buffer), CharBuffer.wrap(buffer))) {
                 int from = sequence.length() == text.length() ? 0 : 2;
                 byte[] destination = filled(offset + count, filler);
-                int end = parser.parse(sequence, from, from + text.length(), destination, offset);
+                int end = ended(() -> parser.read(destination, offset, sequence, from, from + text.length()));
                 assertRoomLeft(text, octets, count, offset, end, destination, filler);
             }
             for (String held : List.of(text, buffer)) {
                 int from = held.length() == text.length() ? 0 : 2;
                 byte[] destination = filled(offset + count, filler);
-                int end = parser.parse(held.getBytes(StandardCharsets.US_ASCII), from, from + text.length(),
-                        destination, offset);
+                byte[] ascii = held.getBytes(StandardCharsets.US_ASCII);
+                int end = ended(() -> parser.read(destination, offset, ascii, from, from + text.length()));
                 assertRoomLeft(text, octets, count, offset, end, destination, filler);
             }
         }
@@ -595,29 +576,28 @@ class CallerFunctionsTest {
     void aNullArgumentIsRefusedWhateverTheText() {
         byte[] destination = new byte[3];
         assertEquals("text", assertThrows(NullPointerException.class,
-                () -> BytesParser.BASE64.parse((CharSequence) null, 0, 0, destination, 0)).getMessage());
+                () -> Formats.of(BytesEncoding.BASE64).read(destination, 0, (CharSequence) null, 0, 0)).getMessage());
         assertEquals("text", assertThrows(NullPointerException.class,
-                () -> BytesParser.BASE64.parse((byte[]) null, 0, 0, destination, 0)).getMessage());
+                () -> Formats.of(BytesEncoding.BASE64).read(destination, 0, (byte[]) null, 0, 0)).getMessage());
         assertEquals("destination", assertThrows(NullPointerException.class,
-                () -> BytesParser.BASE64.parse("TWFu", 0, 4, null, 0)).getMessage());
+                () -> Formats.of(BytesEncoding.BASE64).read(null, 0, "TWFu", 0, 4)).getMessage());
         assertEquals("destination", assertThrows(NullPointerException.class,
-                () -> BytesParser.BASE16.parse("zz", 0, 2, null, 0)).getMessage());
+                () -> Formats.of(BytesEncoding.BASE16).read(null, 0, "zz", 0, 2)).getMessage());
         assertEquals("text", assertThrows(NullPointerException.class,
                 () -> BytesEncoding.BASE16.count((byte[]) null, 0, 0)).getMessage());
         assertThrows(IndexOutOfBoundsException.class,
-                () -> BytesParser.BASE64.parse("TWFu", 0, 5, destination, 0));
+                () -> Formats.of(BytesEncoding.BASE64).read(destination, 0, "TWFu", 0, 5));
         assertThrows(IndexOutOfBoundsException.class, () -> BytesEncoding.BASE64.count(new byte[4], 2, 1));
     }
 
     @Test
     void theThrowingRefusalIsOneInstance() {
-        assertSame(BytesRefusal.throwing(), BytesRefusal.throwing());
-        BytesSyntaxException refused = assertThrows(BytesSyntaxException.class, () -> BytesRefusal.throwing()
-                .syntax("<zz>", 1, 3, BytesEncoding.BASE16, Reason.CHARACTER, 1));
-        assertEquals(Reason.DECODER, assertThrows(BytesSyntaxException.class, () -> BytesRefusal.throwing()
-                .decoder("<zz>", 1, 3, BytesEncoding.BASE64)).reason());
-        assertEquals(assertThrows(BytesSyntaxException.class, () -> BytesEncoding.BASE16.parse("<zz>", 1, 3))
-                .getMessage(), refused.getMessage());
+        assertSame(ReadRefusal.throwing(), ReadRefusal.throwing());
+        assertSame(WriteRefusal.throwing(), WriteRefusal.throwing());
+        RuntimeException refused = ReadRefusal.throwing().syntax("<zz>", 1, 3, BytesEncoding.BASE16, Reason.CHARACTER,
+                1);
+        assertEquals(assertThrows(BytesSyntaxException.class, () -> Formats.of(BytesEncoding.BASE16).readBytes("<zz>",
+                1, 3)).getMessage(), refused.getMessage());
     }
 
     @Test

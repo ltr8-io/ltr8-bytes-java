@@ -6,26 +6,31 @@ is this port's own.
 ## Unreleased
 
 - `BytesFormat`, which reads and writes the octets of one encoding under one set of options, made by its builder:
-  the encoding, `BASE64` until given, the parser's options under their names, and `readRefusal` and `writeRefusal`,
+  the encoding, `BASE64` until given, 1.0.0's parser options under their names, and `readRefusal` and `writeRefusal`,
   which answer the exception a refused read or write throws (`ReadRefusal`, `WriteRefusal`). `BytesFormat.STANDARD`
   is base64 with no option set. It reads `readBytes`, `readValue` with a `BytesValue` given at the read,
   `readString`, the text as given, and into the caller's array, each of a text, a range of one or octets, with
   `tryRead` forms and `isValid`. It writes octets, a range of them or a `String` to a `StringBuilder`, and octets
   into the caller's array, each held to the options as its read is, and `violation` says what a write would be
-  refused for. It stands beside `BytesParser` and `BytesEncoding`, which are unchanged (ltr8-io/ltr8-io-standards#99).
-- A base64 or base64url text that `java.util.Base64` refuses is read again by the library's own scan, and a `parse`
+  refused for (ltr8-io/ltr8-io-standards#99).
+- Removed, as the format replaces them: `BytesParser` and its builder, `BytesRefusal` and its two functions,
+  `BytesValue.octets()`, and `BytesEncoding`'s `parse`, `tryParse`, `isValid`, `text`, `writeText` and `parser()`.
+  `BytesEncoding` keeps its constants, `count` and `textLength`. The README's "What 1.0.0's methods became" gives the
+  call on a format for each. A refusal of the caller's answers the exception to throw, and has no `decoder`. A write
+  is bounded as a read is, 16 MiB of octets by default, where 1.0.0's was not bounded.
+- A base64 or base64url text that `java.util.Base64` refuses is read again by the library's own scan, and a read
   refuses it with the reason and the index the scan gives, whatever holds the text: a `String`, a `StringBuilder`, a
-  range or octets, as a `CharBuffer` already was. `DECODER` stays in `BytesSyntaxException.Reason`, and
-  `BytesRefusal.decoder` stays, so that a caller's code still compiles; no read gives the one or calls the other. The
-  second read runs only where a caller asks for the reason and the index: `tryParse` and `isValid` do not run it, and a
-  text the JDK accepts is read once. It costs a refused `parse` about one more read of the text: for 64 KiB, about 41
-  µs where the JDK's refusal alone was 10 µs, on JDK 25 (ltr8-io/ltr8-bytes#54).
-- `BytesParser.Builder.allowMissingPadding(boolean)`, off unless it is set: a parser of base64 or base64url that
+  range or octets, as a `CharBuffer` already was. `DECODER` stays in `BytesSyntaxException.Reason`, so that a
+  caller's code still compiles; no read gives it. The second read runs only where a caller asks for the reason and the
+  index: the `tryRead` forms and `isValid` do not run it, and a text the JDK accepts is read once. It costs a refused
+  read about one more read of the text: for 64 KiB, about 41 µs where the JDK's refusal alone was 10 µs, on JDK 25,
+  measured of `parse` (ltr8-io/ltr8-bytes#54).
+- `allowMissingPadding(boolean)` on the builder, off unless it is set: a format of base64 or base64url that
   allows missing padding reads a last quantum short of its padding as its padded quantum, `TQ` and `TQ=` as `TQ==`
   and `TWE` as `TWE=`, as RFC 9651 and RFC 7515 write it. A quantum of one character is still refused, for `LENGTH`
   with no `=` and for `PADDING` with one, and more `=` than complete the quantum for `TRAILING`. Off, every text is
-  read as before. `build()` refuses it set for base32 or base16. `BytesParser.allowMissingPadding()` says whether it
-  is set, and `BytesParser.count`, of a text and of octets, counts the octets under it (ltr8-io/ltr8-bytes#55).
+  read as before. `build()` refuses it set for base32 or base16. `allowMissingPadding()` says whether it is set, and
+  `count`, of a text and of octets, counts the octets under it (ltr8-io/ltr8-bytes#55).
 
 ## 1.0.0 - 2026-12-17
 

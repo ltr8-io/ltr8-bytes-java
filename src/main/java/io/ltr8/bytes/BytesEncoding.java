@@ -1,26 +1,11 @@
 package io.ltr8.bytes;
 
-import java.util.Objects;
-import java.util.Optional;
-
 /**
- * The four base encodings of RFC 4648, each reading text to octets ({@link #parse}, {@link #tryParse},
- * {@link #isValid}) and writing octets as text ({@link #text}, {@link #writeText}). What each reads, and what it
- * refuses, is stated on its constant; what they share is stated in {@link io.ltr8.bytes}.
- *
- * <p><b>Every read here refuses a text of more than 16 MiB of octets</b>, 16,777,216, with a
- * {@link BytesConstraintException}, before its form is judged. {@link #parser()} sets another bound, of 128 MiB at most.
- * Writing is not bounded.
- *
- * <p>Text is any {@link CharSequence}, and every form also takes a range {@code [from, to)} of a larger buffer; text
- * held as ASCII octets is read from a range of a {@code byte[]}. It is read in place by index, but where base64 or
- * base64url text long enough to gain by it is decoded by {@link java.util.Base64}'s faster decoder, which takes a
- * {@code String}'s or a {@code StringBuilder}'s text as a copy in octets.
- * The octets read are written into a new array, or by a {@link BytesParser} into the caller's from an offset,
- * {@link #count} saying how many there are before they are read; the text written goes into a new {@code String}, or
- * into the caller's array from an offset, {@link #textLength} saying how long it is. The sequence must not change
- * during a call, and nothing retains it after the call returns. Every function refuses a null argument with a
- * {@link NullPointerException} naming it.
+ * The four base encodings of RFC 4648. Each names an alphabet and a padding, which a {@link BytesFormat} reads text in
+ * and writes octets as, {@link BytesEncoding#BASE64} unless its builder gives another; what each reads, and what it
+ * refuses, is stated on its constant, and what they share in {@link io.ltr8.bytes}. Each also says how many octets a
+ * text holds ({@link #count}) and how many characters octets are written in ({@link #textLength}), from their lengths
+ * alone, so that an array can be sized before a read or a write.
  *
  * <p>A minor version may add an encoding; a caller that matches every encoding keeps a default arm.
  */
@@ -66,102 +51,6 @@ public enum BytesEncoding {
         this.label = label;
     }
 
-    /** This encoding's parser with no option set, which every read here is. */
-    private BytesParser<byte[]> any() {
-        return switch (this) {
-            case BASE64 -> BytesParser.BASE64;
-            case BASE64URL -> BytesParser.BASE64URL;
-            case BASE32 -> BytesParser.BASE32;
-            case BASE16 -> BytesParser.BASE16;
-        };
-    }
-
-    /**
-     * Reads the octets {@code text} spells in this encoding.
-     *
-     * @param text the text to read; not null
-     * @return the octets
-     * @throws BytesConstraintException if the text's size is of more than 16,777,216 octets
-     * @throws BytesSyntaxException if the text is not of this encoding, naming why and where
-     * @throws NullPointerException if {@code text} is null
-     */
-    public byte[] parse(CharSequence text) {
-        return parse(text, 0, Objects.requireNonNull(text, "text").length());
-    }
-
-    /**
-     * Reads the octets the text {@code text} holds over {@code [from, to)} spells in this encoding, as
-     * {@link #parse(CharSequence)} reads a whole text. A refusal's {@link BytesSyntaxException#index()} is into
-     * {@code text}, not into the range.
-     *
-     * @param text the sequence holding the text; not null
-     * @param from the index of the text's first character
-     * @param to the index after the text's last character
-     * @return the octets
-     * @throws BytesConstraintException if the text's size is of more than 16,777,216 octets
-     * @throws BytesSyntaxException if the text is not of this encoding
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public byte[] parse(CharSequence text, int from, int to) {
-        return any().parse(text, from, to);
-    }
-
-    /** The octets {@code text} spells, or empty where {@link #parse(CharSequence)} would refuse it. */
-    public Optional<byte[]> tryParse(CharSequence text) {
-        return tryParse(text, 0, Objects.requireNonNull(text, "text").length());
-    }
-
-    /**
-     * The octets {@code text} spells over {@code [from, to)}, or empty where {@link #parse(CharSequence, int, int)}
-     * would refuse it.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     */
-    public Optional<byte[]> tryParse(CharSequence text, int from, int to) {
-        return any().tryParse(text, from, to);
-    }
-
-    /** Whether {@link #parse(CharSequence)} would return octets. */
-    public boolean isValid(CharSequence text) {
-        return isValid(text, 0, Objects.requireNonNull(text, "text").length());
-    }
-
-    /**
-     * Whether {@link #parse(CharSequence, int, int)} would return octets.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     */
-    public boolean isValid(CharSequence text, int from, int to) {
-        return any().isValid(text, from, to);
-    }
-
-    /**
-     * Reads the octets the ASCII octets of {@code text} over {@code [from, to)} spell in this encoding:
-     * {@link BytesParser#parse(byte[], int, int)} of the parser with no option set.
-     *
-     * @throws BytesConstraintException if the text's size is of more than 16,777,216 octets
-     * @throws BytesSyntaxException if the text is not of this encoding
-     * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public byte[] parse(byte[] text, int from, int to) {
-        return any().parse(text, from, to);
-    }
-
-    /**
-     * The octets the text held as octets over {@code [from, to)} spells, or empty where
-     * {@link #parse(byte[], int, int)} would refuse it.
-     */
-    public Optional<byte[]> tryParse(byte[] text, int from, int to) {
-        return any().tryParse(text, from, to);
-    }
-
-    /** Whether {@link #parse(byte[], int, int)} would return octets. */
-    public boolean isValid(byte[] text, int from, int to) {
-        return any().isValid(text, from, to);
-    }
-
     /**
      * The number of octets the text over {@code [from, to)} holds if it is of this encoding, known from its length
      * and its padding alone, so that an array can be sized before the text is read; -1 where those already refuse
@@ -182,32 +71,8 @@ public enum BytesEncoding {
     }
 
     /**
-     * Writes {@code octets} in this encoding: padded where the encoding has padding, base32 in upper case and base16
-     * in lower case. {@link #parse} reads the text back to the same octets.
-     *
-     * @throws NullPointerException if {@code octets} is null
-     * @throws OutOfMemoryError if the text would be longer than a {@code String} can be, as
-     *         {@link java.util.Base64.Encoder} throws
-     */
-    public String text(byte[] octets) {
-        return text(octets, 0, Objects.requireNonNull(octets, "octets").length);
-    }
-
-    /**
-     * Writes the octets {@code octets} holds over {@code [from, to)}, as {@link #text(byte[])} writes a whole array.
-     *
-     * @throws IndexOutOfBoundsException if the range is not within {@code octets}
-     * @throws NullPointerException if {@code octets} is null
-     * @throws OutOfMemoryError if the text would be longer than a {@code String} can be
-     */
-    public String text(byte[] octets, int from, int to) {
-        Objects.checkFromToIndex(from, to, Objects.requireNonNull(octets, "octets").length);
-        return Rfc4648.text(this, octets, from, to);
-    }
-
-    /**
-     * The number of characters {@code count} octets are written in, by {@link #text} and {@link #writeText}: a whole
-     * number of quanta. A {@code long}, since the text of an array's octets can be longer than an array.
+     * The number of characters {@code count} octets are written in, by a {@link BytesFormat}'s writes: a whole number of
+     * quanta. A {@code long}, since the text of an array's octets can be longer than an array.
      *
      * @throws IllegalArgumentException if {@code count} is negative
      */
@@ -216,36 +81,5 @@ public enum BytesEncoding {
             throw new IllegalArgumentException("count is " + count + ", and no number of octets is negative");
         }
         return Rfc4648.textLength(this, count);
-    }
-
-    /**
-     * Writes the text of the octets {@code octets} holds over {@code [from, to)} into {@code destination} from
-     * {@code offset}, as ASCII octets: the text {@link #text(byte[], int, int)} gives, {@link #textLength} of them.
-     *
-     * @return the index after the last octet written, {@code offset + textLength(to - from)}
-     * @throws IndexOutOfBoundsException if the range is not within {@code octets}, or {@code destination} has room
-     *         for less than the text from {@code offset}, before anything is written
-     * @throws NullPointerException if an argument is null
-     */
-    public int writeText(byte[] octets, int from, int to, byte[] destination, int offset) {
-        Objects.checkFromToIndex(from, to, Objects.requireNonNull(octets, "octets").length);
-        long length = Rfc4648.textLength(this, to - from);
-        if (offset < 0 || length > Objects.requireNonNull(destination, "destination").length - (long) offset) {
-            throw new IndexOutOfBoundsException("the " + label + " text of " + (to - from) + " octets is " + length
-                    + " characters, and destination is " + destination.length + " long from offset " + offset);
-        }
-        return Rfc4648.write(this, octets, from, to, destination, offset);
-    }
-
-    /**
-     * Makes a {@link BytesParser} of this encoding that admits only the octet counts its options give, and answers
-     * with the value function and refusal {@link BytesParser.Builder#reading} gives. Each option is unset until given,
-     * and a parser with none set and no {@code reading} reads as this encoding does: its value is the octets, and it
-     * throws its refusals.
-     */
-    public BytesParser.Builder<byte[]> parser() {
-        // The defaults are given here, not held in a static of the parser: the parser's ready-made parsers are its
-        // first statics, built through this method while a static declared after them is still null.
-        return new BytesParser.Builder<>(this, BytesValue.octets(), BytesRefusal.throwing());
     }
 }

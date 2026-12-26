@@ -44,41 +44,38 @@ class OctetRangeTest {
     }
 
     /** Answers a refusal as the text {@link #outcome} gives the exception. */
-    private static final class Told implements BytesRefusal<Integer> {
+    private static final class Told implements ReadRefusal {
 
         private String told;
 
         @Override
-        public Integer syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason,
+                int index) {
             told = reason + " " + (index < 0 ? -1 : index - from);
-            return -7;
+            return Readings.ANSWERED;
         }
 
         @Override
-        public Integer decoder(CharSequence text, int from, int to, BytesEncoding encoding) {
-            return syntax(text, from, to, encoding, Reason.DECODER, -1);
-        }
-
-        @Override
-        public Integer constraint(CharSequence text, int from, int to, Constraint constraint, int count, long bound) {
+        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int count,
+                long bound) {
             told = constraint + " " + count;
-            return -7;
+            return Readings.ANSWERED;
         }
     }
 
     @FunctionalInterface
     private interface Into {
-        int read(byte[] destination, BytesRefusal<Integer> refusal);
+        int read(byte[] destination, ReadRefusal refusal);
     }
 
     private static String into(int from, int count, Into read) {
         byte[] destination = new byte[Math.max(count, 0)];
         Told told = new Told();
-        int end = read.read(destination, told);
-        assertEquals(told.told == null ? destination.length : -7, end);
+        int end = Readings.ended(() -> read.read(destination, told));
+        assertEquals(told.told == null ? destination.length : -1, end);
         String answer = told.told == null ? hex(destination) : told.told;
         assertEquals(answer, outcome(from, () -> {
-            read.read(destination, BytesRefusal.throwing());
+            read.read(destination, ReadRefusal.throwing());
             return hex(destination);
         }));
         return answer;
@@ -86,20 +83,20 @@ class OctetRangeTest {
 
     /** What every read of the octets over {@code [from, to)} answers, which is one answer, and the count. */
     private static String read(BytesEncoding encoding, byte[] text, int from, int to) {
-        BytesParser<byte[]> parser = ConfigurableParserTest.readyMade(encoding);
-        BytesParser<byte[]> bounded = encoding.parser().maxLength(1_000).build();
+        BytesFormat parser = ConfigurableParserTest.readyMade(encoding);
+        BytesFormat bounded = Formats.builder(encoding).maxLength(1_000).build();
         int count = encoding.count(text, from, to);
-        String answer = outcome(from, () -> hex(encoding.parse(text, from, to)));
-        assertEquals(answer, outcome(from, () -> hex(parser.parse(text, from, to))));
-        assertEquals(answer, outcome(from, () -> hex(bounded.parse(text, from, to))));
-        assertEquals(answer, into(from, count, (d, refusal) -> Readings.reading(parser, Readings.END, refusal)
-                .parse(text, from, to, d, 0)));
-        assertEquals(answer, into(from, count, (d, refusal) -> Readings.reading(bounded, Readings.END, refusal)
-                .parse(text, from, to, d, 0)));
+        String answer = outcome(from, () -> hex(Formats.of(encoding).readBytes(text, from, to)));
+        assertEquals(answer, outcome(from, () -> hex(parser.readBytes(text, from, to))));
+        assertEquals(answer, outcome(from, () -> hex(bounded.readBytes(text, from, to))));
+        assertEquals(answer, into(from, count, (d, refusal) -> Readings.refusing(parser, refusal)
+                .read(d, 0, text, from, to)));
+        assertEquals(answer, into(from, count, (d, refusal) -> Readings.refusing(bounded, refusal)
+                .read(d, 0, text, from, to)));
         Optional<String> quiet = answer.contains(" ") ? Optional.empty() : Optional.of(answer);
-        assertEquals(quiet, encoding.tryParse(text, from, to).map(OctetRangeTest::hex));
-        assertEquals(quiet, parser.tryParse(text, from, to).map(OctetRangeTest::hex));
-        assertEquals(quiet.isPresent(), encoding.isValid(text, from, to));
+        assertEquals(quiet, Formats.of(encoding).tryReadBytes(text, from, to).map(OctetRangeTest::hex));
+        assertEquals(quiet, parser.tryReadBytes(text, from, to).map(OctetRangeTest::hex));
+        assertEquals(quiet.isPresent(), Formats.of(encoding).isValid(text, from, to));
         assertEquals(quiet.isPresent(), parser.isValid(text, from, to));
         return answer + ", count " + count;
     }
@@ -228,8 +225,8 @@ class OctetRangeTest {
             }
             String whole = text.toString();
             Fenced within = new Fenced("\uD83D0" + whole + "0\uDE00", 2, 2 + whole.length());
-            assertEquals(outcome(0, () -> hex(encoding.parse(CharBuffer.wrap(whole)))),
-                    outcome(2, () -> hex(encoding.parse(within, 2, 2 + whole.length()))), whole);
+            assertEquals(outcome(0, () -> hex(Formats.of(encoding).readBytes(CharBuffer.wrap(whole)))),
+                    outcome(2, () -> hex(Formats.of(encoding).readBytes(within, 2, 2 + whole.length()))), whole);
         }
     }
 }

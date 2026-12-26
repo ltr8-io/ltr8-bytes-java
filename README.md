@@ -2,11 +2,12 @@
 
 ltr8-bytes reads and writes the base encodings of [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648): base64 (§4),
 base64url (§5), base32 (§6) and base16 (§8). The value is the octets, a `byte[]`, and the library defines no type
-for it; `BytesEncoding` names the four encodings and reads text to octets and octets to text, and `BytesParser` also
-judges the number of octets against a length, a minimum and a maximum. Every host library decides padding, case,
-whitespace and trailing bits differently, and `java.util.Base64` takes text whose padding is missing; this library
-decides each once, as stated below, and refuses with a reason code and an index. A parser of base64 or base64url may
-allow its padding to be left off, as RFC 9651 and RFC 7515 write it ([Padding left off](#padding-left-off)).
+for it. `BytesEncoding` names the four encodings, and `BytesFormat` reads text to octets and writes octets to text,
+under its options: the encoding, and a length, a minimum and a maximum for the number of octets. Every host library
+decides padding, case, whitespace and trailing bits differently, and `java.util.Base64` takes text whose padding is
+missing; this library decides each once, as stated below, and refuses with a reason code and an index. A format of
+base64 or base64url may allow its padding to be left off, as RFC 9651 and RFC 7515 write it
+([Padding left off](#padding-left-off)).
 
 It is the Java port of the ltr8-bytes project, one library in several languages, whose hub is
 [ltr8-io/ltr8-bytes](https://github.com/ltr8-io/ltr8-bytes). The documentation of the ltr8 libraries is published at
@@ -56,9 +57,10 @@ A minor version may add an encoding; a caller that matches every encoding keeps 
 - **Base32** is judged for its length, then for the run of `=` that ends it, then from the left, so a `=` before that
   run is a character outside the alphabet.
 - **Non-canonical trailing bits are accepted** (RFC 4648 §3.5, where a decoder MAY refuse them): the bits of a final
-  character beyond the last whole octet are ignored, so `TR==` reads as the one octet `TQ==` names, and `text` writes
+  character beyond the last whole octet are ignored, so `TR==` reads as the one octet `TQ==` names, and a write gives
   it back as `TQ==`. Base16 has no such bits.
-- **Writing** pads always, writes base32 in upper case and base16 in lower case, and reads back to the same octets.
+- **Writing** pads always, writes base32 in upper case and base16 in lower case, and reads back to the same octets
+  ([A write](#a-write)).
 
 A refusal is a `BytesSyntaxException` with a reason and an index into the caller's sequence:
 
@@ -75,11 +77,11 @@ refusal, a new subclass of `BytesParserException`, is a change a caller sees: it
 `default`.
 
 A base64 or base64url text of 24 characters or more held in a `String` or a `StringBuilder`, or of 64 or more held as
-octets, is decoded by `java.util.Base64` (see [Speed](#speed)) once its length is judged and the options of its parser
-admit its count of octets. The JDK names no reason and no index where it refuses, so a `parse` reads the text again
-with this library's scan, and refuses it with the reason and the index the scan gives. A refusal is the same
+octets, is decoded by `java.util.Base64` (see [Speed](#speed)) once its length is judged and the options of its format
+admit its count of octets. The JDK names no reason and no index where it refuses, so a read that refuses reads the text
+again with this library's scan, and refuses it with the reason and the index the scan gives. A refusal is the same
 whatever holds the text: a `String`, a `StringBuilder`, any other `CharSequence`, a range or octets. That second read
-runs only where a caller asks for the reason and the index: a `tryParse` and an `isValid`, which answer neither, do
+runs only where a caller asks for the reason and the index: the `tryRead` forms and `isValid`, which answer neither, do
 not run it, and a text the JDK accepts is read once. A character is a code point here: a text whose length in them is
 wrong is refused for its length however many `char`s hold it.
 
@@ -91,41 +93,77 @@ serialized; no serialized form is kept between versions.
 
 ## Use
 
-```java
-byte[] digest = BytesEncoding.BASE16.parse("e3b0c44298fc1c149afbf4c8996fb924");  // BytesSyntaxException if not
-Optional<byte[]> maybe = BytesEncoding.BASE64.tryParse(text);
-boolean isOne = BytesEncoding.BASE64URL.isValid(buffer, from, to);              // a range of a larger CharSequence
-String text = BytesEncoding.BASE32.text(octets);                                // "MZXW6YTBOI======" for "foobar"
-```
-
-A configured parser admits only some numbers of octets, and refuses the rest with a `BytesConstraintException`, which
-names the option and the count. The count is known from the text's size and padding, so the refusal decodes nothing.
+A `BytesFormat` is made by its builder, and is immutable. Its encoding is an option, `BASE64` until given, and
+`BytesFormat.STANDARD` is base64 with no option set.
 
 ```java
-BytesParser<byte[]> sha256 = BytesEncoding.BASE64.parser().length(32).build();
-sha256.parse("47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=");             // 32 octets
-sha256.tryParse("TWFu");                                                   // Optional.empty(): 3 octets
+BytesFormat hex = BytesFormat.builder().encoding(BytesEncoding.BASE16).build();
+byte[] digest = hex.readBytes("e3b0c44298fc1c149afbf4c8996fb924");          // BytesSyntaxException if not
+Optional<byte[]> maybe = BytesFormat.STANDARD.tryReadBytes(text);             // empty in place of a refusal
+boolean isOne = BytesFormat.STANDARD.isValid(buffer, from, to);               // a range of a larger CharSequence
+
+StringBuilder out = new StringBuilder();
+BytesFormat.builder().encoding(BytesEncoding.BASE32).build().write(out, octets);  // "MZXW6YTBOI======" for "foobar"
 ```
 
-`BytesParser.BASE64`, `BASE64URL`, `BASE32` and `BASE16` are the parsers with no option set. A parser is immutable,
-and safe to share between threads where its functions are, as the library's defaults are. The options are judged in
-the order `MIN_LENGTH`, `MAX_LENGTH`, `LENGTH`, and `build()` refuses options that admit nothing: a minimum above the
+A format with a length option admits only some numbers of octets, and refuses the rest with a
+`BytesConstraintException`, which names the option and the count. The count is known from the text's size and
+padding, so the refusal decodes nothing.
+
+```java
+BytesFormat sha256 = BytesFormat.builder().length(32).build();
+sha256.readBytes("47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=");          // 32 octets
+sha256.tryReadBytes("TWFu");                                               // Optional.empty(): 3 octets
+```
+
+A format is safe to share between threads where its refusals are, as the library's are. The options are judged in the
+order `MIN_LENGTH`, `MAX_LENGTH`, `LENGTH`, and `build()` refuses options that admit nothing: a minimum above the
 maximum, set or not, and a length outside them. It refuses a negative option and one above 134,217,728 too.
+
+Each read is named for what it answers, and each takes a whole `CharSequence`, a range of one, and a range of a
+`byte[]` of ASCII:
+
+```java
+byte[] digest = sha256.readBytes(text);                      // a new array of the octets
+String kept = sha256.readString(text);                       // judged by every option, and answered as given
+Key key = sha256.readValue(text, (octets, from, to) -> new Key(octets));
+int end = sha256.read(destination, offset, in, from, to);    // into the caller's array: the index after the octets
+Optional<byte[]> maybe = sha256.tryReadBytes(text);          // tryReadString, tryReadValue, and tryRead's OptionalInt
+boolean valid = sha256.isValid(text);
+```
+
+### A write
+
+```java
+StringBuilder out = new StringBuilder();
+sha256.write(out, digest);                                   // 44 characters, padded
+sha256.write(out, digest, 0, 32);                            // the array and the range a value function is handed
+sha256.write(out, kept);                                     // a String, appended as given where readString reads it
+int written = sha256.write(buffer, offset, digest, 0, 32);   // into the caller's array: the index after the text
+```
+
+A write appends the text that the same format's read gives back as the same octets, and refuses where that read would
+refuse its text: octets whose number an option refuses, the 16 MiB bound among them, and a `String` the read refuses.
+A refused write appends nothing. `violation(octets)` says what a write of them would be refused for. A write chooses
+one spelling where a read admits several: it pads always, under `allowMissingPadding` too, writes base32 in upper case
+and base16 in lower case, writes the bits after the last octet as zero, and breaks no line. `readString` and the write
+of a `String` keep the spelling the text was given in. A write answers no `String`: a caller that wants one appends to
+a `StringBuilder` and takes its `toString()`.
 
 ### Padding left off
 
 RFC 4648 §3.2 requires the padding "unless the specification referring to this document explicitly states
-otherwise". RFC 9651's Byte Sequence and RFC 7515's base64url, which JWS and JWT write, state otherwise. A parser of
+otherwise". RFC 9651's Byte Sequence and RFC 7515's base64url, which JWS and JWT write, state otherwise. A format of
 base64 or base64url built with `allowMissingPadding(true)` reads a last quantum short of its padding as the padded
 quantum it stands for: two characters and one `=` or none, or three and none.
 
 ```java
-BytesParser<byte[]> jws = BytesEncoding.BASE64URL.parser().allowMissingPadding(true).build();
-jws.parse("eyJhbGciOiJIUzI1NiJ9");                  // {"alg":"HS256"}, padded or not
-jws.parse("TQ");                                    // the octet 4d, as TQ== is
-String field = ":eyJhbGciOiJIUzI1NiJ9:";
-byte[] octets = new byte[jws.count(field, 1, field.length() - 1)];  // 15, counted under the option
-jws.parse(field, 1, field.length() - 1, octets, 0);
+BytesFormat jws = BytesFormat.builder().encoding(BytesEncoding.BASE64URL).allowMissingPadding(true).build();
+jws.readBytes("eyJhbGciOiJIUzI1NiJ9");              // {"alg":"HS256"}, padded or not
+jws.readBytes("TQ");                                // the octet 4d, as TQ== is
+String field = ":TWE:";
+byte[] octets = new byte[jws.count(field, 1, field.length() - 1)];  // 2, counted under the option
+jws.read(octets, 0, field, 1, field.length() - 1);
 ```
 
 | Text | Without the option | With it |
@@ -136,20 +174,20 @@ jws.parse(field, 1, field.length() - 1, octets, 0);
 | `TWFuT=` | `LENGTH` | `PADDING` at 5, the `=` after the quantum's first character |
 | `TQ===`, `TWE==` | `LENGTH` | `TRAILING` at 4, the first `=` too many |
 
-The option is off unless it is set, and off is RFC 4648's reading: a parser without it refuses a text the option
-would admit as `BytesEncoding` refuses it, for the same reason at the same index. A text of whole quanta is read the
+The option is off unless it is set, and off is RFC 4648's reading: a format without it refuses a text the option
+would admit, for the same reason at the same index as RFC 4648's padded text is refused. A text of whole quanta is read the
 same with it or without it. Under it, the length is judged first, and refuses a text of 4n + 1 characters that ends
 in no `=`; a text that ends in `=` is then judged from the left as without the option, where a `=` that ends the text
 after two characters of a quantum stands for `==`. The length options count the octets as without it, from the text's
-code points less the `=` that end it, up to two. `count` of a parser counts under its option, where
-`BytesEncoding.count` counts RFC 4648's padded text alone. Writing pads always. `build()` refuses the option set for
+code points less the `=` that end it, up to two. `count` of a format counts under its option, where
+`BytesEncoding.count` counts RFC 4648's padded text alone. A write pads always. `build()` refuses the option set for
 base32 or base16.
 
 ### The bound on the number of octets
 
-Every read refuses a text of more octets than a bound, before it judges the text's form or makes an array. The bound
-protects the memory and the time of a program that reads text it did not write. It is this library's own: RFC 4648
-bounds no text.
+Every read refuses a text of more octets than a bound, before it judges the text's form or makes an array, and every
+write refuses as many octets, so that what a format writes it reads back. The bound protects the memory and the time
+of a program that reads text it did not write. It is this library's own: RFC 4648 bounds no text.
 
 | Option | Not set | Set | Refuses |
 |---|---|---|---|
@@ -161,27 +199,27 @@ bounds no text.
 `maxLength`, up to 128 MiB, or `length` where the size is known:
 
 ```java
-BytesParser<byte[]> upload = BytesEncoding.BASE64.parser().maxLength(64 << 20).build();   // up to 64 MiB
-byte[] octets = upload.parse(text);
+BytesFormat upload = BytesFormat.builder().maxLength(64 << 20).build();   // up to 64 MiB
+byte[] octets = upload.readBytes(text);
 ```
 
-A text of more than 128 MiB of octets is a stream's, and no parser here reads it. Writing is not bounded.
+A text of more than 128 MiB of octets is a stream's, and no format here reads or writes it.
 
 **It is told from a malformed text by its type.** A text too long is refused with a `BytesConstraintException` whose
 `constraint()` is `MAX_LENGTH`, whatever else is wrong with it, and a text not of the encoding with a
-`BytesSyntaxException`. `tryParse` and `isValid` answer the same for both. A caller that must tell them apart uses
-`parse`, or a parser built with a `BytesRefusal`, whose `constraint` is called for the one and `syntax` for the
-other.
+`BytesSyntaxException`. The `tryRead` forms and `isValid` answer the same for both. A caller that must tell them apart
+uses a read that throws, or a format built with a `ReadRefusal` of its own, whose `constraint` is called for the one
+and `syntax` for the other.
 
 Both are a `BytesParserException`, a sealed class that permits these two alone, so one `catch` takes either, and a switch
 over it needs no `default`. It extends `IllegalArgumentException`, which a caller may catch instead.
 
 ```java
 try {
-    octets = parser.parse(text);
+    octets = format.readBytes(text);
 } catch (BytesParserException refused) {
     String why = switch (refused) {
-        case BytesSyntaxException e -> "not " + parser.encoding() + ": " + e.reason();
+        case BytesSyntaxException e -> "not " + format.encoding() + ": " + e.reason();
         case BytesConstraintException e -> e.count() + " octets, refused by " + e.constraint() + " " + e.bound();
     };
 }
@@ -200,90 +238,53 @@ first:
 that number, and `exception.bound()` the value of the option that refused it, so that a caller reads both
 without the message. A `MAX_LENGTH` refusal whose bound is 134,217,728 is one no option can move.
 
-An accepted text is not read for this: it is ASCII, so its length is its code points. `tryParse` and `isValid` refuse
-a text past the bound from its length and its last characters. A `parse` refuses it as soon, and then reads through it
-once, octets as well, for the number it reports, and copies none of it. A text refused for its form is not read for
-the options where its length in its own units settles them: n units hold n code points at most, and n UTF-16 units n/2
-at least, n octets n/4. Any other is counted once, and where no option refuses it, it holds no more code points than
-the options admit, m of them, so the count reads at most 4m octets of it, or 2m UTF-16 units.
+An accepted text is not read for this: it is ASCII, so its length is its code points. The `tryRead` forms and `isValid`
+refuse a text past the bound from its length and its last characters. A read that throws refuses it as soon, and then
+reads through it once, octets as well, for the number it reports, and copies none of it. A text refused for its form is
+not read for the options where its length in its own units settles them: n units hold n code points at most, and n
+UTF-16 units n/2 at least, n octets n/4. Any other is counted once, and where no option refuses it, it holds no more
+code points than the options admit, m of them, so the count reads at most 4m octets of it, or 2m UTF-16 units.
 
-### A format, which reads and writes
-
-`BytesFormat` reads text and writes it under one set of options, the parser's, on one immutable object made by its
-builder. Its encoding is an option, `BASE64` until given, and `BytesFormat.STANDARD` is base64 with no option set.
-Each read is named for what it answers, and the caller's value function is given at the read, not on the builder:
-
-```java
-BytesFormat sha256 = BytesFormat.builder().length(32).build();
-byte[] digest = sha256.readBytes("47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=");
-String kept = sha256.readString(text);                       // judged by every option, and answered as given
-Key key = sha256.readValue(text, (octets, from, to) -> new Key(octets));
-int end = sha256.read(destination, offset, in, from, to);    // into the caller's array: the index after the octets
-Optional<byte[]> maybe = sha256.tryReadBytes(text);          // empty in place of a refusal; tryReadValue, tryRead too
-boolean valid = sha256.isValid(text);
-
-StringBuilder out = new StringBuilder();
-sha256.write(out, digest);                                   // 44 characters, padded
-sha256.write(out, digest, 0, 32);                            // the array and the range a value function is handed
-sha256.write(out, kept);                                     // a String, appended as given where readString reads it
-int written = sha256.write(buffer, offset, digest, 0, 32);   // into the caller's array: the index after the text
-```
-
-A write appends the text that the same format's read gives back as the same octets, and refuses where that read would
-refuse its text: octets whose number an option refuses, the 16 MiB bound among them, and a `String` the read refuses.
-A refused write appends nothing. `violation(octets)` says what a write of them would be refused for. A write chooses
-one spelling where a read admits several: it pads always, under `allowMissingPadding` too, writes base32 in upper case
-and base16 in lower case, writes the bits after the last octet as zero, and breaks no line. `readString` and the write
-of a `String` keep the spelling the text was given in.
+### What a read answers, and how it refuses
 
 A refused read throws what the format's `ReadRefusal` answers, and a refused write what its `WriteRefusal` answers.
 Each is given on the builder, `readRefusal` and `writeRefusal`, and answers the exception to throw, never a value: the
 library's own exceptions, `ReadRefusal.throwing()` and `WriteRefusal.throwing()`, until another is given. A read's
-refusal is handed what a parser's `BytesRefusal` is, and a write's the constraint and the count, or the `String` it
-refused with the reason and the index. `tryRead` and `isValid` call neither, and make no exception.
+refusal is handed the text and its range, and the encoding, reason and index (`syntax`), or the constraint, count and
+bound (`constraint`). A write's is handed the constraint, the count and the bound, or the `String` it refused with
+the encoding, reason and index. Neither has a default, since every format has a bound. The `tryRead` forms, `isValid`
+and `violation` call neither, and make no exception.
 
-### What a parse answers
+`readValue` takes a `BytesValue`, which makes the value of the octets a read admits, at the read: the value is the one
+thing that varies between reads of one format, and the format describes what is valid and how it is refused. It is
+handed a new array of exactly the octets, from 0, and called once a read, after the options and the text are judged,
+never for a text refused. `tryReadValue` makes its value with it and answers a refusal empty, and a value function
+that returns null makes it empty, where `readValue` returns that null.
 
-A parser's builder binds what its parses answer, once: `reading(value, refusal)` takes a `BytesValue`, which makes
-the value of the octets a parse admits, and a `BytesRefusal`, which answers a refusal in place of throwing. A parser
-built without it answers the octets (`BytesValue.octets()`) and throws (`BytesRefusal.throwing()`), and is a
-`BytesParser<byte[]>`; one built with it is a `BytesParser<T>` of the value the two answer. `reading` makes a new
-builder, of the options set so far, and leaves the one it is called on as it was.
-
-The refusal is handed the reason and index (`syntax`), or the constraint, count and bound (`constraint`). Each is
-required, since every parser has a bound. `decoder` is required too, and no read calls it: it is kept so that a refusal
-written against it still compiles. `BytesRefusal.of` takes one function for `syntax` and one for `constraint`, and
-answers `decoder` with the first, of `DECODER` at -1. What either function returns is the parse's result, so a refusal
-answers a value the caller reads as refused, or throws the caller's own exception: one exception, not the library's and
-then the caller's.
-
-A parser that validates, and says why where it refuses, answers a held `Boolean`; what each of its parses allocates
-is in [What a parse allocates](#what-a-parse-allocates). Its refusal writes one `Why`, so the parser belongs to one
-thread:
+A format that validates, and says why where it refuses, keeps why in a holder of the caller's and answers an exception
+it holds, made once without a stack trace, so that a refusal allocates nothing; what each read of it allocates is in
+[What a read allocates](#what-a-read-allocates). Its refusal writes one `Why`, so the format belongs to one thread:
 
 ```java
 final class Why { Enum<?> code; long at; }                   // the caller's, kept by the refusal
+static final RuntimeException REFUSED = new RuntimeException("refused", null, false, false) {};
 Why why = new Why();
-BytesParser<Boolean> digests = BytesEncoding.BASE64.parser().length(32).reading(
-        (octets, from, to) -> Boolean.TRUE,
-        BytesRefusal.of(
-                (text, from, to, encoding, reason, index) -> {   // not of the encoding
-                    why.code = reason;
-                    why.at = index;
-                    return Boolean.FALSE;
-                },
-                (text, from, to, constraint, count, bound) -> {  // a number of octets the options refuse
-                    why.code = constraint;
-                    why.at = bound;
-                    return Boolean.FALSE;
-                }))
-        .build();
-```
+BytesFormat digests = BytesFormat.builder().length(32).readRefusal(new ReadRefusal() {
+    public RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason,
+            int index) {                                     // not of the encoding
+        why.code = reason;
+        why.at = index;
+        return REFUSED;
+    }
 
-`parse` answers through the two functions. `tryParse` makes its value with the value function and answers a refusal
-empty itself, never calling the refusal, and a value function that returns null makes it empty, where `parse`
-returns that null. `isValid` and `violation` call neither. The value function is called once a parse, after the
-options and the text are judged, and never for a text refused.
+    public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int count,
+            long bound) {                                    // a number of octets the options refuse
+        why.code = constraint;
+        why.at = bound;
+        return REFUSED;
+    }
+}).build();
+```
 
 ### Into the caller's array, and from octets
 
@@ -293,46 +294,45 @@ the length is counted in the characters UTF-8 decodes the octets to. Octets that
 ltr8-unicode-units counts them, each maximal subpart of an ill-formed sequence (Unicode §3.9) one character, the one
 U+FFFD a decoder puts in its place: the octet BF alone is one character, and `E2 82`, a character cut short, is one.
 An index counts octets. It is the same as in characters, but for base32's `PADDING` after a character beyond ASCII.
-Both sides take the caller's array at an offset, its length known first:
+Both sides take the caller's array at an offset, its length known first, the array and offset before the text:
 
 ```java
-int count = BytesEncoding.BASE64.count(in, from, to);              // -1 where the length already refuses it
-sha256.parse(in, from, to, octets, at);                            // the octets at [at, at + count): octets itself
-boolean read = digests.parse(in, from, to, octets, at);            // false where refused, and why says why
+int count = sha256.count(in, from, to);                            // -1 where the length already refuses it
+int end = sha256.read(octets, at, in, from, to);                   // the octets at [at, end), end = at + count
+OptionalInt read = sha256.tryRead(octets, at, in, from, to);       // empty where refused
 int length = (int) BytesEncoding.BASE64.textLength(octets.length); // 44 for 32 octets
-int written = BytesEncoding.BASE64.writeText(octets, 0, octets.length, out, offset);  // offset + length
+int written = sha256.write(out, offset, octets, 0, octets.length); // offset + length
 ```
 
-A parse into the caller's array is a parser's: the array and the offset are given at each call, and the value function
-is handed that array and the range written, `[offset, offset + count)`. With no `reading`, the parse answers the array
-it was given. It judges the options, then the text's length, then the room in the array, and only then writes: an
-array too short is an `IndexOutOfBoundsException` before anything is written, and a text refused after that may leave
-some octets written. Every other parse hands the value function a new array of exactly the octets, from 0. Over
-octets, a refusal is handed them as a `CharSequence` whose every character is the octet of its value, made only for
-it.
+A read into the caller's array takes no value function, and answers the index after the octets. It judges the
+options, then the text's length, then the room in the array, and only then writes: an array too short is an
+`IndexOutOfBoundsException` before anything is written, and a text refused after that may leave some octets written.
+Over octets, a refusal is handed them as a `CharSequence` whose every character is the octet of its value, made only
+for it. `count` of a format counts under its `allowMissingPadding`; `BytesEncoding.count` and `textLength` count
+RFC 4648's padded text.
 
-Every array a parse makes is new and the caller's: a later parse never returns it again. A parse into the caller's
-array answers what the value function makes of it, which with no `reading` is that array itself. No array given is
-kept, and an array given to be written into is written from the offset given and no further than what is written.
+Every array a read makes is new and the caller's: a later read never returns it again. No array given is kept, and an
+array given to be written into is written from the offset given and no further than what is written.
 
-## What a parse allocates
+## What a read allocates
 
 Bytes allocated per call, for the 32 octets of a SHA-256 digest: 44 characters of base64 or base64url, 56 of base32,
 64 of base16. **Beyond the value** is what a successful call allocates and drops: its bytes less those of
-`new byte[32]` (48). A `tryParse`'s `Optional` (16 bytes) is counted beyond the value. For a form that returns a
-`boolean`, the figure is everything it allocates. A thrown refusal is the exception, its message and its stack trace,
-most of it the stack trace, which grows with the caller's stack, as does that of the JDK's exception a `tryParse`
-catches: these were measured with the call made from a frame 200 deep. The figures are the same in every encoding
-but where the row says otherwise. The validating parser is the one [What a parse answers](#what-a-parse-answers)
-builds: its value is a held `Boolean`, so the array a parse of its own reads into is beyond the value, and a parser
-built with `reading` allocates nothing for its functions at a call.
+`new byte[32]` (48). A `tryReadBytes`'s `Optional` (16 bytes) is counted beyond the value. For a form that returns a
+`boolean` or an `int`, the figure is everything it allocates. A thrown refusal is the exception, its message and its
+stack trace, most of it the stack trace, which grows with the caller's stack, as does that of the JDK's exception a
+`tryReadBytes` catches: these were measured with the call made from a frame 200 deep. The figures are the same in
+every encoding but where the row says otherwise. "A format" is one with no option set. The validating format is the
+one [What a read answers](#what-a-read-answers-and-how-it-refuses) builds, read with `readValue` of a value function
+that answers a held `Boolean`, so the array a read of its own reads into is beyond the value; its refusal answers an
+exception it holds, which the caller catches, and allocates nothing for itself at a call.
 
 A text that `java.util.Base64` decodes, base64 or base64url of 24 characters or more held in a `String` or a
 `StringBuilder`, is copied to octets for it, because it reads octets and not characters: a whole `String` once
 (`getBytes`), a range of one or a `StringBuilder` twice (a `String` of the range, then its octets). The copy grows
-with the text and is dropped when the call returns, and a refusal adds the JDK's exception, which a `tryParse`
+with the text and is dropped when the call returns, and a refusal adds the JDK's exception, which a `tryReadBytes`
 catches. Octets it decodes, 64 characters or more, are read in place, but the JDK reads all of an array only: a range
-is decoded through two `ByteBuffer`s into an array of the JDK's, which a `parse` returns and a parse into the
+is decoded through two `ByteBuffer`s into an array of the JDK's, which a `readBytes` returns and a read into the
 caller's array copies across. Any other text is decoded straight into the caller's array only where its octets are
 all of that array. With an offset, or room after the octets, it too is decoded into an array of the JDK's and copied
 across: the JDK writes from index 0, and may write over the room after the octets. Every other text is read in place,
@@ -341,48 +341,48 @@ reads in place. Each is measured.
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `BytesEncoding.parse`: base32, base16, and any text read in place | `byte[]` (48) | 0 | 4,992 for a character, 4,960 for the length | |
+| a format's `readBytes`: base32, base16, and any text read in place | `byte[]` (48) | 0 | 4,992 for a character, 4,960 for the length | |
 | the same, base64 and base64url, a whole `String` | `byte[]` (48) | 64: the copy (1,384 for 1,024 octets) | 10,200 for a character (base64url 8 more): the copy, the JDK's exception and the library's, whose reason and index a second read of the text finds, which allocates nothing (12,520 for 1,024 octets, either encoding); 4,960 for the length (base64url 8 more) | |
 | the same, a range of a `String`, or a `StringBuilder` | `byte[]` (48) | 152: the range as a `String`, and its copy (2,792 for 1,024 octets) | 10,288 for a character (base64url 8 more): as above, and the `String` of the range | |
-| `BytesEncoding.tryParse`: base32, base16, and any text read in place | `Optional<byte[]>` | 16: the `Optional` | | 0 for the length; 48 for a character: the array, sized before the scan finds it |
+| `tryReadBytes`: base32, base16, and any text read in place | `Optional<byte[]>` | 16: the `Optional` | | 0 for the length; 48 for a character: the array, sized before the scan finds it |
 | the same, base64 and base64url, a whole `String` | `Optional<byte[]>` | 80: the copy and the `Optional` (1,400 for 1,024 octets) | | 0 for the length; 5,256 for a character: the copy and the JDK's exception, caught, and the text is not read again (7,568 for 1,024 octets) |
 | the same, a range of a `String` | `Optional<byte[]>` | 168 | | |
-| `BytesEncoding.isValid` | `boolean` | 0 | | 0 |
-| `BytesParser.BASE64.parse` and the other three | `byte[]` (48) | as `BytesEncoding.parse` | as `BytesEncoding.parse` | |
-| the same, `.tryParse` | `Optional<byte[]>` | as `BytesEncoding.tryParse` | | as `BytesEncoding.tryParse` |
-| the same, `.isValid` | `boolean` | 0 | | 0 |
-| `length(16)` parser, `.parse` of 32 octets | | | 5,032 | |
-| the same parser, `.tryParse` and `.isValid` | | | | 0: the count is refused before anything is copied or made |
-| the same parser, `.violation` | `Optional<Constraint>` | | | 0: one `Optional` held for each constraint |
-| `BytesEncoding.text`, base64, base64url and base32 | `String` (88 base64, 96 base32) | base64: 0 beyond the JDK encoder's own `String`, but for part of an array, which it copies (48 for 30 of 32 octets); base32: the array it is built in, which `String` copies (72) | | |
-| the same, base16 | `String` (104) | 0: `HexFormat` builds the `String` on the array it writes | | |
+| `isValid` | `boolean` | 0 | | 0 |
+| `readString` of a whole `String` | the `String` given | 0 | | 0 with a held refusal |
+| the same, of a range or of octets | `String` | 0 beyond the `String` of the range | | |
+| a `length(16)` format, `readBytes` of 32 octets | | | 5,032 | 0 with a held refusal |
+| the same format, `tryReadBytes` and `isValid` | | | | 0: the count is refused before anything is copied or made |
+| the same format, `violation` | `Optional<Constraint>` | | | 0: one `Optional` held for each constraint |
+| `write(StringBuilder, octets)` | | at most 152 for base64 and base64url (88 on JDK 27), 192 for base32, 104 for base16: the text built, before it is appended to a builder with room | 0 with a held refusal | |
+| `write(StringBuilder, String)` | | 0, appended to a builder with room | 0 with a held refusal | |
 | `count`, of characters or of octets | `int` | 0 | | |
-| a parser's `parse` into the caller's array: base32, base16, and any text read in place | `destination`, or the validating parser's `Boolean` | 0 | 4,944 for a character | 0, the validating parser |
-| the same, base64 and base64url, a whole `String`, into an array its octets fill | as above | 64: the copy | 10,152 for a character (base64url 8 more) | 5,208: the copy and the JDK's exception |
-| the same, into an array with room after the octets, or from an offset | as above | 112: the copy and the JDK's array (2,424 for 1,024 octets) | | 5,256 |
-| the same, a range of a `String` into the array from offset 3 | as above | 200: the range, its copy and the JDK's array | | |
-| the same, a `StringBuilder` into an array its octets fill | as above | 152 | | |
-| the `length(16)` parser, validating, into the caller's array | | | | 0 |
-| the validating parser's `parse`, whole or ranged: base32, base16, and any text read in place | `Boolean`, held | 48 | | 0 for the length; 48 for a character |
+| a format's `read` into the caller's array: base32, base16, and any text read in place | the end, an `int` | 0 | 4,944 for a character | 0 with a held refusal |
+| the same, base64 and base64url, a whole `String`, into an array its octets fill | the end | 64: the copy | 10,152 for a character (base64url 8 more) | 5,208: the copy and the JDK's exception |
+| the same, into an array with room after the octets, or from an offset | the end | 112: the copy and the JDK's array (2,424 for 1,024 octets) | | 5,256 |
+| the same, a range of a `String` into the array from offset 3 | the end | 200: the range, its copy and the JDK's array | | |
+| the same, a `StringBuilder` into an array its octets fill | the end | 152 | | |
+| `tryRead` into the caller's array | `OptionalInt` | 24: the `OptionalInt` | | 0 for the length, and for a character in a `CharBuffer` |
+| the `length(16)` format, validating, into the caller's array | | | | 0 |
+| the validating format's `readValue`, whole or ranged: base32, base16, and any text read in place | `Boolean`, held | 48 | | 0 for the length; 48 for a character |
 | the same, base64 and base64url, a whole `String` | `Boolean`, held | 112 (200 for a range) | | 5,256 for a character |
-| the same, `.tryParse` | `Optional<Boolean>` | 64 (128 for base64 and base64url) | | 48 for a character (5,256 for base64 and base64url) |
-| the same, `.isValid` | `boolean` | 0 | | |
-| `parse(byte[], from, to)`, whole or ranged, below 64 characters | `byte[]` (48) | 0 | 5,008 for a character (base64url 8 more) | |
+| the same, `tryReadValue` | `Optional<Boolean>` | 64 (128 for base64 and base64url) | | 48 for a character (5,256 for base64 and base64url) |
+| the same, `isValid` | `boolean` | 0 | | |
+| `readBytes(byte[], from, to)`, whole or ranged, below 64 characters | `byte[]` (48) | 0 | 5,008 for a character (base64url 8 more) | |
 | the same, octets the JDK decodes: 1,024, whole | `byte[]` (1,040) | 0 | 11,152 for a character at the end | |
 | the same, ranged | `byte[]` (1,040) | 112: the JDK's two `ByteBuffer`s; the array they wrap is the value | 11,208 for a character at the end | |
-| `tryParse(byte[], from, to)` | `Optional<byte[]>` | 16 | | 0 for the length; 48 for a character; of 1,024 octets the JDK decodes, 6,184 for a character at the end, 6,240 ranged |
+| `tryReadBytes(byte[], from, to)` | `Optional<byte[]>` | 16 | | 0 for the length; 48 for a character; of 1,024 octets the JDK decodes, 6,184 for a character at the end, 6,240 ranged |
 | `isValid(byte[], from, to)` | `boolean` | 0 | | 0 |
-| a parser that allows missing padding, `.parse` of a whole `String` with its `=` left off, which the JDK decodes | `byte[]` (48) | 64: the copy, as of the padded text | | |
-| the same, `.tryParse`, and `.isValid` | `Optional<byte[]>`, `boolean` | 80, and 0 | | 5,256 for a character, and 0 |
-| the same, `.parse` into an array the octets fill | as above | 64 | | |
-| the same, `.parse` of a text with one `=` of two, which the JDK refuses and the library scans | `byte[]` (47 for 31 octets) | 0 | | |
-| the same, `.count` | `int` | 0 | | |
-| the validating parser's `parse(byte[], from, to)`, of 1,024 octets the JDK decodes | `Boolean`, held | | | 6,200 for a character at the end, 6,256 ranged |
-| a parser's `parse(byte[], ...)` into the caller's array, below 64 characters | `destination`, or the validating parser's `Boolean` | 0 | | 16: the `CharSequence` the refusal is handed |
-| the same, octets the JDK decodes: 1,024, whole, into an array they fill | as above | 0 | | 5,160 for a character: the JDK's exception and the `CharSequence` |
-| the same, into an array with room after the octets, or from an offset | as above | 1,040: the JDK's array | | |
-| the same, ranged | as above | 1,152: the JDK's array and its two `ByteBuffer`s | | 6,256 for a character at the end |
-| `writeText`: base32, base16, base64 of fewer than 24 octets, and all of an array written from index 0 | the end | 0 | | |
+| a format that allows missing padding, `readBytes` of a whole `String` with its `=` left off, which the JDK decodes | `byte[]` (48) | 64: the copy, as of the padded text | | |
+| the same, `tryReadBytes`, and `isValid` | `Optional<byte[]>`, `boolean` | 80, and 0 | | 5,256 for a character, and 0 |
+| the same, `read` into an array the octets fill | the end | 64 | | |
+| the same, `readBytes` of a text with one `=` of two, which the JDK refuses and the library scans | `byte[]` (47 for 31 octets) | 0 | | |
+| the same, `count` | `int` | 0 | | |
+| the validating format's `readValue(byte[], from, to, value)`, of 1,024 octets the JDK decodes | `Boolean`, held | | | 6,200 for a character at the end, 6,256 ranged |
+| a format's `read` of octets into the caller's array, below 64 characters | the end | 0 | | 16: the `CharSequence` the refusal is handed |
+| the same, octets the JDK decodes: 1,024, whole, into an array they fill | the end | 0 | | 5,160 for a character: the JDK's exception and the `CharSequence` |
+| the same, into an array with room after the octets, or from an offset | the end | 1,040: the JDK's array | | |
+| the same, ranged | the end | 1,152: the JDK's array and its two `ByteBuffer`s | | 6,256 for a character at the end |
+| `write` into the caller's array: base32, base16, base64 of fewer than 24 octets, and all of an array written from index 0 | the end | 0 | | |
 | the same, base64 and base64url of part of an array or from an offset | the end | 168 for 30 octets, 1,496 for 1,024: the JDK's array and its two `ByteBuffer`s | | |
 
 Measured **in the interpreter** (`-Xint`), with compressed oops and class pointers and without compact object
@@ -391,8 +391,9 @@ allocates exactly what the bytecode does, the same on every run; compiled code o
 the most a call allocates. A refusal that is thrown, or that the JDK throws and the library catches, is measured with
 its caller 200 frames deep, since its stack trace grows with the stack.
 
-`BytesParseAllocationTest` asserts every figure as a ceiling, and a figure of zero as zero: a call fails it only by
-allocating more, since a figure guards against a regression and a JDK that allocates less has made none.
+`BytesParseAllocationTest` and `FormatParseAllocationTest` assert every figure as a ceiling, and a figure of zero as
+zero: a call fails them only by allocating more, since a figure guards against a regression and a JDK that allocates
+less has made none.
 `./gradlew parseAllocation` runs it, and `test` runs it.
 
 ## Speed
@@ -400,29 +401,35 @@ allocating more, since a figure guards against a regression and a JDK that alloc
 `java.util.Base64`'s decoder and encoder are compiled by HotSpot to vector instructions, so each entry point takes
 the JDK where it is faster, and this library's own scanner and writer elsewhere:
 
-- **`parse` and `tryParse` of base64 and base64url**: the length is judged here, which is where the JDK is lenient (it
-  takes text with its padding left off), and then a `String` or a `StringBuilder` of 24 characters or more, or octets of
-  64 or more, are decoded by the JDK, which accepts exactly what the scanner does. Below those lengths the copy the JDK
-  needs costs what it saves, and any other `CharSequence` would be copied one `charAt` at a time, which costs what the
-  scan does; those are scanned. The JDK names no reason and no index where it refuses, so a `parse` of a text it refuses
-  reads the text again with the scanner, and a `tryParse` answers empty without that read (see the table of refusals
-  below). Under `allowMissingPadding` the JDK is handed a text whose last quantum is short and has no `=`, which it
-  reads as the scanner does; one that ends in one `=` of two, which it refuses, is scanned. A `parse` returns the array
-  the JDK decodes into; a parse into the caller's array is decoded into it where the octets are all of it, unless the
-  text is a range of octets, and is otherwise copied across, so an array of exactly `count` octets is the fastest to
-  give. With room after the octets, a whole `String` of 24 to 44 characters is slower than its scan would be.
-- **`isValid`** always scans: it builds no array and no exception, so it allocates nothing. Octets are scanned a
-  quantum at a time.
+- **`readBytes`, `readValue` and their `tryRead` forms, of base64 and base64url**: the length is judged here, which is
+  where the JDK is lenient (it takes text with its padding left off), and then a `String` or a `StringBuilder` of 24
+  characters or more, or octets of 64 or more, are decoded by the JDK, which accepts exactly what the scanner does.
+  Below those lengths the copy the JDK needs costs what it saves, and any other `CharSequence` would be copied one
+  `charAt` at a time, which costs what the scan does; those are scanned. The JDK names no reason and no index where it
+  refuses, so a read that throws, of a text it refuses, reads the text again with the scanner, and a `tryRead` form
+  answers empty without that read (see the table of refusals below). Under `allowMissingPadding` the JDK is handed a
+  text whose last quantum is short and has no `=`, which it reads as the scanner does; one that ends in one `=` of two,
+  which it refuses, is scanned. A `readBytes` returns the array the JDK decodes into; a read into the caller's array is
+  decoded into it where the octets are all of it, unless the text is a range of octets, and is otherwise copied across,
+  so an array of exactly `count` octets is the fastest to give. With room after the octets, a whole `String` of 24 to 44
+  characters is slower than its scan would be.
+- **`isValid`** always scans: it builds no array and no exception, so it allocates nothing. `readString` and the write
+  of a `String` judge their text as `isValid` does, and read a refused one again for its reason and index. Octets are
+  scanned a quantum at a time.
 - **Base32 and base16 are always scanned**: the JDK has no base32, and `HexFormat.parseHex` is a `charAt` loop like
   the scanner, no faster, which copies a range before reading it and names no index.
-- **`text`**: base64 and base64url by the JDK's encoder, base16 by `HexFormat`, base32 by this library.
-- **`writeText`**: base64 and base64url of 24 octets or more by the JDK's encoder, into the caller's array where it
-  is all of an array written from index 0, and otherwise copied across; fewer octets, base32 and base16 by this
-  library, since `HexFormat` writes into no array of octets.
+- **A write to a `StringBuilder`**: the text is built, base64 and base64url by the JDK's encoder, base16 by
+  `HexFormat`, base32 by this library, and appended. One character at a time is slower than building the text and
+  appending it, at every length measured for 1.0.0, from 256 octets by eight times or more for base64, and
+  `HexFormat.formatHex` builds a `String` to append too.
+- **A write into the caller's array**: base64 and base64url of 24 octets or more by the JDK's encoder, into the
+  caller's array where it is all of an array written from index 0, and otherwise copied across; fewer octets, base32
+  and base16 by this library, since `HexFormat` writes into no array of octets.
 
-There is no form that appends to a `StringBuilder`: one character at a time it is slower than
-`builder.append(encoding.text(octets, from, to))` at every length measured, from 256 octets by eight times or more for
-base64, and `HexFormat.formatHex` builds a `String` to append too.
+The figures below were measured of 1.0.0's methods, before the format. A format reads and writes through the same
+scanner, writer and JDK paths, and its figures have not been measured again: `parse` below is now `readBytes`,
+`tryParse` `tryReadBytes`, a parse into an array `read`, `text` a write to a `StringBuilder`, which adds the append,
+and `writeText` a write into the caller's array.
 
 Throughput in MB/s of octets, median of 14 timed runs over two JVMs (interquartile range in brackets), JDK 25.0.2,
 Apple M3 Max, JIT warmed. The caller's array is written from offset 3 unless the row says otherwise, and a range is
@@ -461,11 +468,11 @@ read from within a larger `String` or array:
 
 At 16 octets (24 characters) the figures move by a third between JVMs.
 
-A refused text costs a `parse` a second read, where the JDK refused it, and costs `tryParse` and `isValid` nothing
-more. Microseconds a call for base64 of 64 KiB and of 12 MiB, the `$` that refuses it six characters before its end
-or as its first. Each call was measured in a JVM of its own, so that no other holder shaped what the JIT compiled:
-2 s of warm-up, then the median of 9 runs of 250 ms, in two JVMs, JDK 25.0.2, Apple M3 Max. The text accepted is
-there to compare:
+A refused text costs a read that throws a second read, where the JDK refused it, and costs the `tryRead` forms and
+`isValid` nothing more. Microseconds a call for base64 of 64 KiB and of 12 MiB, the `$` that refuses it six characters
+before its end or as its first. Each call was measured in a JVM of its own, so that no other holder shaped what the JIT
+compiled: 2 s of warm-up, then the median of 9 runs of 250 ms, in two JVMs, JDK 25.0.2, Apple M3 Max. The text accepted
+is there to compare:
 
 | | 64 KiB, `String` | `StringBuilder` | octets | 12 MiB, `String` | `StringBuilder` | octets |
 |---|---|---|---|---|---|---|
@@ -476,8 +483,34 @@ there to compare:
 | `isValid`, refused at the end | 29.7-30.1 | 29.5-29.8 | 16.3-16.4 | 10,182-10,375 | 10,230-10,574 | 4,416-4,577 |
 
 A `parse` refused at the end costs about 31 µs more for 64 KiB, and about 10 ms more for 12 MiB, than the JDK's
-refusal alone: about one more read of the text, by the scan an `isValid` makes. A parser that allows missing padding
+refusal alone: about one more read of the text, by the scan an `isValid` makes. A format that allows missing padding
 reads an unpadded text the JDK decodes at the speed of the padded one (9.4 µs at 64 KiB, 8,076-8,503 µs at 12 MiB).
+
+## What 1.0.0's methods became
+
+The format replaces the parser, and removes the methods it duplicates. Each removed method is a call on a format:
+
+| 1.0.0 | Now |
+|---|---|
+| `BytesEncoding.BASE64.parse(text)`, and of each encoding | `BytesFormat.STANDARD.readBytes(text)`; another encoding's format is `BytesFormat.builder().encoding(e).build()` |
+| `BytesEncoding.parse(text, from, to)`, `parse(byte[], from, to)` | `readBytes` of the same arguments |
+| `BytesEncoding.tryParse` ×3 | `tryReadBytes` of the same arguments |
+| `BytesEncoding.isValid` ×3 | `isValid` of the same arguments, on a format |
+| `BytesEncoding.text(octets)`, `text(octets, from, to)` | `write(sink, octets)`, `write(sink, octets, from, to)`, to a `StringBuilder` |
+| `BytesEncoding.writeText(octets, from, to, destination, offset)` | `write(destination, offset, octets, from, to)` |
+| `BytesEncoding.parser()` | `BytesFormat.builder().encoding(encoding)` |
+| `BytesParser.BASE64`, `BASE64URL`, `BASE32`, `BASE16` | `BytesFormat.STANDARD`, and a format built of each encoding |
+| `BytesParser.parse(text)`, `parse(text, from, to)`, `parse(byte[], from, to)` | `readBytes`, or `readValue` with the value function |
+| `BytesParser.tryParse` ×3 | `tryReadBytes`, or `tryReadValue` |
+| `BytesParser.parse(text, from, to, destination, offset)`, and of octets | `read(destination, offset, text, from, to)`, which answers the end |
+| `BytesParser.isValid`, `count`, `violation`, `encoding`, `length`, `minLength`, `maxLength`, `allowMissingPadding` | the same, on a format |
+| `BytesParser.Builder.reading(value, refusal)` | `readRefusal(refusal)` on the builder, and the value given at `readValue` |
+| `BytesRefusal`, `BytesRefusal.of`, `SyntaxFunction`, `ConstraintFunction` | `ReadRefusal`, which answers an exception; it has no `decoder` |
+| `BytesRefusal.throwing()` | `ReadRefusal.throwing()` |
+| `BytesValue.octets()` | `readBytes` |
+
+`BytesEncoding` keeps its constants, `count` and `textLength`, which count RFC 4648's padded text and neither read nor
+write it. A write was not bounded in 1.0.0, and is bounded now as a read is.
 
 ## Building
 

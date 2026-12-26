@@ -7,10 +7,12 @@ text's length in code points is that library's, and this one holds no copy of it
 that question alike and faster, ltr8-unicode-units takes the JDK's answer itself; this library does not go round it.
 
 The value is the octets, a `byte[]`: the JDK's type, so the library defines none. `BytesEncoding` names the four
-encodings and reads text, a `CharSequence` or ASCII octets, to octets and writes octets back, and `BytesParser<T>` judges
-the number of octets against a length, a minimum and a maximum, may allow base64's padding to be left off
-(`allowMissingPadding`), and answers through the `BytesValue` and `BytesRefusal` its builder binds (`reading`). What
-the library answers is settled at the hub.
+encodings and counts, and `BytesFormat` reads text, a `CharSequence` or ASCII octets, to octets and writes octets back
+under one set of options, made by its builder: the encoding, a length, a minimum and a maximum for the number of
+octets, base64's padding allowed to be left off (`allowMissingPadding`), and the `ReadRefusal` and `WriteRefusal` that
+answer the exception a refusal throws. A `BytesValue` is given at the read (`readValue`). What the library answers is
+settled at the hub. `BytesFormat` is an experiment for ltr8-io/ltr8-io-standards#99, on the branch
+`experiment/format`, and replaces 1.0.0's `BytesParser`, `BytesRefusal` and the reads and writes of `BytesEncoding`.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
@@ -27,9 +29,9 @@ This repository is the Java port of the ltr8-bytes project, one library in sever
   with the JDK's type, and adds what the type lacks as functions over it. Where the JDK has no such type, or its type
   cannot hold the standard's value exactly, the library defines its own. The ports agree in their answers, not in
   their types.
-- **A parser refuses with a typed syntax exception** that carries a stable reason code and an index, and nothing
+- **A format refuses with a typed syntax exception** that carries a stable reason code and an index, and nothing
   returns null. The reason and the index are the contract between ports; the message is this port's own. A check that
-  answers a boolean, with no exception, may stand beside a parser.
+  answers a boolean, with no exception, may stand beside a read.
 - **A change starts from an issue at the hub**, which commits and pull requests reference as
   `Refs ltr8-io/ltr8-bytes#N` and never close: an issue that names ports is closed at the hub, when its fix is
   released in every port it names. No issue is opened in this repository, and no pull request is taken from outside
@@ -165,10 +167,10 @@ and moves no other port's number. Only Gradle's own plugins take part; the uploa
 Each is easy to break silently; the test that holds it is named.
 
 - **The value is the caller's.** Every array a read makes is new, no array given is kept, and an array given to be
-  written into is written from the offset given and no further; a parse into it answers the value function's value
-  of it, with no `reading` that array itself (`TextTest.eachParseReturnsANewArray`,
-  `JdkPathTest.eachArrayReturnedIsNewAndTheTextIsUnchanged`,
-  `CallerFunctionsTest.theDefaultValueIsTheArrayTheOctetsAreIn`, `CallerFunctionsTest.theRoomAboutTheOctetsIsLeftAsItWas`,
+  written into is written from the offset given and no further; a read into it answers the index after the octets
+  (`TextTest.eachReadReturnsANewArray`, `JdkPathTest.eachArrayReturnedIsNewAndTheTextIsUnchanged`,
+  `CallerFunctionsTest.readBytesAnswersANewArrayAndTheReadIntoTheCallersItsEnd`,
+  `CallerFunctionsTest.theRoomAboutTheOctetsIsLeftAsItWas`,
   `BytesParseAllocationTest.anArrayWithRoomAfterTheOctetsIsNotTheJdksToDecodeInto`, `WriteTextTest`).
 - **The length is judged before any character, and a refusal states it in code points**, on every path, of text held
   as characters or as octets. Before a text is read its length is judged in its own units, UTF-16's or octets, so that
@@ -177,7 +179,7 @@ Each is easy to break silently; the test that holds it is named.
   `InputAgreementTest`). Octets are counted by ltr8-unicode-units, each maximal subpart of an ill-formed sequence one;
   the JDK's UTF-8 decoder is not alike, since it writes one U+FFFD for the first two octets of an encoded surrogate
   (`OctetRangeTest`, `HubVectorsTest`'s `no-utf8`). The JDK takes text whose padding is missing, so it is handed a
-  length that is not whole in the text's own units only by a parser that allows missing padding, and then only a text
+  length that is not whole in the text's own units only by a format that allows missing padding, and then only a text
   whose last quantum has no `=` (`JdkBase64.decodes`, `MissingPaddingTest.everyShortTextReadsAsItsLastQuantumPadded`).
 - **A read of a range reads nothing outside it.** A refused text is whole in characters and may not be in its own
   units, octets or UTF-16's, so a scanner that takes more than one unit at a time asks whether the last is there
@@ -186,29 +188,30 @@ Each is easy to break silently; the test that holds it is named.
   travel. Its message states the reason, the index and the text's length or count, and quotes nothing; it has no cause,
   so the JDK's exception, whose message names a character of the text, is dropped
   (`RefusalHoldsNothingOfTheTextTest`, `ReasonTest.theMessageNamesTheEncodingTheIndexAndTheLength`).
-- **Every method of `BytesRefusal` is required, and `BytesValue` has its one alone**: a default that threw would
-  compile as a lambda and then throw at a text past the bound every parser has. `BytesRefusal.of` takes one function
-  for `syntax` and one for `constraint`, and answers `decoder`, which no read calls, with the first (`PublicSurfaceTest`,
-  `CallerFunctionsTest.aRefusalMadeByOfNeverThrowsForALongText`).
-- **A parser's value function and refusal are its builder's**, bound by `reading`, and no read takes them; the
-  destination array and offset are the call's. `reading` copies the builder and leaves the one it is called on as it
-  was: a builder changed in place to `Builder<U>` would leave a `Builder<T>` reference that builds a parser of `U`,
-  unchecked (`PublicSurfaceTest.noReadTakesAFunction`, `CallerFunctionsTest.readingLeavesTheBuilderItIsCalledOnAsItWas`).
-  The defaults are given in `BytesEncoding.parser()`, not held in a static of the parser, whose ready-made parsers are
-  built before any static declared after them.
-- **`tryParse` makes its value with the parser's value function and never calls its refusal**, which might throw, and
-  `isValid` calls neither; a value of null is empty to `tryParse` and null to `parse`
-  (`CallerFunctionsTest.tryParseMakesItsValueWithTheBoundFunctionAndNeverCallsTheBoundRefusal`,
-  `isValidCallsNeitherFunction`, `aValueOfNullIsNullToParseAndEmptyToTryParse`, `HubVectorsTest`). Its refusal is
-  told by identity, so that a refusal makes no view of octets (`BytesParseAllocationTest`) and a text past the bound
+- **Every method of `ReadRefusal` and `WriteRefusal` is required, and `BytesValue` has its one alone**: a default
+  that threw would compile as a lambda and then throw at a text past the bound every format has. A refusal answers the
+  exception to throw, and never a value, so a read answers only what it read (`PublicSurfaceTest`,
+  `FormatSurfaceTest`, `CallerFunctionsTest.eachKindOfRefusalReachesItsOwnFunction`).
+- **A format's refusals are its builder's, and the value function is the read's**: `readValue` takes it, and no
+  builder holds it; the destination array and offset are the call's. A format is immutable, and its builder may be
+  changed after `build()` without changing it (`FormatSurfaceTest`,
+  `CallerFunctionsTest.aFormatIsNotChangedByItsBuilderAfterward`, `CallerFunctionsTest.aFormatIsImmutableByConstruction`).
+- **A `tryRead` form makes its value with the value function it is given and never calls a refusal**, which throws, and
+  `isValid` and `violation` call none; a value of null is empty to `tryReadValue` and null to `readValue`
+  (`CallerFunctionsTest.tryReadValueMakesItsValueAndNeverCallsTheRefusal`, `isValidCallsNoRefusal`,
+  `aValueOfNullIsNullToReadValueAndEmptyToTryReadValue`, `HubVectorsTest`). Its refusal is told by identity, the
+  sentinel `REFUSED`, so that a refusal makes no view of octets (`BytesParseAllocationTest`) and a text past the bound
   is read no further (`LengthBoundTest.aTextPastTheBoundIsNotReadToJudgeIt`).
+- **A write appends what the same format reads back as the same value, and refuses where that read would refuse**:
+  octets whose number an option refuses, the default bound among them, and a `String` the read refuses, with the
+  read's reason and index. A refused write appends nothing (`FormatTest`, `FormatReads`, `LengthBoundTest`).
 - **The JDK's decoder accepts exactly what the scanner accepts.** It is taken for speed alone, so a text it reads
   differently from the scanner is a defect, under `allowMissingPadding` too (`JdkPathTest`,
   `MissingPaddingTest.everyShortTextReadsAsItsLastQuantumPadded`).
 - **A refusal's reason and index are the scanner's, whatever holds the text, and only a caller who asks for them pays
   for a second read.** The JDK names neither, so a text it refuses is read again by `Rfc4648.refusal`, from
-  `BytesParser.refused`, where the refusal is not `tryParse`'s; `isValid` uses no JDK. `DECODER` is given by no read and
-  `BytesRefusal.decoder` is called by none; both are kept so that a caller's code compiles. Where the scan admits a
+  `BytesFormat.judged`, where the read is not a quiet one; `isValid` uses no JDK. `DECODER` is given by no read, and is
+  kept so that a caller's code compiles. Where the scan admits a
   text the JDK refused, which no JDK is known to do, the scan's verdict stands and the text is read by it, so nothing
   but a typed refusal is thrown (`JdkPathTest.aTextTheScanAdmitsIsReadByItWhereTheJdkRefusesIt`). A text the JDK
   accepts is read once (`ReasonTest.theJdksRefusalIsScannedForItsReasonAndIndex`,
@@ -217,8 +220,8 @@ Each is easy to break silently; the test that holds it is named.
   `MissingPaddingTest.onlyAParseReadsARefusedTextAgain`, `BytesParseAllocationTest`).
 - **`allowMissingPadding` acts on the length alone**: in `Rfc4648.lengthRefuses`, in `Rfc4648.shortCount` and in the
   texts `JdkBase64.decodes`. The scanners read a short last quantum wherever the length admitted one, so a text of
-  whole quanta is read the same with the option or without it, and off, a text is refused as `BytesEncoding` refuses
-  it. `build()` refuses it for base32 and base16 (`MissingPaddingTest`, `InputAgreementTest`). It counts two `=` at
+  whole quanta is read the same with the option or without it, and off, a text is refused as RFC 4648's padded text
+  is. `build()` refuses it for base32 and base16 (`MissingPaddingTest`, `InputAgreementTest`). It counts two `=` at
   most, so that a long run of them is read only where a refusal's count of code points reads the text
   (`MissingPaddingTest.aLongRunOfPaddingIsNotReadToCountIt`).
 - **A refusal's reason and index are the contract**, the index into the caller's sequence, in its own units, never into
@@ -229,7 +232,8 @@ Each is easy to break silently; the test that holds it is named.
   in a program that passes sequences of several types, and several times as slow for a `String` (`CharacterReadTest`,
   over the sources).
 - **Every form over every kind of input agrees**: `String`, `StringBuilder`, any other `CharSequence`, a range, octets,
-  and `parse`, `tryParse`, `isValid` and the parse into the caller's array, with the option set and not
+  and `readBytes`, `readValue`, `readString`, their `tryRead` forms, `isValid` and the read into the caller's array,
+  with the option set and not
   (`InputAgreementTest`, `CharSequenceInputTest`, `MissingPaddingTest`).
 - **The options are judged before the form, on the number of octets the text's size says it holds**, in the order
   minimum, maximum, exact length; `build()` refuses options that admit nothing (`ConfigurableParserTest`,
@@ -239,16 +243,16 @@ Each is easy to break silently; the test that holds it is named.
   `BytesParseAllocationTest`). A thrown refusal is not read for the options where the range of code points its units
   allow settles them, and is otherwise counted in one pass, never estimated in one and counted in another
   (`LengthBoundTest`).
-- **Every read has a bound**, 16 MiB of octets unless an option sets another, and 128 MiB at most. The suite holds no
-  text of either size, so this port's tests do (`LengthBoundTest`).
-- **A parse into the caller's array judges the options, the length and the room before it writes**: an array too
+- **Every read and every write has a bound**, 16 MiB of octets unless an option sets another, and 128 MiB at most. The
+  suite holds no text of either size, so this port's tests do (`LengthBoundTest`).
+- **A read into the caller's array judges the options, the length and the room before it writes**: an array too
   short is an `IndexOutOfBoundsException` with nothing written (`CallerFunctionsTest`).
 - **Every verdict and every text written is `LegacyBytesCodec`'s**, the test oracle of a length check, then
   `java.util.Base64`, a scan for base32 and `HexFormat`; it is never fixed, and where it is wrong the library
   reproduces it under a reason of its own (`EquivalenceTest`).
 - **The allocation figures the README states hold**, measured in the interpreter, each as a ceiling and zero as zero
-  (`BytesParseAllocationTest`, run by `parseAllocation`): a figure guards against a regression, and a JDK that
-  allocates less has made none. The value a call is measured against is built as the call
+  (`BytesParseAllocationTest` and `FormatParseAllocationTest`, run by `parseAllocation`): a figure guards against a
+  regression, and a JDK that allocates less has made none. The value a call is measured against is built as the call
   builds it, so that what the JDK spends on it cancels. They are of one object layout, which `parseAllocation` sets,
   since JDK 27's default differs, and every call is measured from a stack made up to a fixed depth, since a refusal's
   stack trace grows with the runner's, which is not. A refusal's message is built without `String.format`, whose
