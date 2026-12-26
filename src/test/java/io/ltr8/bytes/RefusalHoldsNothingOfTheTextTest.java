@@ -23,7 +23,7 @@ import org.junit.jupiter.api.function.Executable;
 /**
  * A refusal holds nothing of the text, and is safe to log: base64 is how keys and tokens travel. Its message states
  * the reason, the index and the text's length, and it has no cause, by every path, text and octets, syntax and
- * constraint, read and written, the JDK's decoder's among them.
+ * constraint, read and written, the JDK's decoder's among them. A refused write of octets holds none of them.
  */
 class RefusalHoldsNothingOfTheTextTest {
 
@@ -65,6 +65,39 @@ class RefusalHoldsNothingOfTheTextTest {
         }
         assertEquals(EnumSet.complementOf(EnumSet.of(Reason.DECODER)), reasons);
         assertEquals(456, refusals);
+    }
+
+    /**
+     * A refused write is handed the octets or the text, and the library's own refusal holds nothing of either: not the
+     * text the octets would be written as, nor their hex, nor the {@code String} refused for its count.
+     */
+    @Test
+    void noRefusedWriteHoldsTheOctetsOrTheText() {
+        byte[] octets = {(byte) 0xDE, (byte) 0xAD, (byte) 0xBE, (byte) 0xEF, 0x51, 0x5A};
+        int refusals = 0;
+        for (BytesEncoding encoding : BytesEncoding.values()) {
+            BytesFormat fewest = Formats.builder(encoding).minLength(1_000).build();
+            String written = Formats.text(encoding, octets);
+            byte[] padded = new byte[octets.length + 4];
+            System.arraycopy(octets, 0, padded, 2, octets.length);
+            for (Executable write : List.<Executable>of(
+                    () -> fewest.write(new StringBuilder(), octets),
+                    () -> fewest.write(new StringBuilder(), padded, 2, 2 + octets.length),
+                    () -> fewest.write(new byte[64], 0, octets, 0, octets.length),
+                    () -> fewest.write(new byte[64], 3, padded, 2, 2 + octets.length),
+                    () -> fewest.write(new StringBuilder(), written))) {
+                BytesConstraintException refused = assertThrows(BytesConstraintException.class, write);
+                assertNull(refused.getCause());
+                String message = refused.getMessage();
+                assertFalse(message.contains(written), message);
+                assertFalse(message.toLowerCase(java.util.Locale.ROOT).contains("dead"), message);
+                for (char c : written.toCharArray()) {
+                    assertFalse(UNSAID.indexOf(c) >= 0 && message.indexOf(c) >= 0, () -> encoding + ": " + message);
+                }
+                refusals++;
+            }
+        }
+        assertEquals(20, refusals);
     }
 
     @Test

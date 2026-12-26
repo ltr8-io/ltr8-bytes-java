@@ -251,8 +251,13 @@ A refused read throws what the format's `ReadRefusal` answers, and a refused wri
 Each is given on the builder, `readRefusal` and `writeRefusal`, and answers the exception to throw, never a value: the
 library's own exceptions, `ReadRefusal.throwing()` and `WriteRefusal.throwing()`, until another is given. A read's
 refusal is handed the text and its range, and the encoding, reason and index (`syntax`), or the constraint, count and
-bound (`constraint`). A write's is handed the constraint, the count and the bound, or the `String` it refused with
-the encoding, reason and index. Neither has a default, since every format has a bound. The `tryRead` forms, `isValid`
+bound (`constraint`). A write's is handed what the write was asked to write, so that a caller that binds a write as a
+handle `(StringBuilder, byte[])void` can word its message from the value: of a write of octets, to a `StringBuilder`
+or into the caller's array, the array and the range `(octets, from, to)` with the constraint, the count and the
+bound; of a write of a `String`, the text, with the encoding, reason and index (`syntax`) or the constraint, count and
+bound. It has three methods, one for each refusal of each thing a write takes. The array is the caller's own, handed
+over with no copy, and a refusal must not keep it or change it. The library's own exceptions hold nothing of what
+they are handed. Neither interface has a default, since every format has a bound. The `tryRead` forms, `isValid`
 and `violation` call neither, and make no exception.
 
 `readValue` takes a `BytesValue`, which makes the value of the octets a read admits, at the read: the value is the one

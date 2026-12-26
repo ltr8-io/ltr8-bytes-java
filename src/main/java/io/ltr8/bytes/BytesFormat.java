@@ -361,8 +361,9 @@ public final class BytesFormat {
      * {@link BytesValue} is handed, which {@link #readBytes} reads back to the same octets: padded where the encoding
      * has padding, base32 in upper case, base16 in lower case, and the bits after the last octet zero.
      *
-     * @throws RuntimeException what the format's {@link WriteRefusal} answers, by default a
-     *         {@link BytesConstraintException}, where an option refuses the number of octets; nothing is then appended
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, handed {@code octets} and the range, by
+     *         default a {@link BytesConstraintException}, where an option refuses the number of octets; nothing is then
+     *         appended
      * @throws IndexOutOfBoundsException if the range is not within {@code octets}
      * @throws NullPointerException if an argument is null
      * @throws OutOfMemoryError if the text would be longer than a {@code String} can be
@@ -370,15 +371,15 @@ public final class BytesFormat {
     public void write(StringBuilder sink, byte[] octets, int from, int to) {
         Objects.requireNonNull(sink, "sink");
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(octets, "octets").length);
-        judged(to - from);
+        judged(octets, from, to);
         sink.append(Rfc4648.text(encoding, octets, from, to));
     }
 
     /**
      * Appends {@code text} to {@code sink} as given, where {@link #readString} reads it.
      *
-     * @throws RuntimeException what the format's {@link WriteRefusal} answers where the read would refuse the text,
-     *         with the reason and the index, or the constraint, the read gives; nothing is then appended
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, handed {@code text}, where the read would
+     *         refuse it, with the reason and the index, or the constraint, the read gives; nothing is then appended
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, String text) {
@@ -395,8 +396,8 @@ public final class BytesFormat {
      * {@link BytesEncoding#textLength} of them.
      *
      * @return the index after the last octet written, {@code offset + encoding().textLength(to - from)}
-     * @throws RuntimeException what the format's {@link WriteRefusal} answers, where an option refuses the number of
-     *         octets; nothing is then written
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, handed {@code octets} and the range,
+     *         where an option refuses the number of octets; nothing is then written
      * @throws IndexOutOfBoundsException if the range is not within {@code octets}, or {@code destination} has room
      *         for less than the text from {@code offset}, before anything is written
      * @throws NullPointerException if an argument is null
@@ -404,7 +405,7 @@ public final class BytesFormat {
     public int write(byte[] destination, int offset, byte[] octets, int from, int to) {
         Objects.requireNonNull(destination, "destination");
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(octets, "octets").length);
-        judged(to - from);
+        judged(octets, from, to);
         long length = Rfc4648.textLength(encoding, to - from);
         if (offset < 0 || length > destination.length - (long) offset) {
             throw new IndexOutOfBoundsException("the " + encoding.label + " text of " + (to - from) + " octets is "
@@ -576,7 +577,7 @@ public final class BytesFormat {
         Constraint broken = count < 0 ? null : judge(count);
         if (broken != null) {
             throw mode == READ ? readRefusal.constraint(text, from, to, broken, count, bound(broken))
-                    : writeRefusal.constraint(broken, count, bound(broken));
+                    : writeRefusal.constraint(text, broken, count, bound(broken));
         }
         long scanned = Rfc4648.refusal(encoding, text, from, to, allowMissingPadding);
         if (scanned != Rfc4648.ADMITTED) {
@@ -608,11 +609,15 @@ public final class BytesFormat {
         return judged(text, from, to, octets, at, value, READ);
     }
 
-    /** A write of {@code count} octets, judged by the options as a read of their text is. */
-    private void judged(int count) {
+    /**
+     * A write of the octets {@code [from, to)} of {@code octets}, judged by the options as a read of their text is, and
+     * refused with the octets themselves, which are handed over with no copy.
+     */
+    private void judged(byte[] octets, int from, int to) {
+        int count = to - from;
         Constraint broken = judge(count);
         if (broken != null) {
-            throw writeRefusal.constraint(broken, count, bound(broken));
+            throw writeRefusal.constraint(octets, from, to, broken, count, bound(broken));
         }
     }
 

@@ -30,7 +30,13 @@ final class ThrowingRefusals {
         }
 
         @Override
-        public RuntimeException constraint(Constraint constraint, int count, long bound) {
+        public RuntimeException constraint(CharSequence text, Constraint constraint, int count, long bound) {
+            return new BytesConstraintException(constraint, count, bound);
+        }
+
+        @Override
+        public RuntimeException constraint(byte[] octets, int from, int to, Constraint constraint, int count,
+                long bound) {
             return new BytesConstraintException(constraint, count, bound);
         }
     };

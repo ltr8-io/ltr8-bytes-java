@@ -51,7 +51,8 @@ class FormatSurfaceTest {
         assertEquals(Set.of("syntax(CharSequence,int,int,BytesEncoding,Reason,int)",
                 "constraint(CharSequence,int,int,Constraint,int,long)", "throwing()"),
                 PublicSurfaceTest.publicMembers(ReadRefusal.class));
-        assertEquals(Set.of("syntax(CharSequence,BytesEncoding,Reason,int)", "constraint(Constraint,int,long)",
+        assertEquals(Set.of("syntax(CharSequence,BytesEncoding,Reason,int)",
+                "constraint(CharSequence,Constraint,int,long)", "constraint(byte[],int,int,Constraint,int,long)",
                 "throwing()"), PublicSurfaceTest.publicMembers(WriteRefusal.class));
         for (Class<?> refusal : List.of(ReadRefusal.class, WriteRefusal.class)) {
             assertFalse(refusal.isAnnotationPresent(FunctionalInterface.class), refusal::toString);

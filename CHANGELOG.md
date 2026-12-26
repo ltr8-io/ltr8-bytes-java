@@ -5,14 +5,15 @@ is this port's own.
 
 ## Unreleased
 
-- `BytesFormat`, which reads and writes the octets of one encoding under one set of options, made by its builder:
-  the encoding, `BASE64` until given, 1.0.0's parser options under their names, and `readRefusal` and `writeRefusal`,
-  which answer the exception a refused read or write throws (`ReadRefusal`, `WriteRefusal`). `BytesFormat.STANDARD`
-  is base64 with no option set. It reads `readBytes`, `readValue` with a `BytesValue` given at the read,
-  `readString`, the text as given, and into the caller's array, each of a text, a range of one or octets, with
-  `tryRead` forms and `isValid`. It writes octets, a range of them or a `String` to a `StringBuilder`, and octets
-  into the caller's array, each held to the options as its read is, and `violation` says what a write would be
-  refused for (ltr8-io/ltr8-io-standards#99).
+- `BytesFormat`, which reads and writes the octets of one encoding under one set of options, made by its builder: the
+  encoding, `BASE64` until given, 1.0.0's parser options under their names, and `readRefusal` and `writeRefusal`, which
+  answer the exception a refused read or write throws (`ReadRefusal`, `WriteRefusal`). A write's refusal is handed what
+  the write was asked to write: the octets and their range, or the `String`, with no copy made; the library's own
+  exceptions hold nothing of them. `BytesFormat.STANDARD` is base64 with no option set. It reads `readBytes`,
+  `readValue` with a `BytesValue` given at the read, `readString`, the text as given, and into the caller's array, each
+  of a text, a range of one or octets, with `tryRead` forms and `isValid`. It writes octets, a range of them or a
+  `String` to a `StringBuilder`, and octets into the caller's array, each held to the options as its read is, and
+  `violation` says what a write would be refused for (ltr8-io/ltr8-io-standards#99).
 - Removed, as the format replaces them: `BytesParser` and its builder, `BytesRefusal` and its two functions,
   `BytesValue.octets()`, and `BytesEncoding`'s `parse`, `tryParse`, `isValid`, `text`, `writeText` and `parser()`.
   `BytesEncoding` keeps its constants, `count` and `textLength`. The README's "What 1.0.0's methods became" gives the

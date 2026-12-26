@@ -6,10 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.ltr8.bytes.BytesConstraintException;
+import io.ltr8.bytes.BytesConstraintException.Constraint;
 import io.ltr8.bytes.BytesEncoding;
 import io.ltr8.bytes.BytesFormat;
 import io.ltr8.bytes.BytesSyntaxException;
+import io.ltr8.bytes.BytesSyntaxException.Reason;
 import io.ltr8.bytes.BytesValue;
+import io.ltr8.bytes.WriteRefusal;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
@@ -128,6 +131,66 @@ class TsonTieTest {
         }
         assertThrows(NoSuchMethodException.class, () -> tie(configure(BYTES), char[].class),
                 "a type the format does not read is refused at configuration");
+    }
+
+    /** A refusal of the caller's own, which words its message from the value it is handed. */
+    static final class FieldRefused extends RuntimeException {
+        FieldRefused(String message) {
+            super(message, null, false, false);
+        }
+    }
+
+    /**
+     * The write refusal a caller such as TSON gives its builder: the write is bound as a handle
+     * {@code (StringBuilder,T)void}, so only the refusal sees the value refused, and it words the message of it.
+     */
+    static final WriteRefusal WORDED = new WriteRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, BytesEncoding encoding, Reason reason, int index) {
+            return new FieldRefused("a text of " + text.length() + " characters is not " + encoding + ": " + reason
+                    + " at " + index);
+        }
+
+        @Override
+        public RuntimeException constraint(CharSequence text, Constraint constraint, int count, long bound) {
+            return new FieldRefused("a text of " + text.length() + " characters holds " + count + " octets, and "
+                    + constraint + " is " + bound);
+        }
+
+        @Override
+        public RuntimeException constraint(byte[] octets, int from, int to, Constraint constraint, int count,
+                long bound) {
+            return new FieldRefused("the value holds " + (to - from) + " octets, of an array of " + octets.length
+                    + ", and " + constraint + " is " + bound);
+        }
+    };
+
+    /** A write bound as a handle is refused with a message worded from the value, which the refusal is handed. */
+    @Test
+    void aWritesRefusalWordsItsMessageFromTheValue() throws Throwable {
+        BytesFormat format = BytesFormat.builder().length(32).writeRefusal(WORDED).build();
+        Tie sha256 = tie(format, byte[].class);
+        Tie text = tie(format, String.class);
+        Tie slice = tieRecord(format, Slice.class, (BytesValue<Slice>) Slice::new, MethodHandles.lookup());
+        Tie any = tie(BytesFormat.builder().writeRefusal(WORDED).build(), String.class);
+        StringBuilder sink = new StringBuilder("x");
+        assertEquals("the value holds 31 octets, of an array of 31, and LENGTH is 32",
+                assertThrows(FieldRefused.class, () -> {
+                    sha256.write().invokeExact(sink, new byte[31]);
+                }).getMessage());
+        assertEquals("the value holds 3 octets, of an array of 40, and LENGTH is 32",
+                assertThrows(FieldRefused.class, () -> {
+                    slice.write().invokeExact(sink, new Slice(new byte[40], 5, 8));
+                }).getMessage());
+        assertEquals("a text of 4 characters holds 3 octets, and LENGTH is 32",
+                assertThrows(FieldRefused.class, () -> {
+                    text.write().invokeExact(sink, "TWFu");
+                }).getMessage());
+        assertEquals("a text of 4 characters is not BASE64: CHARACTER at 2",
+                assertThrows(FieldRefused.class, () -> {
+                    any.write().invokeExact(sink, "TW$u");
+                }).getMessage());
+        assertEquals("x", sink.toString(), "a refused write appends nothing");
     }
 
     /** TSON's digest, {@code sha256 => !bytes ^ { length: 32 }}, and a hex digest of four octets. */

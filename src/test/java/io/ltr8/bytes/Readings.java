@@ -25,6 +25,15 @@ final class Readings {
         return builder.allowMissingPadding(format.allowMissingPadding()).readRefusal(refusal).build();
     }
 
+    /** A format of {@code format}'s encoding and options, refusing a write with {@code refusal}. */
+    static BytesFormat writing(BytesFormat format, WriteRefusal refusal) {
+        BytesFormat.Builder builder = BytesFormat.builder().encoding(format.encoding());
+        format.length().ifPresent(builder::length);
+        format.minLength().ifPresent(builder::minLength);
+        format.maxLength().ifPresent(builder::maxLength);
+        return builder.allowMissingPadding(format.allowMissingPadding()).writeRefusal(refusal).build();
+    }
+
     /** What {@code read} answers, or -1 where its refusal answered {@link #ANSWERED}. */
     static int ended(IntSupplier read) {
         try {

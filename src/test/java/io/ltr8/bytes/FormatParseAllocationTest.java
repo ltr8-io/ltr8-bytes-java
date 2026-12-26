@@ -52,7 +52,13 @@ class FormatParseAllocationTest {
         }
 
         @Override
-        public RuntimeException constraint(Constraint constraint, int count, long bound) {
+        public RuntimeException constraint(CharSequence text, Constraint constraint, int count, long bound) {
+            return HELD;
+        }
+
+        @Override
+        public RuntimeException constraint(byte[] octets, int from, int to, Constraint constraint, int count,
+                long bound) {
             return HELD;
         }
     };
@@ -132,6 +138,12 @@ class FormatParseAllocationTest {
         ledger.none("write into the caller's array from index 0, all of the octets", () -> sink = format.write(room,
                 0, OCTETS, 0, OCTETS.length));
         ledger.none("a held refusal, write refused, length(16)", held(() -> sixteen.write(appended, OCTETS)));
+        ledger.none("a held refusal, write by parts refused, length(16)",
+                held(() -> sixteen.write(appended, OCTETS, 0, OCTETS.length)));
+        ledger.none("a held refusal, write into the caller's array refused, length(16)",
+                held(() -> sixteen.write(room, 0, OCTETS, 0, OCTETS.length)));
+        ledger.none("a held refusal, write of a String refused, its count, length(16)",
+                held(() -> sixteen.write(appended, text)));
         ledger.none("a held refusal, write of a String refused, a character",
                 held(() -> holding.write(appended, refused)));
         ledger.none("violation", () -> sink = sixteen.violation(OCTETS));

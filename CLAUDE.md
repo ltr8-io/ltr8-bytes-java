@@ -191,7 +191,10 @@ Each is easy to break silently; the test that holds it is named.
 - **Every method of `ReadRefusal` and `WriteRefusal` is required, and `BytesValue` has its one alone**: a default
   that threw would compile as a lambda and then throw at a text past the bound every format has. A refusal answers the
   exception to throw, and never a value, so a read answers only what it read (`PublicSurfaceTest`,
-  `FormatSurfaceTest`, `CallerFunctionsTest.eachKindOfRefusalReachesItsOwnFunction`).
+  `FormatSurfaceTest`, `CallerFunctionsTest.eachKindOfRefusalReachesItsOwnFunction`). A write's refusal is handed
+  what the write was asked to write, the caller's own array with its range or the `String`, with no copy, and the
+  library's own exceptions hold nothing of it (`FormatReads`, `FormatTest.aRefusalIsTheCallersOwnExceptionForEveryRead`,
+  `RefusalHoldsNothingOfTheTextTest.noRefusedWriteHoldsTheOctetsOrTheText`, `FormatParseAllocationTest`).
 - **A format's refusals are its builder's, and the value function is the read's**: `readValue` takes it, and no
   builder holds it; the destination array and offset are the call's. A format is immutable, and its builder may be
   changed after `build()` without changing it (`FormatSurfaceTest`,

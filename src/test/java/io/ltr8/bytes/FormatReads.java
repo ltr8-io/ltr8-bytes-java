@@ -204,6 +204,68 @@ final class FormatReads {
         if (!sink.toString().equals(expected)) {
             differences.add(HubSuite.differs("format.write(StringBuilder, String)", expected, sink.toString()));
         }
+        if (c.accepted() == null) {
+            Handed handed = new Handed();
+            handed.refused(() -> Readings.writing(format, handed).write(new StringBuilder(), text));
+            if (handed.value != text || handed.what == null) {
+                differences.add("format.write(StringBuilder, String)'s refusal was handed " + handed);
+            }
+        }
+    }
+
+    /** A write's refusal that records what it is handed, the value by identity, and answers the test's exception. */
+    private static final class Handed implements WriteRefusal {
+
+        Object value;
+        int from = -1;
+        int to = -1;
+        String what;
+
+        @Override
+        public RuntimeException syntax(CharSequence text, BytesEncoding encoding, Reason reason, int index) {
+            value = text;
+            what = "syntax " + reason + " " + index;
+            return Readings.ANSWERED;
+        }
+
+        @Override
+        public RuntimeException constraint(CharSequence text, Constraint constraint, int count, long bound) {
+            value = text;
+            what = "constraint " + constraint + " " + count;
+            return Readings.ANSWERED;
+        }
+
+        @Override
+        public RuntimeException constraint(byte[] octets, int from, int to, Constraint constraint, int count,
+                long bound) {
+            value = octets;
+            this.from = from;
+            this.to = to;
+            what = "constraint " + constraint + " " + count;
+            return Readings.ANSWERED;
+        }
+
+        /** Runs {@code write}, which must be refused through this refusal. */
+        void refused(Runnable write) {
+            value = null;
+            from = -1;
+            to = -1;
+            what = null;
+            try {
+                write.run();
+                what = "nothing: the write was not refused";
+            } catch (RuntimeException e) {
+                if (e != Readings.ANSWERED) {
+                    throw e;
+                }
+            }
+        }
+
+        @Override
+        public String toString() {
+            return what + " of " + (value == null ? "null" : value.getClass().getSimpleName()) + " [" + from + ", " + to
+                    + ")";
+        }
     }
 
     /** A read into the caller's array, through a format whose refusal is {@code refusal}. */
@@ -314,6 +376,17 @@ final class FormatReads {
                         differences.add("format.write refused " + e.constraint() + ", expected "
                                 + HubVectorsTest.answer(c));
                     }
+                }
+                byte[] octets = held.get();
+                Handed handed = new Handed();
+                BytesFormat recording = Readings.writing(format, handed);
+                handed.refused(() -> recording.write(sink, octets));
+                if (handed.value != octets || handed.from != 0 || handed.to != octets.length || sink.length() != 0) {
+                    differences.add("format.write's refusal was handed " + handed);
+                }
+                handed.refused(() -> recording.write(new byte[0], 0, octets, 0, octets.length));
+                if (handed.value != octets || handed.from != 0 || handed.to != octets.length) {
+                    differences.add("format.write(destination, offset)'s refusal was handed " + handed);
                 }
             }
         }

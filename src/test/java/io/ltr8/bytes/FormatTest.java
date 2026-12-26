@@ -14,6 +14,7 @@ import io.ltr8.bytes.BytesSyntaxException.Reason;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -232,8 +233,17 @@ class FormatTest {
                     }
 
                     @Override
-                    public RuntimeException constraint(Constraint constraint, int count, long bound) {
-                        handed.add("write " + constraint + " " + count + " " + bound);
+                    public RuntimeException constraint(CharSequence text, Constraint constraint, int count,
+                            long bound) {
+                        handed.add("write " + text + " " + constraint + " " + count + " " + bound);
+                        return new Refused("write constraint");
+                    }
+
+                    @Override
+                    public RuntimeException constraint(byte[] octets, int from, int to, Constraint constraint,
+                            int count, long bound) {
+                        handed.add("write " + HexFormat.of().formatHex(octets, from, to) + " of " + octets.length + " "
+                                + constraint + " " + count + " " + bound);
                         return new Refused("write constraint");
                     }
                 }).build();
@@ -244,12 +254,17 @@ class FormatTest {
         assertEquals("syntax", assertThrows(Refused.class, () -> format.read(new byte[4], 0, "0z")).why);
         assertEquals("write syntax", assertThrows(Refused.class, () -> format.write(new StringBuilder(), "0z")).why);
         assertEquals("write constraint", assertThrows(Refused.class,
-                () -> format.write(new StringBuilder(), new byte[3])).why);
+                () -> format.write(new StringBuilder(), "aabbcc")).why);
         assertEquals("write constraint", assertThrows(Refused.class,
-                () -> format.write(new byte[10], 0, new byte[3], 0, 3)).why);
+                () -> format.write(new StringBuilder(), new byte[] {1, 2, 3})).why);
+        assertEquals("write constraint", assertThrows(Refused.class,
+                () -> format.write(new StringBuilder(), new byte[] {9, 1, 2, 3, 9}, 1, 4)).why);
+        assertEquals("write constraint", assertThrows(Refused.class,
+                () -> format.write(new byte[10], 0, new byte[] {9, 1, 2, 3}, 1, 4)).why);
         assertEquals(List.of("0z BASE16 CHARACTER 2", "aabbcc MAX_LENGTH 3 2", "0z BASE16 CHARACTER 1",
-                "0z BASE16 CHARACTER 1", "write 0z CHARACTER 1", "write MAX_LENGTH 3 2", "write MAX_LENGTH 3 2"),
-                handed);
+                "0z BASE16 CHARACTER 1", "write 0z CHARACTER 1", "write aabbcc MAX_LENGTH 3 2",
+                "write 010203 of 3 MAX_LENGTH 3 2", "write 010203 of 5 MAX_LENGTH 3 2",
+                "write 010203 of 4 MAX_LENGTH 3 2"), handed);
     }
 
     @Test
