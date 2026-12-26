@@ -244,10 +244,11 @@ class LengthBoundTest {
     void theReadmeStatesTheBounds() throws IOException {
         String readme = Files.readString(Path.of("README.md"));
         assertEquals(DEFAULT, Formats.of(BytesEncoding.BASE64).maxLength());
+        assertEquals(MOST, Formats.builder(BytesEncoding.BASE64).length(1).build().maxLength());
         Formats.builder(BytesEncoding.BASE64).maxLength(MOST).build();
         assertThrows(IllegalArgumentException.class,
                 () -> Formats.builder(BytesEncoding.BASE64).maxLength(MOST + 1).build());
-        assertTrue(readme.contains("| `maxLength` | 16 MiB, 16,777,216 octets; none where `length` is set "
+        assertTrue(readme.contains("| `maxLength` | 16 MiB, 16,777,216 octets; 128 MiB, the most, where `length` is set "
                 + "| 0 to 128 MiB, 134,217,728 | more octets |"));
         assertTrue(readme.contains(String.format(Locale.ROOT, "16 MiB of octets is %,d characters of base64 "
                 + "and %,d of base16.", BytesEncoding.BASE64.textLength(DEFAULT),

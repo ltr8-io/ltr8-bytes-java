@@ -344,9 +344,9 @@ class FormatTest {
         BytesFormat format = builder.build();
         assertEquals(BytesEncoding.BASE32, format.encoding());
         assertEquals(OptionalLong.of(5), format.length());
-        assertEquals(5, format.minLength(), "an exact length is the least in force");
-        assertEquals(5, format.maxLength(), "and the most");
-        assertEquals(5, BytesFormat.builder().length(5).build().maxLength());
+        assertEquals(1, format.minLength());
+        assertEquals(9, format.maxLength());
+        assertEquals(134_217_728, BytesFormat.builder().length(5).build().maxLength(), "with a length, no default");
         assertThrows(IllegalArgumentException.class, () -> BytesFormat.builder().encoding(BytesEncoding.BASE32)
                 .allowMissingPadding(true).build());
         assertThrows(IllegalArgumentException.class, () -> BytesFormat.builder().encoding(BytesEncoding.BASE16)
@@ -459,11 +459,12 @@ class FormatTest {
     }
 
     /**
-     * An accessor answers what holds in the format: a bound with a default answers the bound in force, the default
-     * included, and an exact length, whose absence is no restriction, is empty where it was not set.
+     * An accessor answers the option as it holds in the format: a bound with a default answers the default where it
+     * was not given, and an exact length, whose absence is no restriction, is empty where it was not set. An exact
+     * length changes neither bound.
      */
     @Test
-    void anAccessorAnswersWhatHoldsInTheFormat() {
+    void anAccessorAnswersEachOptionAsItHolds() {
         BytesFormat standard = BytesFormat.STANDARD;
         assertEquals(List.of(0L, 16_777_216L), List.of(standard.minLength(), standard.maxLength()));
         assertEquals(OptionalLong.empty(), standard.length());
@@ -471,17 +472,79 @@ class FormatTest {
         assertFalse(standard.allowMissingPadding());
         BytesFormat exact = BytesFormat.builder().length(32).build();
         assertEquals(OptionalLong.of(32), exact.length());
-        assertEquals(List.of(32L, 32L), List.of(exact.minLength(), exact.maxLength()));
+        assertEquals(List.of(0L, 134_217_728L), List.of(exact.minLength(), exact.maxLength()));
         BytesFormat within = BytesFormat.builder().minLength(8).maxLength(64).length(32).build();
-        assertEquals(List.of(32L, 32L), List.of(within.minLength(), within.maxLength()));
-        BytesFormat bounded = BytesFormat.builder().minLength(8).maxLength(64).build();
-        assertEquals(List.of(8L, 64L), List.of(bounded.minLength(), bounded.maxLength()));
+        assertEquals(List.of(8L, 64L), List.of(within.minLength(), within.maxLength()));
+        assertEquals(OptionalLong.of(32), within.length());
         assertEquals(134_217_728, BytesFormat.builder().maxLength(134_217_728).build().maxLength());
-        // The most in force is what a refusal of MAX_LENGTH is handed, the default included.
+    }
+
+    /** The accessor a constraint names answers the bound its refusal is handed, of each constraint, read and written. */
+    @Test
+    void theAccessorAConstraintNamesIsTheBoundItsRefusalIsHanded() {
+        BytesFormat format = BytesFormat.builder().encoding(BytesEncoding.BASE16).minLength(2).length(4).maxLength(6)
+                .build();
+        for (int count : new int[] {1, 3, 5, 7}) {
+            byte[] octets = new byte[count];
+            BytesConstraintException read = assertThrows(BytesConstraintException.class,
+                    () -> format.readBytes(HexFormat.of().formatHex(octets)));
+            BytesConstraintException written = assertThrows(BytesConstraintException.class,
+                    () -> format.write(new StringBuilder(), octets));
+            for (BytesConstraintException e : List.of(read, written)) {
+                long accessor = switch (e.constraint()) {
+                    case MIN_LENGTH -> format.minLength();
+                    case MAX_LENGTH -> format.maxLength();
+                    case LENGTH -> format.length().orElseThrow();
+                };
+                assertEquals(accessor, e.bound(), count + " " + e.constraint());
+            }
+        }
+        assertEquals(Constraint.MIN_LENGTH, assertThrows(BytesConstraintException.class,
+                () -> format.readBytes("00")).constraint());
+        assertEquals(Constraint.LENGTH, assertThrows(BytesConstraintException.class,
+                () -> format.readBytes("000000")).constraint());
+        assertEquals(Constraint.MAX_LENGTH, assertThrows(BytesConstraintException.class,
+                () -> format.readBytes("00000000000000")).constraint());
+        // The default bound, with no option given, is what its accessor answers too.
         byte[] past = new byte[16_777_217];
-        assertFalse(standard.isWritable(past));
-        assertEquals(standard.maxLength(), assertThrows(BytesConstraintException.class,
-                () -> standard.write(new StringBuilder(), past)).bound());
+        assertEquals(BytesFormat.STANDARD.maxLength(), assertThrows(BytesConstraintException.class,
+                () -> BytesFormat.STANDARD.write(new StringBuilder(), past)).bound());
+    }
+
+    /** A format rebuilt from its accessors reads and writes as it does, whatever options it was given. */
+    @Test
+    void aFormatRebuildsExactlyFromItsAccessors() {
+        Random random = new Random(31);
+        for (int n = 0; n < 500; n++) {
+            BytesFormat.Builder builder = BytesFormat.builder().encoding(BytesEncoding.BASE16);
+            long exact = random.nextInt(8);
+            boolean hasExact = random.nextBoolean();
+            if (hasExact) {
+                builder.length(exact);
+            }
+            if (random.nextBoolean()) {
+                builder.minLength(random.nextInt(hasExact ? (int) exact + 1 : 8));
+            }
+            if (random.nextBoolean()) {
+                builder.maxLength(hasExact ? exact + random.nextInt(4) : 8 + random.nextInt(4));
+            }
+            BytesFormat format = builder.build();
+            BytesFormat.Builder again = BytesFormat.builder().encoding(format.encoding()).minLength(format.minLength())
+                    .maxLength(format.maxLength());
+            format.length().ifPresent(again::length);
+            BytesFormat rebuilt = again.build();
+            assertEquals(List.of(format.length(), format.minLength(), format.maxLength()),
+                    List.of(rebuilt.length(), rebuilt.minLength(), rebuilt.maxLength()));
+            for (int count = 0; count < 14; count++) {
+                byte[] octets = new byte[count];
+                assertEquals(Formats.refusedFor(format, octets), Formats.refusedFor(rebuilt, octets),
+                        format + " " + count);
+            }
+        }
+        BytesFormat large = BytesFormat.builder().length(16_777_217).build();
+        BytesFormat rebuilt = BytesFormat.builder().length(large.length().getAsLong()).minLength(large.minLength())
+                .maxLength(large.maxLength()).build();
+        assertEquals(large.maxLength(), rebuilt.maxLength());
     }
 
     /**

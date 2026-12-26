@@ -30,17 +30,10 @@ final class Readings {
         return builder.allowMissingPadding(format.allowMissingPadding()).writeRefusal(refusal).build();
     }
 
-    /**
-     * Gives {@code builder} the bounds that hold in {@code format}: its exact length alone where it has one, which is
-     * then both its least and its most, else its least and its most. Where an exact length was given beside a bound,
-     * the format built names the exact length where the other named the bound.
-     */
+    /** Gives {@code builder} the bounds of {@code format}, each as its accessor answers it. */
     private static void options(BytesFormat.Builder builder, BytesFormat format) {
-        if (format.length().isPresent()) {
-            builder.length(format.length().getAsLong());
-        } else {
-            builder.minLength(format.minLength()).maxLength(format.maxLength());
-        }
+        format.length().ifPresent(builder::length);
+        builder.minLength(format.minLength()).maxLength(format.maxLength());
     }
 
     /** What {@code read} answers, or -1 where its refusal answered {@link #ANSWERED}. */

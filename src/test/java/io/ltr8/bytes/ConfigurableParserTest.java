@@ -30,7 +30,7 @@ class ConfigurableParserTest {
         assertSame(encoding, parser.encoding());
         assertEquals(OptionalLong.empty(), parser.length());
         assertEquals(0, parser.minLength());
-        assertEquals(16_777_216, parser.maxLength(), "the default bound is the bound in force");
+        assertEquals(16_777_216, parser.maxLength(), "the default bound");
         Random random = new Random(encoding.ordinal());
         for (int n = 0; n < 2_000; n++) {
             String text = EquivalenceTest.randomText(random, encoding.quantum * random.nextInt(4),
@@ -88,17 +88,18 @@ class ConfigurableParserTest {
     void theDefaultMaximumStandsUnlessItOrALengthIsSet() {
         int most = 16_777_216;
         BytesFormat least = Formats.builder(BytesEncoding.BASE16).minLength(most).build();
-        assertEquals(most, least.maxLength(), "the default bound is the bound in force");
+        assertEquals(most, least.maxLength(), "the default bound");
         assertEquals(Optional.of(Constraint.MAX_LENGTH), Formats.refusedFor(least, new byte[most + 1]));
         refusedNaming(Formats.builder(BytesEncoding.BASE16).minLength(most + 1),
                 "minLength 16777217 is above maxLength 16777216");
-        // Where an exact length is set, it is both the least and the most in force.
+        // Where an exact length is set, the maximum has no default: it is the greatest any option admits.
+        long greatest = 8L * most;
         BytesFormat beyond = Formats.builder(BytesEncoding.BASE16).length(most + 1).build();
-        assertEquals(List.of(most + 1L, most + 1L), List.of(beyond.minLength(), beyond.maxLength()));
-        assertEquals(1, Formats.builder(BytesEncoding.BASE16).length(1).build().maxLength());
+        assertEquals(List.of(0L, greatest), List.of(beyond.minLength(), beyond.maxLength()));
+        assertEquals(greatest, Formats.builder(BytesEncoding.BASE16).length(1).build().maxLength());
         BytesFormat both = Formats.builder(BytesEncoding.BASE16).minLength(most + 1).length(most + 2).build();
-        assertEquals(List.of(most + 2L, most + 2L), List.of(both.minLength(), both.maxLength()));
-        assertEquals(1, Formats.builder(BytesEncoding.BASE16).length(1).maxLength(9).build().maxLength());
+        assertEquals(List.of(most + 1L, greatest), List.of(both.minLength(), both.maxLength()));
+        assertEquals(9, Formats.builder(BytesEncoding.BASE16).length(1).maxLength(9).build().maxLength());
     }
 
     /** The bounds are judged before the exact length, so a count outside both is refused by the bound. */

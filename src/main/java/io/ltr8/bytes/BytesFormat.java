@@ -62,6 +62,10 @@ public final class BytesFormat {
     /** Each -1 where there is none, which no coherent option is. */
     private final long length;
     private final long minLength;
+    /**
+     * The most octets admitted: what the builder was given, else 16,777,216, or where an exact length is set, the
+     * greatest any option admits, 134,217,728.
+     */
     private final long maxLength;
     private final boolean allowMissingPadding;
     private final ReadRefusal readRefusal;
@@ -72,7 +76,7 @@ public final class BytesFormat {
         this.length = builder.length == null ? -1 : builder.length;
         this.minLength = builder.minLength == null ? -1 : builder.minLength;
         Long most = builder.most();
-        this.maxLength = most == null ? -1 : most;
+        this.maxLength = most == null ? GREATEST_LENGTH : most;
         this.allowMissingPadding = builder.allowMissingPadding;
         this.readRefusal = builder.readRefusal;
         this.writeRefusal = builder.writeRefusal;
@@ -415,25 +419,32 @@ public final class BytesFormat {
         return encoding;
     }
 
-    /** The exact number of octets admitted, or empty where none was set, since then no exact number is required. */
+    /**
+     * The exact number of octets admitted, or empty where none was set, since then no exact number is required. It is an
+     * option of its own beside {@link #minLength()} and {@link #maxLength()}, and is the figure a refusal of
+     * {@code LENGTH} is handed. A caller who wants the tightest bounds reads it first.
+     */
     public OptionalLong length() {
         return option(length);
     }
 
     /**
-     * The fewest octets admitted, as it holds in the format: the exact {@link #length()} where one is set, else what
-     * the builder was given, else 0, since no text holds fewer octets.
+     * The fewest octets admitted by this option, the figure a refusal of {@code MIN_LENGTH} is handed: what the builder
+     * was given, else 0, since no text holds fewer octets. An exact {@link #length()} does not change it, so a caller
+     * who wants the tightest bounds reads {@link #length()} first.
      */
     public long minLength() {
-        return length >= 0 ? length : Math.max(minLength, 0);
+        return Math.max(minLength, 0);
     }
 
     /**
-     * The most octets admitted, as it holds in the format: the exact {@link #length()} where one is set, else what the
-     * builder was given, else the default bound, 16,777,216, which a refusal is handed as {@code MAX_LENGTH}'s figure.
+     * The most octets admitted by this option, the figure a refusal of {@code MAX_LENGTH} is handed: what the builder
+     * was given, else the default bound, 16,777,216. Where an exact {@link #length()} is set and this was not given,
+     * there is no default, and it is 134,217,728, the most any option admits. An exact length does not change it
+     * otherwise, so a caller who wants the tightest bounds reads {@link #length()} first.
      */
     public long maxLength() {
-        return length >= 0 ? length : maxLength;
+        return maxLength;
     }
 
     /** Whether a base64 or base64url text's last quantum may be short of its padding: false unless it is set. */
@@ -641,7 +652,7 @@ public final class BytesFormat {
         if (minLength >= 0 && count < minLength) {
             return Constraint.MIN_LENGTH;
         }
-        if (maxLength >= 0 && count > maxLength) {
+        if (count > maxLength) {
             return Constraint.MAX_LENGTH;
         }
         return length >= 0 && count != length ? Constraint.LENGTH : null;
@@ -680,7 +691,7 @@ public final class BytesFormat {
             return this;
         }
 
-        /** The exact number of octets admitted. With it, {@link #maxLength} has no default. */
+        /** The exact number of octets admitted. With it, {@link #maxLength} has no default, and is 128 MiB unless given. */
         public Builder length(long length) {
             this.length = length;
             return this;

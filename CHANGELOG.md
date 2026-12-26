@@ -18,10 +18,12 @@ is this port's own.
   handed the `BytesFormat` that refused, after what was read or written and before why, in place of the encoding, which
   is `format.encoding()`. A refusal of the number of octets is `length`, handed the constraint, the count and the bound
   as `long`; there is no `constraint` method. Every index is into the text as it was given. `violation` is removed, and
-  `isWritable` answers whether a write would succeed. `minLength()` and `maxLength()` answer a `long`, the bound in
-  force: the exact length where one is set, else what the builder was given, else 0 and the default of 16,777,216;
-  `maxLength()` was empty where `length` was set. `BytesConstraintException.count()` is a `long`.
-  `BytesSyntaxException.Reason.DECODER`, which no read gave, is removed: a switch that named it no longer compiles.
+  `isWritable` answers whether a write would succeed. `minLength()` and `maxLength()` answer a `long`, the option as it
+  holds: what the builder was given, else 0, and else the default of 16,777,216 or, where an exact length is set,
+  134,217,728, the most any option admits; `maxLength()` was empty where `length` was set. So a text of more than
+  134,217,728 octets read by a format with an exact length and no `maxLength` is refused for `MAX_LENGTH`, where it was
+  refused for `LENGTH`. `BytesConstraintException.count()` is a `long`. `BytesSyntaxException.Reason.DECODER`, which no
+  read gave, is removed: a switch that named it no longer compiles.
 - Removed, as the format replaces them: `BytesParser` and its builder, `BytesRefusal` and its two functions,
   `BytesValue.octets()`, and `BytesEncoding`'s `parse`, `tryParse`, `isValid`, `text`, `writeText` and `parser()`.
   `BytesEncoding` keeps its constants, `count` and `textLength`. The README's "What 1.0.0's methods became" gives the
