@@ -22,10 +22,10 @@ class TextTest {
             for (int n = 0; n < 40; n++) {
                 byte[] octets = new byte[count];
                 random.nextBytes(octets);
-                String text = encoding.text(octets);
+                String text = Formats.text(encoding, octets);
                 assertEquals(0, text.length() % encoding.quantum);
-                assertArrayEquals(octets, encoding.parse(text));
-                assertArrayEquals(octets, ConfigurableParserTest.readyMade(encoding).parse(text));
+                assertArrayEquals(octets, Formats.of(encoding).readBytes(text));
+                assertArrayEquals(octets, ConfigurableParserTest.readyMade(encoding).readBytes(text));
             }
         }
     }
@@ -38,47 +38,51 @@ class TextTest {
         random.nextBytes(buffer);
         for (int from = 0; from <= buffer.length; from += 3) {
             for (int to = from; to <= buffer.length; to += 5) {
-                assertEquals(encoding.text(Arrays.copyOfRange(buffer, from, to)), encoding.text(buffer, from, to));
+                assertEquals(Formats.text(encoding, Arrays.copyOfRange(buffer, from, to)), Formats.text(encoding, buffer,
+                        from, to));
             }
         }
     }
 
     @ParameterizedTest
     @EnumSource(BytesEncoding.class)
-    void eachParseReturnsANewArray(BytesEncoding encoding) {
-        String text = encoding.text(new byte[] {1, 2, 3});
-        byte[] first = encoding.parse(text);
+    void eachReadReturnsANewArray(BytesEncoding encoding) {
+        String text = Formats.text(encoding, new byte[] {1, 2, 3});
+        byte[] first = Formats.of(encoding).readBytes(text);
         first[0] = 9;
-        assertArrayEquals(new byte[] {1, 2, 3}, encoding.parse(text));
-        assertNotSame(encoding.parse(""), encoding.parse(""));
+        assertArrayEquals(new byte[] {1, 2, 3}, Formats.of(encoding).readBytes(text));
+        assertNotSame(Formats.of(encoding).readBytes(""), Formats.of(encoding).readBytes(""));
     }
 
     @Test
     void aRangeOutsideTheOctetsIsRefusedAtEntry() {
         byte[] octets = new byte[4];
-        assertThrows(IndexOutOfBoundsException.class, () -> BytesEncoding.BASE64.text(octets, 3, 2));
-        assertThrows(IndexOutOfBoundsException.class, () -> BytesEncoding.BASE64.text(octets, 0, 5));
-        assertThrows(IndexOutOfBoundsException.class, () -> BytesEncoding.BASE64.text(octets, -1, 2));
+        BytesFormat format = Formats.of(BytesEncoding.BASE64);
+        StringBuilder sink = new StringBuilder();
+        assertThrows(IndexOutOfBoundsException.class, () -> format.write(sink, octets, 3, 2));
+        assertThrows(IndexOutOfBoundsException.class, () -> format.write(sink, octets, 0, 5));
+        assertThrows(IndexOutOfBoundsException.class, () -> format.write(sink, octets, -1, 2));
         assertEquals("octets", assertThrows(NullPointerException.class,
-                () -> BytesEncoding.BASE32.text(null)).getMessage());
+                () -> Formats.of(BytesEncoding.BASE32).write(sink, (byte[]) null)).getMessage());
+        assertEquals("", sink.toString());
     }
 
     @Test
     void base32AndBase16AreWrittenInTheirOwnCase() {
         byte[] octets = {(byte) 0xDE, (byte) 0xAD, (byte) 0xBE, (byte) 0xEF};
-        assertEquals("deadbeef", BytesEncoding.BASE16.text(octets));
-        assertEquals("32W353Y=", BytesEncoding.BASE32.text(octets));
-        assertEquals("3q2+7w==", BytesEncoding.BASE64.text(octets));
-        assertEquals("3q2-7w==", BytesEncoding.BASE64URL.text(octets));
+        assertEquals("deadbeef", Formats.text(BytesEncoding.BASE16, octets));
+        assertEquals("32W353Y=", Formats.text(BytesEncoding.BASE32, octets));
+        assertEquals("3q2+7w==", Formats.text(BytesEncoding.BASE64, octets));
+        assertEquals("3q2-7w==", Formats.text(BytesEncoding.BASE64URL, octets));
     }
 
     /** RFC 4648 §3.5's non-canonical bits are read and dropped, and written back canonical. */
     @Test
     void nonCanonicalTrailingBitsAreReadAndWrittenCanonical() {
-        assertArrayEquals(new byte[] {0x4D}, BytesEncoding.BASE64.parse("TR=="));
-        assertEquals("TQ==", BytesEncoding.BASE64.text(BytesEncoding.BASE64.parse("TR==")));
-        assertArrayEquals(new byte[] {0x4D, 0x61}, BytesEncoding.BASE64.parse("TWF="));
-        assertArrayEquals(new byte[] {0x66}, BytesEncoding.BASE32.parse("MZ======"));
-        assertEquals("MY======", BytesEncoding.BASE32.text(BytesEncoding.BASE32.parse("MZ======")));
+        assertArrayEquals(new byte[] {0x4D}, Formats.of(BytesEncoding.BASE64).readBytes("TR=="));
+        assertEquals("TQ==", Formats.text(BytesEncoding.BASE64, Formats.of(BytesEncoding.BASE64).readBytes("TR==")));
+        assertArrayEquals(new byte[] {0x4D, 0x61}, Formats.of(BytesEncoding.BASE64).readBytes("TWF="));
+        assertArrayEquals(new byte[] {0x66}, Formats.of(BytesEncoding.BASE32).readBytes("MZ======"));
+        assertEquals("MY======", Formats.text(BytesEncoding.BASE32, Formats.of(BytesEncoding.BASE32).readBytes("MZ======")));
     }
 }

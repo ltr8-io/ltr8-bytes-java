@@ -147,7 +147,8 @@ class EquivalenceTest {
                     int from = around[0].length();
                     String ranged;
                     try {
-                        ranged = HexFormat.of().formatHex(encoding.parse(buffer, from, from + text.length()));
+                        ranged = HexFormat.of().formatHex(Formats.of(encoding).readBytes(buffer, from,
+                                from + text.length()));
                     } catch (BytesSyntaxException e) {
                         ranged = "refused: " + LegacyBytesCodec.words(encoding, e.index() < 0 ? e
                                 : new BytesSyntaxException(encoding, e.reason(), e.index() - from, text, 0,
@@ -169,12 +170,12 @@ class EquivalenceTest {
             for (int n = 0; n < 50; n++) {
                 byte[] octets = new byte[count];
                 random.nextBytes(octets);
-                assertEquals(LegacyBytesCodec.encode(encoding, octets), encoding.text(octets));
+                assertEquals(LegacyBytesCodec.encode(encoding, octets), Formats.text(encoding, octets));
             }
         }
         for (int octet = 0; octet < 256; octet++) {
             byte[] octets = {(byte) octet};
-            assertEquals(LegacyBytesCodec.encode(encoding, octets), encoding.text(octets));
+            assertEquals(LegacyBytesCodec.encode(encoding, octets), Formats.text(encoding, octets));
         }
     }
 
@@ -195,15 +196,15 @@ class EquivalenceTest {
     private static String library(BytesEncoding encoding, String text) {
         String outcome;
         try {
-            outcome = HexFormat.of().formatHex(encoding.parse(text));
+            outcome = HexFormat.of().formatHex(Formats.of(encoding).readBytes(text));
         } catch (BytesSyntaxException e) {
             // The scanner gives the reason and index the words are rebuilt from, whatever refused the text first.
-            assertNotEquals(BytesSyntaxException.Reason.DECODER, e.reason());
             outcome = "refused: " + LegacyBytesCodec.words(encoding, e, text);
         }
         boolean refused = outcome.startsWith("refused: ");
-        assertEquals(!refused, encoding.isValid(text), "isValid");
-        assertEquals(refused ? null : outcome, encoding.tryParse(text).map(HexFormat.of()::formatHex).orElse(null),
+        assertEquals(!refused, Formats.of(encoding).isValid(text), "isValid");
+        assertEquals(refused ? null : outcome,
+                Formats.of(encoding).tryReadBytes(text).map(HexFormat.of()::formatHex).orElse(null),
                 "tryParse");
         return outcome;
     }

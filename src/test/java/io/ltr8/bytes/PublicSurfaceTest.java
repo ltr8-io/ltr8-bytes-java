@@ -24,11 +24,6 @@ import org.junit.jupiter.api.Test;
 /** The public surface is exactly the one the project settled, so that nothing is added to it unnoticed. */
 class PublicSurfaceTest {
 
-    private static final Set<String> READS = Set.of("parse(CharSequence)", "parse(CharSequence,int,int)",
-            "tryParse(CharSequence)", "tryParse(CharSequence,int,int)", "isValid(CharSequence)",
-            "isValid(CharSequence,int,int)", "parse(byte[],int,int)", "tryParse(byte[],int,int)",
-            "isValid(byte[],int,int)");
-
     @Test
     void theOnlyPublicTypesAreTheSettled() throws Exception {
         String packageName = BytesEncoding.class.getPackageName();
@@ -46,73 +41,26 @@ class PublicSurfaceTest {
                 }
             }
         }
-        assertEquals(Set.of("BytesEncoding", "BytesParser", "BytesParser$Builder", "BytesParserException",
-                "BytesSyntaxException", "BytesSyntaxException$Reason", "BytesConstraintException",
-                "BytesConstraintException$Constraint", "BytesRefusal", "BytesRefusal$SyntaxFunction",
-                "BytesRefusal$ConstraintFunction", "BytesValue"),
+        assertEquals(Set.of("BytesEncoding", "BytesFormat", "BytesFormat$Builder", "ReadRefusal", "WriteRefusal",
+                "BytesParserException", "BytesSyntaxException", "BytesSyntaxException$Reason",
+                "BytesConstraintException", "BytesConstraintException$Constraint", "BytesValue"),
                 exported);
     }
 
+    /** The encoding names the alphabet and counts; it reads and writes nothing, which a format does. */
     @Test
     void theEncodingHasExactlyTheSettledMembers() {
-        assertEquals(union(READS, "field BASE64", "field BASE64URL", "field BASE32", "field BASE16", "text(byte[])",
-                "text(byte[],int,int)", "count(CharSequence,int,int)", "count(byte[],int,int)", "textLength(int)",
-                "writeText(byte[],int,int,byte[],int)", "parser()", "values()", "valueOf(String)"),
+        assertEquals(Set.of("field BASE64", "field BASE64URL", "field BASE32", "field BASE16",
+                "count(CharSequence,int,int)", "count(byte[],int,int)", "textLength(int)", "values()",
+                "valueOf(String)"),
                 publicMembers(BytesEncoding.class));
-    }
-
-    /** A refusal is no lambda, and has no default: one would throw for a text past the bound every parser has. */
-    @Test
-    void theRefusalRequiresEveryMethod() {
-        assertEquals(Set.of("syntax(CharSequence,int,int,BytesEncoding,Reason,int)",
-                "decoder(CharSequence,int,int,BytesEncoding)",
-                "constraint(CharSequence,int,int,Constraint,int,long)", "throwing()",
-                "of(SyntaxFunction,ConstraintFunction)"),
-                publicMembers(BytesRefusal.class));
-        assertFalse(BytesRefusal.class.isAnnotationPresent(FunctionalInterface.class));
-        for (String required : List.of("syntax", "decoder", "constraint")) {
-            assertTrue(Arrays.stream(BytesRefusal.class.getMethods())
-                    .filter(method -> method.getName().equals(required))
-                    .allMatch(method -> Modifier.isAbstract(method.getModifiers())), required);
-        }
-        for (Class<?> function : List.of(BytesRefusal.class, BytesValue.class)) {
-            assertTrue(Arrays.stream(function.getMethods()).noneMatch(Method::isDefault), function::toString);
-        }
-        assertEquals(Set.of("syntax(CharSequence,int,int,BytesEncoding,Reason,int)"),
-                publicMembers(BytesRefusal.SyntaxFunction.class));
-        assertEquals(Set.of("constraint(CharSequence,int,int,Constraint,int,long)"),
-                publicMembers(BytesRefusal.ConstraintFunction.class));
-        assertTrue(BytesRefusal.SyntaxFunction.class.isAnnotationPresent(FunctionalInterface.class));
-        assertTrue(BytesRefusal.ConstraintFunction.class.isAnnotationPresent(FunctionalInterface.class));
     }
 
     @Test
     void theValueIsOneFunctionOfTheOctets() {
-        assertEquals(Set.of("of(byte[],int,int)", "octets()"), publicMembers(BytesValue.class));
+        assertEquals(Set.of("of(byte[],int,int)"), publicMembers(BytesValue.class));
         assertTrue(BytesValue.class.isAnnotationPresent(FunctionalInterface.class));
-    }
-
-    @Test
-    void theParserHasExactlyTheSettledMembers() {
-        assertEquals(union(READS, "field BASE64", "field BASE64URL", "field BASE32", "field BASE16",
-                "parse(CharSequence,int,int,byte[],int)", "parse(byte[],int,int,byte[],int)",
-                "violation(byte[])", "encoding()", "length()", "minLength()", "maxLength()", "allowMissingPadding()",
-                "count(CharSequence,int,int)", "count(byte[],int,int)"),
-                publicMembers(BytesParser.class));
-        assertEquals(Set.of("length(long)", "minLength(long)", "maxLength(long)", "allowMissingPadding(boolean)",
-                "reading(BytesValue,BytesRefusal)", "build()"), publicMembers(BytesParser.Builder.class));
-    }
-
-    /** A parser's value and refusal are bound by its builder, and no read takes them per call. */
-    @Test
-    void noReadTakesAFunction() {
-        for (Class<?> type : List.of(BytesParser.class, BytesEncoding.class)) {
-            for (Method method : type.getMethods()) {
-                for (Class<?> parameter : method.getParameterTypes()) {
-                    assertFalse(parameter == BytesValue.class || parameter == BytesRefusal.class, method::toString);
-                }
-            }
-        }
+        assertTrue(Arrays.stream(BytesValue.class.getMethods()).noneMatch(Method::isDefault));
     }
 
     @Test
@@ -126,7 +74,7 @@ class PublicSurfaceTest {
 
     @Test
     void theCodesAreTheSettledOnesInOrder() {
-        assertEquals(List.of("LENGTH", "CHARACTER", "PADDING", "TRAILING", "DECODER"),
+        assertEquals(List.of("LENGTH", "CHARACTER", "PADDING", "TRAILING"),
                 Arrays.stream(BytesSyntaxException.Reason.values()).map(Enum::name).toList());
         assertEquals(List.of("MIN_LENGTH", "MAX_LENGTH", "LENGTH"),
                 Arrays.stream(BytesConstraintException.Constraint.values()).map(Enum::name).toList());
@@ -136,7 +84,7 @@ class PublicSurfaceTest {
 
     @Test
     void nothingCanBeMadeOutsideThePackage() {
-        for (Class<?> type : List.of(BytesParser.class, BytesParser.Builder.class, BytesParserException.class,
+        for (Class<?> type : List.of(BytesFormat.class, BytesFormat.Builder.class, BytesParserException.class,
                 BytesSyntaxException.class, BytesConstraintException.class)) {
             for (Constructor<?> constructor : type.getDeclaredConstructors()) {
                 assertFalse(Modifier.isPublic(constructor.getModifiers())
@@ -147,7 +95,7 @@ class PublicSurfaceTest {
 
     @Test
     void thePublicClassesAreFinal() {
-        for (Class<?> type : List.of(BytesParser.class, BytesParser.Builder.class, BytesSyntaxException.class,
+        for (Class<?> type : List.of(BytesFormat.class, BytesFormat.Builder.class, BytesSyntaxException.class,
                 BytesConstraintException.class)) {
             assertTrue(Modifier.isFinal(type.getModifiers()), type::toString);
         }
@@ -190,7 +138,7 @@ class PublicSurfaceTest {
     }
 
     /** The public members {@code type} declares, constructors and fields included, as name and parameter types. */
-    private static Set<String> publicMembers(Class<?> type) {
+    static Set<String> publicMembers(Class<?> type) {
         Set<String> members = new TreeSet<>();
         for (Method method : type.getDeclaredMethods()) {
             if (Modifier.isPublic(method.getModifiers()) && !method.isSynthetic() && !method.isBridge()) {

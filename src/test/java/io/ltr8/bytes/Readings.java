@@ -1,40 +1,50 @@
 package io.ltr8.bytes;
 
+import java.util.function.IntSupplier;
+
 /**
- * Parsers the tests build with a value function and a refusal of their own, over the options of a parser they hold.
- * {@link #END} answers a parse into the caller's array with the index after its octets, which the tests assert.
+ * Formats the tests build with a refusal of their own, over the options of a format they hold, and the answer of a
+ * read into the caller's array whose refusal a test records: -1 where it refused, as a caller reading no exception
+ * would have it.
  */
 final class Readings {
 
-    /** The index after the octets, boxed: a test's assertion, never a measured call's. */
-    static final BytesValue<Integer> END = (octets, from, to) -> to;
+    /** What a test's refusal answers once it has recorded what it was handed: made once, of no stack trace. */
+    static final RuntimeException ANSWERED = new RuntimeException("answered", null, false, false) {
+    };
 
     private Readings() {
     }
 
-    /** A parser of {@code parser}'s encoding and options, answering with {@code value} and {@code refusal}. */
-    static <T> BytesParser<T> reading(BytesParser<?> parser, BytesValue<T> value, BytesRefusal<T> refusal) {
-        BytesParser.Builder<byte[]> builder = parser.encoding().parser();
-        parser.length().ifPresent(builder::length);
-        parser.minLength().ifPresent(builder::minLength);
-        parser.maxLength().ifPresent(builder::maxLength);
-        builder.allowMissingPadding(parser.allowMissingPadding());
-        return builder.reading(value, refusal).build();
+    /** A format of {@code format}'s encoding and options, refusing a read with {@code refusal}. */
+    static BytesFormat refusing(BytesFormat format, ReadRefusal refusal) {
+        BytesFormat.Builder builder = BytesFormat.builder().encoding(format.encoding());
+        options(builder, format);
+        return builder.allowMissingPadding(format.allowMissingPadding()).readRefusal(refusal).build();
     }
 
-    /** {@code parser}, answering {@link #END} and throwing its refusals. */
-    static BytesParser<Integer> ending(BytesParser<?> parser) {
-        return reading(parser, END, BytesRefusal.throwing());
+    /** A format of {@code format}'s encoding and options, refusing a write with {@code refusal}. */
+    static BytesFormat writing(BytesFormat format, WriteRefusal refusal) {
+        BytesFormat.Builder builder = BytesFormat.builder().encoding(format.encoding());
+        options(builder, format);
+        return builder.allowMissingPadding(format.allowMissingPadding()).writeRefusal(refusal).build();
     }
 
-    /** The parser of {@code encoding} with no option set, answering {@link #END} and throwing its refusals. */
-    static BytesParser<Integer> ending(BytesEncoding encoding) {
-        return encoding.parser().reading(END, BytesRefusal.throwing()).build();
+    /** Gives {@code builder} the bounds of {@code format}, each as its accessor answers it. */
+    private static void options(BytesFormat.Builder builder, BytesFormat format) {
+        format.length().ifPresent(builder::length);
+        builder.minLength(format.minLength()).maxLength(format.maxLength());
     }
 
-    /** {@code parser}, answering {@link #END} and answering every refusal with {@code refused}. */
-    static BytesParser<Integer> ending(BytesParser<?> parser, int refused) {
-        return reading(parser, END, BytesRefusal.of((text, from, to, encoding, reason, index) -> refused,
-                (text, from, to, constraint, count, bound) -> refused));
+    /** What {@code read} answers, or -1 where its refusal answered {@link #ANSWERED}. */
+    static int ended(IntSupplier read) {
+        try {
+            return read.getAsInt();
+        } catch (RuntimeException e) {
+            if (e != ANSWERED) {
+                throw e;
+            }
+            return -1;
+        }
     }
 }

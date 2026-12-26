@@ -27,12 +27,12 @@ class WriteTextTest {
         for (int from : new int[] {0, 1, 7}) {
             for (int to = from; to <= octets.length; to += to < 80 ? 1 : 37) {
                 int end = to;
-                byte[] text = encoding.text(octets, from, to).getBytes(StandardCharsets.US_ASCII);
+                byte[] text = Formats.text(encoding, octets, from, to).getBytes(StandardCharsets.US_ASCII);
                 assertEquals(text.length, encoding.textLength(to - from));
                 for (int offset : new int[] {0, 5}) {
                     byte[] destination = new byte[offset + text.length + 3];
                     Arrays.fill(destination, (byte) '#');
-                    assertEquals(offset + text.length, encoding.writeText(octets, from, end, destination, offset));
+                    assertEquals(offset + text.length, Formats.of(encoding).write(destination, offset, octets, from, end));
                     byte[] expected = new byte[destination.length];
                     Arrays.fill(expected, (byte) '#');
                     System.arraycopy(text, 0, expected, offset, text.length);
@@ -40,15 +40,15 @@ class WriteTextTest {
                 }
                 if (from == 0 && to == octets.length) {
                     byte[] exact = new byte[text.length];
-                    assertEquals(text.length, encoding.writeText(octets, 0, to, exact, 0));
+                    assertEquals(text.length, Formats.of(encoding).write(exact, 0, octets, 0, to));
                     assertArrayEquals(text, exact);
                 }
             }
         }
         byte[] whole = Arrays.copyOf(octets, JdkBase64.SHORTEST_WRITTEN + 6);
         byte[] exact = new byte[(int) encoding.textLength(whole.length)];
-        encoding.writeText(whole, 0, whole.length, exact, 0);
-        assertEquals(encoding.text(whole), new String(exact, StandardCharsets.US_ASCII));
+        Formats.of(encoding).write(exact, 0, whole, 0, whole.length);
+        assertEquals(Formats.text(encoding, whole), new String(exact, StandardCharsets.US_ASCII));
     }
 
     /**
@@ -63,7 +63,7 @@ class WriteTextTest {
             for (int count = 0; count <= 160; count++) {
                 byte[] octets = new byte[count];
                 random.nextBytes(octets);
-                byte[] text = encoding.text(octets).getBytes(StandardCharsets.US_ASCII);
+                byte[] text = Formats.text(encoding, octets).getBytes(StandardCharsets.US_ASCII);
                 for (int offset : new int[] {0, 5}) {
                     // No encoding writes an octet beyond ASCII, and the JDK could store one equal to a single filler.
                     byte filler = (byte) (0x80 + round);
@@ -71,7 +71,7 @@ class WriteTextTest {
                     Arrays.fill(destination, filler);
                     byte[] expected = destination.clone();
                     System.arraycopy(text, 0, expected, offset, text.length);
-                    assertEquals(offset + text.length, encoding.writeText(octets, 0, count, destination, offset));
+                    assertEquals(offset + text.length, Formats.of(encoding).write(destination, offset, octets, 0, count));
                     assertArrayEquals(expected, destination,
                             () -> encoding + ", " + octets.length + " octets from offset " + offset);
                 }
@@ -100,16 +100,17 @@ class WriteTextTest {
             for (int[] room : new int[][] {{length - 1, 0}, {length, 1}, {length + 4, 5}, {length, -1}, {0, 0}}) {
                 byte[] destination = new byte[room[0]];
                 assertThrows(IndexOutOfBoundsException.class,
-                        () -> encoding.writeText(octets, 0, octets.length, destination, room[1]), encoding::toString);
+                        () -> Formats.of(encoding).write(destination, room[1], octets, 0, octets.length),
+                        encoding::toString);
                 assertArrayEquals(new byte[room[0]], destination, encoding::toString);
             }
-            assertThrows(IndexOutOfBoundsException.class, () -> encoding.writeText(octets, 3, 2, new byte[99], 0));
-            assertThrows(IndexOutOfBoundsException.class, () -> encoding.writeText(octets, 0, 61, new byte[99], 0));
+            assertThrows(IndexOutOfBoundsException.class, () -> Formats.of(encoding).write(new byte[99], 0, octets, 3, 2));
+            assertThrows(IndexOutOfBoundsException.class, () -> Formats.of(encoding).write(new byte[99], 0, octets, 0, 61));
             assertEquals("octets", assertThrows(NullPointerException.class,
-                    () -> encoding.writeText(null, 0, 0, new byte[0], 0)).getMessage());
+                    () -> Formats.of(encoding).write(new byte[0], 0, null, 0, 0)).getMessage());
             assertEquals("destination", assertThrows(NullPointerException.class,
-                    () -> encoding.writeText(octets, 0, 0, null, 0)).getMessage());
-            assertEquals(0, encoding.writeText(octets, 4, 4, new byte[0], 0));
+                    () -> Formats.of(encoding).write(null, 0, octets, 0, 0)).getMessage());
+            assertEquals(0, Formats.of(encoding).write(new byte[0], 0, octets, 4, 4));
         }
     }
 }

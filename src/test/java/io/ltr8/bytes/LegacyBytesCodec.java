@@ -166,15 +166,6 @@ final class LegacyBytesCodec {
                 case BASE16 -> throw new AssertionError("base16 has no padding");
             };
             case TRAILING -> "Input byte array has incorrect ending byte at " + index;
-            case DECODER -> {
-                try {
-                    (encoding == BytesEncoding.BASE64 ? Base64.getDecoder() : Base64.getUrlDecoder())
-                            .decode(text.getBytes(StandardCharsets.ISO_8859_1));
-                    throw new AssertionError("the JDK's decoder admits " + text);
-                } catch (IllegalArgumentException jdk) {
-                    yield jdk.getMessage();
-                }
-            }
         };
     }
 }

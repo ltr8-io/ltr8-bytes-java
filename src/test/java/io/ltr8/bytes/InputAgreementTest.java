@@ -18,43 +18,41 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /**
- * Every form agrees with {@link BytesParser#parse(CharSequence)} on every verdict, over a {@code String}, a
+ * Every form agrees with {@link BytesFormat#readBytes(CharSequence)} on every verdict, over a {@code String}, a
  * {@code StringBuilder}, a {@link CharBuffer} and the octets of the text's UTF-8, where it has one, in a {@code byte[]},
  * whole and as a range of a larger buffer, with no option set and with options: the octets, or the refusal's type,
  * reason, index, constraint and count, and its message where the text is the same held either way, as ASCII is.
  * Where {@link JdkBase64} decodes a kind of text and refuses it, the refusal is the one a {@code CharBuffer}, which is
- * always scanned, gives: {@link Reason#DECODER} is given by none. Base64 and base64url are asked of a parser that
- * allows missing padding too, of texts with their padding left off.
+ * always scanned, gives. Base64 and base64url are asked of a parser that
+ * allows missing padding too, of texts with their padding left off. A refusal of the caller's that records what it is
+ * handed is handed what the exception carries.
  */
 class InputAgreementTest {
 
     private static final String POOL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/-_="
             + " \t\r\n.$\u0000\u007f\u0080éÿĀ中😀";
 
-    /** A refusal of the caller's that records what it is handed and answers -1, as a caller reading no exception. */
-    private static final class Recording implements BytesRefusal<Integer> {
+    /** A refusal of the caller's that records what it is handed. */
+    private static final class Recording implements ReadRefusal {
 
         String call;
 
         @Override
-        public Integer syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason, int index) {
-            call = "syntax " + encoding + " " + reason + " " + index + " " + text.subSequence(from, to);
-            return -1;
+        public RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format, Reason reason,
+                int index) {
+            call = "syntax " + format.encoding() + " " + reason + " " + index + " " + text.subSequence(from, to);
+            return Readings.ANSWERED;
         }
 
         @Override
-        public Integer decoder(CharSequence text, int from, int to, BytesEncoding encoding) {
-            return syntax(text, from, to, encoding, Reason.DECODER, -1);
-        }
-
-        @Override
-        public Integer constraint(CharSequence text, int from, int to, Constraint constraint, int count, long bound) {
+        public RuntimeException length(CharSequence text, int from, int to, BytesFormat format, Constraint constraint,
+                long count, long bound) {
             call = "constraint " + constraint + " " + count + " " + bound + " " + text.subSequence(from, to);
-            return -1;
+            return Readings.ANSWERED;
         }
     }
 
-    private record Outcome(String octets, Class<?> type, Reason reason, int index, Constraint constraint, int count,
+    private record Outcome(String octets, Class<?> type, Reason reason, int index, Constraint constraint, long count,
             String message) {
 
         Outcome shifted(int by) {
@@ -72,25 +70,23 @@ class InputAgreementTest {
     @EnumSource(BytesEncoding.class)
     void everyFormOverEveryKindOfInputAgrees(BytesEncoding encoding) {
         Random random = new Random(1306 + encoding.ordinal());
-        List<BytesParser<byte[]>> parsers = new ArrayList<>(List.of(ConfigurableParserTest.readyMade(encoding),
-                encoding.parser().minLength(2).maxLength(40).build(), encoding.parser().length(16).build()));
+        List<BytesFormat> parsers = new ArrayList<>(List.of(ConfigurableParserTest.readyMade(encoding),
+                Formats.builder(encoding).minLength(2).maxLength(40).build(), Formats.builder(encoding).length(16).build()));
         if (encoding.quantum == 4) {
-            parsers.add(encoding.parser().allowMissingPadding(true).build());
-            parsers.add(encoding.parser().allowMissingPadding(true).minLength(2).maxLength(40).build());
+            parsers.add(Formats.builder(encoding).allowMissingPadding(true).build());
+            parsers.add(Formats.builder(encoding).allowMissingPadding(true).minLength(2).maxLength(40).build());
         }
         for (String text : texts(encoding, random)) {
-            for (BytesParser<byte[]> parser : parsers) {
+            for (BytesFormat parser : parsers) {
                 assertAgree(parser, text);
             }
         }
     }
 
-    private static void assertAgree(BytesParser<byte[]> parser, String text) {
+    private static void assertAgree(BytesFormat parser, String text) {
         BytesEncoding encoding = parser.encoding();
-        BytesParser<Integer> ending = Readings.ending(parser);
-        Outcome scanned = outcome(() -> parser.parse(CharBuffer.wrap(text)));
-        assertTrue(scanned.reason != Reason.DECODER, text);
-        Outcome asString = outcome(() -> parser.parse(text));
+        Outcome scanned = outcome(() -> parser.readBytes(CharBuffer.wrap(text)));
+        Outcome asString = outcome(() -> parser.readBytes(text));
         assertEquals(scanned, asString, text);
         boolean admitted = scanned.type == null;
         int count = parser.count(text, 0, text.length());
@@ -128,11 +124,11 @@ class InputAgreementTest {
                 int at = sequence.length() == text.length() ? 0 : from;
                 int end = at + text.length();
                 Outcome expected = scanned.shifted(at);
-                assertEquals(expected, outcome(() -> parser.parse(sequence, at, end)), text);
+                assertEquals(expected, outcome(() -> parser.readBytes(sequence, at, end)), text);
                 assertEquals(expected, into(ascii, offset, count,
-                        destination -> ending.parse(sequence, at, end, destination, offset)), text);
+                        destination -> parser.read(destination, offset, sequence, at, end)), text);
                 assertEquals(admitted, parser.isValid(sequence, at, end), text);
-                assertEquals(scanned.octets, parser.tryParse(sequence, at, end).map(HexFormat.of()::formatHex)
+                assertEquals(scanned.octets, parser.tryReadBytes(sequence, at, end).map(HexFormat.of()::formatHex)
                         .orElse(null), text);
                 assertRecorded(parser, expected, sequence, at, end, offset, count);
             }
@@ -142,39 +138,40 @@ class InputAgreementTest {
                 int end = at + octets.length;
                 boolean worded = ascii;
                 Outcome expected = worded ? ofOctets.shifted(at) : ofOctets.unworded().shifted(at);
-                Outcome parsed = outcome(() -> parser.parse(array, at, end));
+                Outcome parsed = outcome(() -> parser.readBytes(array, at, end));
                 assertEquals(expected, worded ? parsed : parsed.unworded(), text);
                 Outcome written = into(ascii, offset, octetCount,
-                        destination -> ending.parse(array, at, end, destination, offset));
+                        destination -> parser.read(destination, offset, array, at, end));
                 assertEquals(expected, worded ? written : written.unworded(), text);
                 assertEquals(admitted, parser.isValid(array, at, end), text);
-                assertEquals(scanned.octets, parser.tryParse(array, at, end).map(HexFormat.of()::formatHex)
+                assertEquals(scanned.octets, parser.tryReadBytes(array, at, end).map(HexFormat.of()::formatHex)
                         .orElse(null), text);
                 Recording recording = new Recording();
                 byte[] destination = new byte[Math.max(octetCount, 0) + offset];
-                int answered = Readings.reading(parser, Readings.END, recording).parse(array, at, end, destination,
-                        offset);
+                int answered = Readings.ended(() -> Readings.refusing(parser, recording).read(destination, offset,
+                        array, at, end));
                 assertEquals(admitted ? offset + octetCount : -1, answered, text);
                 if (!admitted) {
                     assertEquals(call(expected, array, at, end, parser), recording.call, text);
                 }
             }
         }
-        if (parser.length().isEmpty() && parser.minLength().isEmpty() && !parser.allowMissingPadding()) {
+        if (parser.length().isEmpty() && parser.minLength() == 0 && !parser.allowMissingPadding()) {
             BytesEncoding facade = parser.encoding();
-            assertEquals(asString, outcome(() -> facade.parse(text)), text);
+            assertEquals(asString, outcome(() -> Formats.of(facade).readBytes(text)), text);
             if (utf8) {
-                assertEquals(admitted, facade.isValid(octets, 0, octets.length), text);
+                assertEquals(admitted, Formats.of(facade).isValid(octets, 0, octets.length), text);
             }
         }
     }
 
-    /** A caller's refusal is handed what the exception carries, and its answer is the parse's. */
-    private static void assertRecorded(BytesParser<byte[]> parser, Outcome expected, CharSequence sequence, int at,
+    /** A caller's refusal is handed what the exception carries, and the exception it answers is the read's. */
+    private static void assertRecorded(BytesFormat parser, Outcome expected, CharSequence sequence, int at,
             int end, int offset, int count) {
         Recording recording = new Recording();
         byte[] destination = new byte[Math.max(count, 0) + offset];
-        int answered = Readings.reading(parser, Readings.END, recording).parse(sequence, at, end, destination, offset);
+        int answered = Readings.ended(() -> Readings.refusing(parser, recording).read(destination, offset, sequence,
+                at, end));
         if (expected.type == null) {
             assertEquals(offset + count, answered);
             assertEquals(expected.octets, HexFormat.of().formatHex(destination, offset, destination.length));
@@ -185,14 +182,14 @@ class InputAgreementTest {
         assertEquals(call(expected, sequence, at, end, parser), recording.call);
     }
 
-    private static String call(Outcome expected, Object sequence, int at, int end, BytesParser<?> parser) {
+    private static String call(Outcome expected, Object sequence, int at, int end, BytesFormat parser) {
         String text = sequence instanceof byte[] array ? new String(array, at, end - at,
                 StandardCharsets.ISO_8859_1) : ((CharSequence) sequence).subSequence(at, end)
                         .toString();
         if (expected.type == BytesConstraintException.class) {
             long bound = switch (expected.constraint) {
-                case MIN_LENGTH -> parser.minLength().orElseThrow();
-                case MAX_LENGTH -> parser.maxLength().orElseThrow();
+                case MIN_LENGTH -> parser.minLength();
+                case MAX_LENGTH -> parser.maxLength();
                 case LENGTH -> parser.length().orElseThrow();
             };
             return "constraint " + expected.constraint + " " + expected.count + " " + bound + " " + text;
@@ -249,7 +246,7 @@ class InputAgreementTest {
         for (int n = 0; n < 600; n++) {
             byte[] octets = new byte[random.nextInt(4) == 0 ? random.nextInt(200) : random.nextInt(48)];
             random.nextBytes(octets);
-            String valid = encoding.text(octets);
+            String valid = Formats.text(encoding, octets);
             texts.add(valid);
             if (encoding.quantum == 4 && valid.endsWith("=")) {
                 // Padding left off, all of it or one of two, which a parser that allows missing padding reads.

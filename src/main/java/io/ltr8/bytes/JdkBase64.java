@@ -8,12 +8,12 @@ import java.util.Base64;
 /**
  * {@link java.util.Base64}'s codecs, whose inner loops HotSpot compiles to vector code: the path base64 and base64url
  * take where it is the faster. The JDK names no reason and no index where it refuses, so a text it refuses is read
- * again by {@link Rfc4648#refusal} where the caller asks for them, as a {@code parse} does, and by nothing where it
- * does not, as a {@code tryParse} does not.
+ * again by {@link Rfc4648#refusal} where the caller asks for them, as a {@code read} does, and by nothing where it
+ * does not, as a {@code tryRead} does not.
  *
  * <p>Its verdicts are {@link Rfc4648}'s because, once the length is a whole number of quanta, the JDK's decoder accepts
  * exactly the texts that scanner accepts, to the same octets, its trailing bits ignored as the scanner ignores them.
- * Its one leniency, padding left off, is a length the caller has already refused, unless the parser allows missing
+ * Its one leniency, padding left off, is a length the caller has already refused, unless the format allows missing
  * padding: then the JDK reads a last quantum of two or three characters and no {@code =} as the scanner does, and is
  * not handed one of two characters and one {@code =}, which it refuses ({@link #decodes}).
  *
