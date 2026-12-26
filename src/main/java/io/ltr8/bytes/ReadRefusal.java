@@ -1,0 +1,41 @@
+package io.ltr8.bytes;
+
+import io.ltr8.bytes.BytesConstraintException.Constraint;
+import io.ltr8.bytes.BytesSyntaxException.Reason;
+
+/**
+ * What a read of a {@link BytesFormat} throws in place of the octets of a text it refuses: the format is built with one
+ * ({@link BytesFormat.Builder#readRefusal}), and throws what it answers, so that the caller owns the refusal's type and
+ * its wording. Each method is handed what a read was given, the sequence and the range, and why it refused, and
+ * answers the exception to throw, which must not be null. It is called only where a read refuses, and never by a
+ * {@code tryRead} or by {@link BytesFormat#isValid}. The sequence must not be retained past the call.
+ *
+ * <p>No method has a default: every format has a bound on the number of octets, whatever its options, so a refusal
+ * that answered only {@link #syntax} would be called for {@link #constraint} at a long text.
+ */
+public interface ReadRefusal {
+
+    /**
+     * The exception for the text over {@code [from, to)} of {@code text}, which is not of {@code encoding}. Of octets,
+     * {@code text} is a {@link CharSequence} whose every character is the octet of its value, made only for this call.
+     *
+     * @param reason what was wrong, as {@link BytesSyntaxException#reason()} says it
+     * @param index where, as {@link BytesSyntaxException#index()} says it: into {@code text}, not into the range
+     */
+    RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason, int index);
+
+    /**
+     * The exception for the text over {@code [from, to)} of {@code text}, whose size says it holds {@code count}
+     * octets, which break {@code constraint}, whose option is {@code bound}: the first option in judging order they
+     * break. It is judged before the form, so the text may be none of the encoding.
+     */
+    RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int count, long bound);
+
+    /**
+     * The refusal a format reads with where it is given none: a {@link BytesSyntaxException} or a
+     * {@link BytesConstraintException}, with what its method is handed and nothing of the text.
+     */
+    static ReadRefusal throwing() {
+        return ThrowingRefusals.READ;
+    }
+}

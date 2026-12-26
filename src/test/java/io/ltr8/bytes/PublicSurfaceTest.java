@@ -46,7 +46,8 @@ class PublicSurfaceTest {
                 }
             }
         }
-        assertEquals(Set.of("BytesEncoding", "BytesParser", "BytesParser$Builder", "BytesParserException",
+        assertEquals(Set.of("BytesEncoding", "BytesFormat", "BytesFormat$Builder", "ReadRefusal", "WriteRefusal",
+                "BytesParser", "BytesParser$Builder", "BytesParserException",
                 "BytesSyntaxException", "BytesSyntaxException$Reason", "BytesConstraintException",
                 "BytesConstraintException$Constraint", "BytesRefusal", "BytesRefusal$SyntaxFunction",
                 "BytesRefusal$ConstraintFunction", "BytesValue"),
@@ -190,7 +191,7 @@ class PublicSurfaceTest {
     }
 
     /** The public members {@code type} declares, constructors and fields included, as name and parameter types. */
-    private static Set<String> publicMembers(Class<?> type) {
+    static Set<String> publicMembers(Class<?> type) {
         Set<String> members = new TreeSet<>();
         for (Method method : type.getDeclaredMethods()) {
             if (Modifier.isPublic(method.getModifiers()) && !method.isSynthetic() && !method.isBridge()) {

@@ -207,6 +207,41 @@ the options where its length in its own units settles them: n units hold n code 
 at least, n octets n/4. Any other is counted once, and where no option refuses it, it holds no more code points than
 the options admit, m of them, so the count reads at most 4m octets of it, or 2m UTF-16 units.
 
+### A format, which reads and writes
+
+`BytesFormat` reads text and writes it under one set of options, the parser's, on one immutable object made by its
+builder. Its encoding is an option, `BASE64` until given, and `BytesFormat.STANDARD` is base64 with no option set.
+Each read is named for what it answers, and the caller's value function is given at the read, not on the builder:
+
+```java
+BytesFormat sha256 = BytesFormat.builder().length(32).build();
+byte[] digest = sha256.readBytes("47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=");
+String kept = sha256.readString(text);                       // judged by every option, and answered as given
+Key key = sha256.readValue(text, (octets, from, to) -> new Key(octets));
+int end = sha256.read(destination, offset, in, from, to);    // into the caller's array: the index after the octets
+Optional<byte[]> maybe = sha256.tryReadBytes(text);          // empty in place of a refusal; tryReadValue, tryRead too
+boolean valid = sha256.isValid(text);
+
+StringBuilder out = new StringBuilder();
+sha256.write(out, digest);                                   // 44 characters, padded
+sha256.write(out, digest, 0, 32);                            // the array and the range a value function is handed
+sha256.write(out, kept);                                     // a String, appended as given where readString reads it
+int written = sha256.write(buffer, offset, digest, 0, 32);   // into the caller's array: the index after the text
+```
+
+A write appends the text that the same format's read gives back as the same octets, and refuses where that read would
+refuse its text: octets whose number an option refuses, the 16 MiB bound among them, and a `String` the read refuses.
+A refused write appends nothing. `violation(octets)` says what a write of them would be refused for. A write chooses
+one spelling where a read admits several: it pads always, under `allowMissingPadding` too, writes base32 in upper case
+and base16 in lower case, writes the bits after the last octet as zero, and breaks no line. `readString` and the write
+of a `String` keep the spelling the text was given in.
+
+A refused read throws what the format's `ReadRefusal` answers, and a refused write what its `WriteRefusal` answers.
+Each is given on the builder, `readRefusal` and `writeRefusal`, and answers the exception to throw, never a value: the
+library's own exceptions, `ReadRefusal.throwing()` and `WriteRefusal.throwing()`, until another is given. A read's
+refusal is handed what a parser's `BytesRefusal` is, and a write's the constraint and the count, or the `String` it
+refused with the reason and the index. `tryRead` and `isValid` call neither, and make no exception.
+
 ### What a parse answers
 
 A parser's builder binds what its parses answer, once: `reading(value, refusal)` takes a `BytesValue`, which makes

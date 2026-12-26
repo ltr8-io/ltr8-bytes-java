@@ -30,11 +30,12 @@ import org.junit.jupiter.api.TestFactory;
  * through the caller's refusal function; and as the octets of its UTF-8, for every text that has one, which one that
  * holds a lone surrogate has not. Octets, a text's or a case's own, are an array of nothing else and a range of a larger
  * one: past the end of the first a read raises, and past the end of the second it finds what is no part of the text.
+ * Every case is also judged through a {@link BytesFormat} of the same options, by {@link FormatReads}.
  */
 class HubVectorsTest {
 
     private static final Set<String> LENGTHS = Set.of("length", "min_length", "max_length");
-    private static final String MISSING_PADDING = "allow_missing_padding";
+    static final String MISSING_PADDING = "allow_missing_padding";
     // Every format names the option: base32 and base16 make no parser with it set, and read as without it unset.
     private static final Set<String> OPTIONS = Set.of("length", "min_length", "max_length", MISSING_PADDING);
     private static final Map<String, Format> FORMATS = Map.of(
@@ -46,8 +47,8 @@ class HubVectorsTest {
     private static final long DEFAULT_MAX_LENGTH = 16_777_216;
 
     // Text about a range, so that a refusal's index is seen to count from the start of the caller's buffer.
-    private static final String BEFORE = "xyz";
-    private static final String AFTER = "TWFu";
+    static final String BEFORE = "xyz";
+    static final String AFTER = "TWFu";
 
     private static Format format(String... reasons) {
         Map<String, Boolean> indexed = new HashMap<>();
@@ -91,6 +92,7 @@ class HubVectorsTest {
             return List.of("the parser was built, and the case refuses its options");
         }
         List<String> differences = new ArrayList<>();
+        FormatReads.judge(c, differences);
         if (c.value() != null) {
             byte[] octets = HexFormat.of().parseHex((String) c.value());
             written(encoding, octets, c.written(), differences);
@@ -156,7 +158,7 @@ class HubVectorsTest {
     }
 
     /** Whether the case is the encoding's own reading: no option, or {@code allow_missing_padding} set false alone. */
-    private static boolean asTheEncodingReads(Case c) {
+    static boolean asTheEncodingReads(Case c) {
         return c.options() == null || c.options().equals(Map.of(MISSING_PADDING, false));
     }
 
@@ -283,7 +285,7 @@ class HubVectorsTest {
     }
 
     /** One raising entry point, and what counts an index into what it reads as the case does. */
-    private record Read(String name, Supplier<byte[]> call, IntUnaryOperator characters) {
+    record Read(String name, Supplier<byte[]> call, IntUnaryOperator characters) {
 
         void judge(Case c, List<String> differences) {
             byte[] octets;
@@ -334,16 +336,16 @@ class HubVectorsTest {
         }
     }
 
-    private static String answer(Case c) {
+    static String answer(Case c) {
         return c.accepted() != null ? "the octets " + c.accepted() : HubSuite.expected(c.refused());
     }
 
     /** Whether the constant names the option: a port names a constraint as its option, in its own casing. */
-    private static boolean names(BytesConstraintException.Constraint constraint, String option) {
+    static boolean names(BytesConstraintException.Constraint constraint, String option) {
         return constraint.name().equals(option.toUpperCase(Locale.ROOT));
     }
 
-    private static void quiet(String name, Optional<byte[]> read, boolean accepts, Case c, List<String> differences) {
+    static void quiet(String name, Optional<byte[]> read, boolean accepts, Case c, List<String> differences) {
         if (read.isPresent() != accepts) {
             differences.add(name + (accepts ? " refused" : " accepted") + ", expected " + answer(c));
         } else if (accepts && !HexFormat.of().formatHex(read.get()).equals(c.accepted())) {
@@ -351,7 +353,7 @@ class HubVectorsTest {
         }
     }
 
-    private static void same(String name, boolean answered, boolean expected, List<String> differences) {
+    static void same(String name, boolean answered, boolean expected, List<String> differences) {
         if (answered != expected) {
             differences.add(name + " answered " + answered);
         }

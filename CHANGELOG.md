@@ -5,6 +5,14 @@ is this port's own.
 
 ## Unreleased
 
+- `BytesFormat`, which reads and writes the octets of one encoding under one set of options, made by its builder:
+  the encoding, `BASE64` until given, the parser's options under their names, and `readRefusal` and `writeRefusal`,
+  which answer the exception a refused read or write throws (`ReadRefusal`, `WriteRefusal`). `BytesFormat.STANDARD`
+  is base64 with no option set. It reads `readBytes`, `readValue` with a `BytesValue` given at the read,
+  `readString`, the text as given, and into the caller's array, each of a text, a range of one or octets, with
+  `tryRead` forms and `isValid`. It writes octets, a range of them or a `String` to a `StringBuilder`, and octets
+  into the caller's array, each held to the options as its read is, and `violation` says what a write would be
+  refused for. It stands beside `BytesParser` and `BytesEncoding`, which are unchanged (ltr8-io/ltr8-io-standards#99).
 - A base64 or base64url text that `java.util.Base64` refuses is read again by the library's own scan, and a `parse`
   refuses it with the reason and the index the scan gives, whatever holds the text: a `String`, a `StringBuilder`, a
   range or octets, as a `CharBuffer` already was. `DECODER` stays in `BytesSyntaxException.Reason`, and
