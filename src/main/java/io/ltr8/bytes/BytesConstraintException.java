@@ -2,9 +2,10 @@ package io.ltr8.bytes;
 
 /**
  * Thrown by a {@link BytesFormat}'s read when its options refuse the number of octets the text's code points say
- * it holds: a different type from {@link BytesSyntaxException} so that text not of the encoding and octets of the wrong
- * number are told apart. {@link #constraint()} names the option, {@link #bound()} is its value and {@link #count()} is
- * the number refused; the message is for reading, and may change.
+ * it holds, and by its write when they refuse the number of octets written: a different type from
+ * {@link BytesSyntaxException} so that text not of the encoding and octets of the wrong number are told apart. {@link
+ * #constraint()} names the option, {@link #bound()} is its value and {@link #count()} is the number refused; the message is
+ * for reading, and may change.
  *
  * <p>The number is counted from the text's code points and padding and is judged first, so the text may be none of
  * the encoding, and no octet is decoded.
@@ -30,10 +31,10 @@ public final class BytesConstraintException extends BytesParserException {
     }
 
     private final Constraint constraint;
-    private final int count;
+    private final long count;
     private final long bound;
 
-    BytesConstraintException(Constraint constraint, int count, long bound) {
+    BytesConstraintException(Constraint constraint, long count, long bound) {
         super(count + " octets by the text's code points " + switch (constraint) {
             case MIN_LENGTH -> "are fewer than minLength " + bound;
             case MAX_LENGTH -> "are more than maxLength " + bound;
@@ -54,7 +55,7 @@ public final class BytesConstraintException extends BytesParserException {
      * beyond ASCII, which no encoding has, counts one, as every code point does; octets that are no UTF-8 count one
      * for each maximal subpart of an ill-formed sequence.
      */
-    public int count() {
+    public long count() {
         return count;
     }
 

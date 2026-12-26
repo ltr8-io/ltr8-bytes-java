@@ -49,15 +49,15 @@ class OctetRangeTest {
         private String told;
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason,
+        public RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format, Reason reason,
                 int index) {
             told = reason + " " + (index < 0 ? -1 : index - from);
             return Readings.ANSWERED;
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int count,
-                long bound) {
+        public RuntimeException length(CharSequence text, int from, int to, BytesFormat format, Constraint constraint,
+                long count, long bound) {
             told = constraint + " " + count;
             return Readings.ANSWERED;
         }

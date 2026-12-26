@@ -4,12 +4,10 @@ import io.ltr8.bytes.BytesConstraintException.Constraint;
 import io.ltr8.bytes.BytesSyntaxException.Reason;
 import io.ltr8.bytes.Rfc4648.Octets;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
-import java.util.stream.Stream;
 
 /**
  * Reads octets from text in one {@link BytesEncoding} and writes them back, under one set of options: from
@@ -57,10 +55,6 @@ public final class BytesFormat {
     private static final int QUIET = 1;
     private static final int WRITE = 2;
 
-    /** What {@link #violation} answers, by the constraint's ordinal, so that it allocates nothing. */
-    private static final List<Optional<Constraint>> VIOLATIONS = Stream.of(Constraint.values()).map(Optional::of)
-            .toList();
-
     private static final int DEFAULT_MAX_LENGTH = 16 << 20;
     private static final int GREATEST_LENGTH = 8 * DEFAULT_MAX_LENGTH;
 
@@ -69,6 +63,8 @@ public final class BytesFormat {
     private final long length;
     private final long minLength;
     private final long maxLength;
+    /** {@link #maxLength} as the builder was given it, -1 where it was not, which {@link #maxLength()} answers. */
+    private final long givenMaxLength;
     private final boolean allowMissingPadding;
     private final ReadRefusal readRefusal;
     private final WriteRefusal writeRefusal;
@@ -79,6 +75,7 @@ public final class BytesFormat {
         this.minLength = builder.minLength == null ? -1 : builder.minLength;
         Long most = builder.most();
         this.maxLength = most == null ? -1 : most;
+        this.givenMaxLength = builder.maxLength == null ? -1 : builder.maxLength;
         this.allowMissingPadding = builder.allowMissingPadding;
         this.readRefusal = builder.readRefusal;
         this.writeRefusal = builder.writeRefusal;
@@ -333,22 +330,23 @@ public final class BytesFormat {
         return Rfc4648.count(encoding, text, from, to, allowMissingPadding);
     }
 
-    /** As {@link #violation(byte[], int, int)}, of all of {@code octets}. */
-    public Optional<Constraint> violation(byte[] octets) {
-        return violation(octets, 0, Objects.requireNonNull(octets, "octets").length);
+    /** As {@link #isWritable(byte[], int, int)}, of all of {@code octets}. */
+    public boolean isWritable(byte[] octets) {
+        return isWritable(octets, 0, Objects.requireNonNull(octets, "octets").length);
     }
 
     /**
-     * What a write of the octets {@code [from, to)} of {@code octets} would be refused for: the first option their
-     * number breaks, or empty where every one admits it, and the write would write them. No text is made.
+     * Whether a write of the octets {@code [from, to)} of {@code octets} would write them: true exactly where every
+     * option admits their number, and the write would not be refused. It calls neither refusal, makes no text and
+     * allocates nothing. A caller who wants the constraint and its figure writes, and the refusal is handed them with
+     * the octets. A {@code String} needs no such check: {@link #isValid(CharSequence)} is it.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code octets}
      * @throws NullPointerException if {@code octets} is null
      */
-    public Optional<Constraint> violation(byte[] octets, int from, int to) {
+    public boolean isWritable(byte[] octets, int from, int to) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(octets, "octets").length);
-        Constraint broken = judge(to - from);
-        return broken == null ? Optional.empty() : VIOLATIONS.get(broken.ordinal());
+        return judge(to - from) == null;
     }
 
     /** As {@link #write(StringBuilder, byte[], int, int)}, of all of {@code octets}. */
@@ -427,9 +425,13 @@ public final class BytesFormat {
         return option(minLength);
     }
 
-    /** The most octets admitted: 16,777,216 unless it is set, and empty where {@link #length()} is set and it is not. */
+    /**
+     * The most octets admitted, as the builder was given it: empty where it was not set. A format with neither it nor
+     * {@link #length()} set admits 16,777,216 at most all the same, the default bound, which a refusal is handed as
+     * {@code MAX_LENGTH}'s figure.
+     */
     public OptionalLong maxLength() {
-        return option(maxLength);
+        return option(givenMaxLength);
     }
 
     /** Whether a base64 or base64url text's last quantum may be short of its padding: false unless it is set. */
@@ -576,15 +578,15 @@ public final class BytesFormat {
         int count = counted(text, from, to);
         Constraint broken = count < 0 ? null : judge(count);
         if (broken != null) {
-            throw mode == READ ? readRefusal.constraint(text, from, to, broken, count, bound(broken))
-                    : writeRefusal.constraint(text, broken, count, bound(broken));
+            throw mode == READ ? readRefusal.length(text, from, to, this, broken, count, bound(broken))
+                    : writeRefusal.length(text, this, broken, count, bound(broken));
         }
         long scanned = Rfc4648.refusal(encoding, text, from, to, allowMissingPadding);
         if (scanned != Rfc4648.ADMITTED) {
             Reason reason = Rfc4648.reason(scanned);
             int index = Rfc4648.index(scanned);
-            throw mode == READ ? readRefusal.syntax(text, from, to, encoding, reason, index)
-                    : writeRefusal.syntax(text, encoding, reason, index);
+            throw mode == READ ? readRefusal.syntax(text, from, to, this, reason, index)
+                    : writeRefusal.syntax(text, this, reason, index);
         }
         // Only the JDK can refuse a text this scan admits: the scanner and the length read it as this scan does.
         if (value == null) {
@@ -617,7 +619,7 @@ public final class BytesFormat {
         int count = to - from;
         Constraint broken = judge(count);
         if (broken != null) {
-            throw writeRefusal.constraint(octets, from, to, broken, count, bound(broken));
+            throw writeRefusal.length(octets, from, to, this, broken, count, bound(broken));
         }
     }
 

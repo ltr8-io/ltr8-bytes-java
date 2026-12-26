@@ -71,8 +71,7 @@ A refusal is a `BytesSyntaxException` with a reason and an index into the caller
 | `PADDING` | padding that cannot end the text: in base64, misplaced within its quantum; in base32, a run of a length §6 has no quantum for | the quantum's first `=`; in base32 the run's first `=` |
 | `TRAILING` | a character after the padding, in base64 and base64url | the first character after it |
 
-`DECODER` is a member of the enum that no read gives: it is kept so that a caller's switch that names it still
-compiles. A minor version may add a reason; a caller that matches every reason keeps a default arm. A new kind of
+A minor version may add a reason; a caller that matches every reason keeps a default arm. A new kind of
 refusal, a new subclass of `BytesParserException`, is a change a caller sees: it breaks a switch over that base with no
 `default`.
 
@@ -144,7 +143,8 @@ int written = sha256.write(buffer, offset, digest, 0, 32);   // into the caller'
 
 A write appends the text that the same format's read gives back as the same octets, and refuses where that read would
 refuse its text: octets whose number an option refuses, the 16 MiB bound among them, and a `String` the read refuses.
-A refused write appends nothing. `violation(octets)` says what a write of them would be refused for. A write chooses
+A refused write appends nothing. `isWritable(octets)` says whether a write of them would write them, calling no
+refusal and allocating nothing; of a `String`, `isValid(text)` says it. A write chooses
 one spelling where a read admits several: it pads always, under `allowMissingPadding` too, writes base32 in upper case
 and base16 in lower case, writes the bits after the last octet as zero, and breaks no line. `readString` and the write
 of a `String` keep the spelling the text was given in. A write answers no `String`: a caller that wants one appends to
@@ -208,7 +208,7 @@ A text of more than 128 MiB of octets is a stream's, and no format here reads or
 **It is told from a malformed text by its type.** A text too long is refused with a `BytesConstraintException` whose
 `constraint()` is `MAX_LENGTH`, whatever else is wrong with it, and a text not of the encoding with a
 `BytesSyntaxException`. The `tryRead` forms and `isValid` answer the same for both. A caller that must tell them apart
-uses a read that throws, or a format built with a `ReadRefusal` of its own, whose `constraint` is called for the one
+uses a read that throws, or a format built with a `ReadRefusal` of its own, whose `length` is called for the one
 and `syntax` for the other.
 
 Both are a `BytesParserException`, a sealed class that permits these two alone, so one `catch` takes either, and a switch
@@ -249,16 +249,33 @@ code points than the options admit, m of them, so the count reads at most 4m oct
 
 A refused read throws what the format's `ReadRefusal` answers, and a refused write what its `WriteRefusal` answers.
 Each is given on the builder, `readRefusal` and `writeRefusal`, and answers the exception to throw, never a value: the
-library's own exceptions, `ReadRefusal.throwing()` and `WriteRefusal.throwing()`, until another is given. A read's
-refusal is handed the text and its range, and the encoding, reason and index (`syntax`), or the constraint, count and
-bound (`constraint`). A write's is handed what the write was asked to write, so that a caller that binds a write as a
-handle `(StringBuilder, byte[])void` can word its message from the value: of a write of octets, to a `StringBuilder`
-or into the caller's array, the array and the range `(octets, from, to)` with the constraint, the count and the
-bound; of a write of a `String`, the text, with the encoding, reason and index (`syntax`) or the constraint, count and
-bound. It has three methods, one for each refusal of each thing a write takes. The array is the caller's own, handed
-over with no copy, and a refusal must not keep it or change it. The library's own exceptions hold nothing of what
-they are handed. Neither interface has a default, since every format has a bound. The `tryRead` forms, `isValid`
-and `violation` call neither, and make no exception.
+library's own exceptions, `ReadRefusal.throwing()` and `WriteRefusal.throwing()`, until another is given. Each method
+is handed what was read or written, then the `BytesFormat` that refused, from which a caller reads its encoding and
+options back, then why. Every option but the encoding is a bound on the number of octets, so a refusal of that
+number is `length`, handed the constraint that names the bound, the count and the bound, both `long`; a text not of
+the encoding is `syntax`, handed the reason and the index, which is into the text as it was given, counted from its
+start and not from the range.
+
+```java
+RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format, Reason reason, int index);
+RuntimeException length(CharSequence text, int from, int to, BytesFormat format, Constraint constraint, long count,
+        long bound);                                                     // ReadRefusal
+RuntimeException syntax(CharSequence text, BytesFormat format, Reason reason, int index);
+RuntimeException length(CharSequence text, BytesFormat format, Constraint constraint, long count, long bound);
+RuntimeException length(byte[] octets, int from, int to, BytesFormat format, Constraint constraint, long count,
+        long bound);                                                     // WriteRefusal
+```
+
+A write's refusal is handed what the write was asked to write, so that a caller that binds a write as a handle
+`(StringBuilder, byte[])void` can word its message from the value: the text of a write of a `String`, and the array
+and the range of a write of octets, to a `StringBuilder` or into the caller's array. The array is the caller's own,
+handed over with no copy, and a refusal must not keep it or change it. The library's own exceptions hold nothing of
+what they are handed. Neither interface has a default, since every format has a bound. The `tryRead` forms,
+`isValid` and `isWritable` call neither, and make no exception.
+
+An accessor answers what the builder was given, and is empty where an option was not set. A format with neither
+`maxLength` nor `length` set has the default bound of 16,777,216 octets all the same, and a refusal is handed it as
+`MAX_LENGTH`'s figure, but its `maxLength()` is empty.
 
 `readValue` takes a `BytesValue`, which makes the value of the octets a read admits, at the read: the value is the one
 thing that varies between reads of one format, and the format describes what is valid and how it is refused. It is
@@ -275,15 +292,15 @@ final class Why { Enum<?> code; long at; }                   // the caller's, ke
 static final RuntimeException REFUSED = new RuntimeException("refused", null, false, false) {};
 Why why = new Why();
 BytesFormat digests = BytesFormat.builder().length(32).readRefusal(new ReadRefusal() {
-    public RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason,
+    public RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format, Reason reason,
             int index) {                                     // not of the encoding
         why.code = reason;
         why.at = index;
         return REFUSED;
     }
 
-    public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int count,
-            long bound) {                                    // a number of octets the options refuse
+    public RuntimeException length(CharSequence text, int from, int to, BytesFormat format, Constraint constraint,
+            long count, long bound) {                        // a number of octets the options refuse
         why.code = constraint;
         why.at = bound;
         return REFUSED;
@@ -357,7 +374,7 @@ reads in place. Each is measured.
 | the same, of a range or of octets | `String` | 0 beyond the `String` of the range | | |
 | a `length(16)` format, `readBytes` of 32 octets | | | 5,032 | 0 with a held refusal |
 | the same format, `tryReadBytes` and `isValid` | | | | 0: the count is refused before anything is copied or made |
-| the same format, `violation` | `Optional<Constraint>` | | | 0: one `Optional` held for each constraint |
+| the same format, `isWritable` | `boolean` | 0 | | 0 |
 | `write(StringBuilder, octets)` | | at most 152 for base64 and base64url (88 on JDK 27), 192 for base32, 104 for base16: the text built, before it is appended to a builder with room | 0 with a held refusal | |
 | `write(StringBuilder, String)` | | 0, appended to a builder with room | 0 with a held refusal | |
 | `count`, of characters or of octets | `int` | 0 | | |
@@ -508,7 +525,13 @@ The format replaces the parser, and removes the methods it duplicates. Each remo
 | `BytesParser.parse(text)`, `parse(text, from, to)`, `parse(byte[], from, to)` | `readBytes`, or `readValue` with the value function |
 | `BytesParser.tryParse` ×3 | `tryReadBytes`, or `tryReadValue` |
 | `BytesParser.parse(text, from, to, destination, offset)`, and of octets | `read(destination, offset, text, from, to)`, which answers the end |
-| `BytesParser.isValid`, `count`, `violation`, `encoding`, `length`, `minLength`, `maxLength`, `allowMissingPadding` | the same, on a format |
+| `BytesParser.isValid`, `count`, `encoding`, `length`, `minLength`, `allowMissingPadding` | the same, on a format |
+| `BytesParser.maxLength()`, 16,777,216 where it was not set | `maxLength()`, empty where it was not set; the default bound holds all the same |
+| `BytesParser.violation(octets)` | `isWritable(octets)`, and `isWritable(octets, from, to)`; the constraint is what a write's refusal is handed |
+| `BytesRefusal.constraint(text, from, to, constraint, int count, long bound)` | `ReadRefusal.length(text, from, to, format, constraint, long count, long bound)` |
+| `BytesRefusal.syntax(text, from, to, encoding, reason, index)` | `ReadRefusal.syntax(text, from, to, format, reason, index)`; the encoding is `format.encoding()` |
+| `BytesConstraintException.count()`, an `int` | `count()`, a `long` |
+| `BytesSyntaxException.Reason.DECODER`, which no read gave | removed |
 | `BytesParser.Builder.reading(value, refusal)` | `readRefusal(refusal)` on the builder, and the value given at `readValue` |
 | `BytesRefusal`, `BytesRefusal.of`, `SyntaxFunction`, `ConstraintFunction` | `ReadRefusal`, which answers an exception; it has no `decoder` |
 | `BytesRefusal.throwing()` | `ReadRefusal.throwing()` |

@@ -222,22 +222,23 @@ final class FormatReads {
         String what;
 
         @Override
-        public RuntimeException syntax(CharSequence text, BytesEncoding encoding, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, BytesFormat format, Reason reason, int index) {
             value = text;
             what = "syntax " + reason + " " + index;
             return Readings.ANSWERED;
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, Constraint constraint, int count, long bound) {
+        public RuntimeException length(CharSequence text, BytesFormat format, Constraint constraint, long count,
+                long bound) {
             value = text;
             what = "constraint " + constraint + " " + count;
             return Readings.ANSWERED;
         }
 
         @Override
-        public RuntimeException constraint(byte[] octets, int from, int to, Constraint constraint, int count,
-                long bound) {
+        public RuntimeException length(byte[] octets, int from, int to, BytesFormat format, Constraint constraint,
+                long count, long bound) {
             value = octets;
             this.from = from;
             this.to = to;
@@ -292,14 +293,14 @@ final class FormatReads {
             List<String> differences) {
         ReadRefusal refusal = new ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason,
+            public RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format, Reason reason,
                     int index) {
                 return new Recorded(reason + (index < 0 ? "" : " at " + characters.applyAsInt(index)));
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int count,
-                    long bound) {
+            public RuntimeException length(CharSequence text, int from, int to, BytesFormat format, Constraint constraint,
+                    long count, long bound) {
                 return new Recorded("the constraint " + constraint.name());
             }
         };
@@ -357,14 +358,15 @@ final class FormatReads {
     private static void holds(Case c, BytesFormat format, Optional<byte[]> held, List<String> differences) {
         if (c.accepted() != null) {
             byte[] read = HexFormat.of().parseHex((String) c.accepted());
-            if (format.violation(read).isPresent()) {
-                differences.add("format.violation answered " + format.violation(read).get());
+            if (!format.isWritable(read)) {
+                differences.add("format.isWritable refused octets the case accepts, for " + Formats.refusedFor(format,
+                        read));
             }
             written(format, read, c.written(), differences);
         } else if (c.refused().constraint() != null) {
-            Optional<Constraint> broken = held.flatMap(format::violation);
+            Optional<Constraint> broken = held.flatMap(o -> Formats.refusedFor(format, o));
             if (held.isPresent() && broken.map(b -> !HubVectorsTest.names(b, c.refused().constraint())).orElse(true)) {
-                differences.add(HubSuite.differs("format.violation", c.refused().constraint(), broken));
+                differences.add(HubSuite.differs("format.isWritable", c.refused().constraint(), broken));
             }
             if (held.isPresent()) {
                 StringBuilder sink = new StringBuilder();

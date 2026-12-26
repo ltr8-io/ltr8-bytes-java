@@ -52,7 +52,7 @@ class BytesParseAllocationTest {
     private static BytesFormat validating(BytesFormat format, Why why) {
         return Readings.refusing(format, new ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason,
+            public RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format, Reason reason,
                     int index) {
                 why.code = reason;
                 why.at = index;
@@ -60,8 +60,8 @@ class BytesParseAllocationTest {
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int count,
-                    long bound) {
+            public RuntimeException length(CharSequence text, int from, int to, BytesFormat format, Constraint constraint,
+                    long count, long bound) {
                 why.code = constraint;
                 why.at = bound;
                 return HELD;
@@ -142,7 +142,7 @@ class BytesParseAllocationTest {
                 () -> sink = sixteen.readBytes(text), 5_032);
         ledger.none("length(16) format, tryReadBytes refused", () -> sink = sixteen.tryReadBytes(text));
         ledger.none("length(16) format, isValid refused", () -> sink = sixteen.isValid(text));
-        ledger.none("length(16) format, violation", () -> sink = sixteen.violation(OCTETS));
+        ledger.none("length(16) format, isWritable", () -> sink = sixteen.isWritable(OCTETS));
 
         // Into the caller's array: the text is counted, then read into it, by the parser with no reading, whose value
         // is that array, and by a validating parser, which answers a held Boolean and allocates nothing of its own.

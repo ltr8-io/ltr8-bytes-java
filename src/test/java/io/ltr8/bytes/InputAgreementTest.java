@@ -23,7 +23,7 @@ import org.junit.jupiter.params.provider.EnumSource;
  * whole and as a range of a larger buffer, with no option set and with options: the octets, or the refusal's type,
  * reason, index, constraint and count, and its message where the text is the same held either way, as ASCII is.
  * Where {@link JdkBase64} decodes a kind of text and refuses it, the refusal is the one a {@code CharBuffer}, which is
- * always scanned, gives: {@link Reason#DECODER} is given by none. Base64 and base64url are asked of a parser that
+ * always scanned, gives. Base64 and base64url are asked of a parser that
  * allows missing padding too, of texts with their padding left off. A refusal of the caller's that records what it is
  * handed is handed what the exception carries.
  */
@@ -38,21 +38,21 @@ class InputAgreementTest {
         String call;
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason,
+        public RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format, Reason reason,
                 int index) {
-            call = "syntax " + encoding + " " + reason + " " + index + " " + text.subSequence(from, to);
+            call = "syntax " + format.encoding() + " " + reason + " " + index + " " + text.subSequence(from, to);
             return Readings.ANSWERED;
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int count,
-                long bound) {
+        public RuntimeException length(CharSequence text, int from, int to, BytesFormat format, Constraint constraint,
+                long count, long bound) {
             call = "constraint " + constraint + " " + count + " " + bound + " " + text.subSequence(from, to);
             return Readings.ANSWERED;
         }
     }
 
-    private record Outcome(String octets, Class<?> type, Reason reason, int index, Constraint constraint, int count,
+    private record Outcome(String octets, Class<?> type, Reason reason, int index, Constraint constraint, long count,
             String message) {
 
         Outcome shifted(int by) {
@@ -86,7 +86,6 @@ class InputAgreementTest {
     private static void assertAgree(BytesFormat parser, String text) {
         BytesEncoding encoding = parser.encoding();
         Outcome scanned = outcome(() -> parser.readBytes(CharBuffer.wrap(text)));
-        assertTrue(scanned.reason != Reason.DECODER, text);
         Outcome asString = outcome(() -> parser.readBytes(text));
         assertEquals(scanned, asString, text);
         boolean admitted = scanned.type == null;
@@ -190,7 +189,7 @@ class InputAgreementTest {
         if (expected.type == BytesConstraintException.class) {
             long bound = switch (expected.constraint) {
                 case MIN_LENGTH -> parser.minLength().orElseThrow();
-                case MAX_LENGTH -> parser.maxLength().orElseThrow();
+                case MAX_LENGTH -> parser.maxLength().orElse(16_777_216);
                 case LENGTH -> parser.length().orElseThrow();
             };
             return "constraint " + expected.constraint + " " + expected.count + " " + bound + " " + text;

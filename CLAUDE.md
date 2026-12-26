@@ -200,7 +200,7 @@ Each is easy to break silently; the test that holds it is named.
   changed after `build()` without changing it (`FormatSurfaceTest`,
   `CallerFunctionsTest.aFormatIsNotChangedByItsBuilderAfterward`, `CallerFunctionsTest.aFormatIsImmutableByConstruction`).
 - **A `tryRead` form makes its value with the value function it is given and never calls a refusal**, which throws, and
-  `isValid` and `violation` call none; a value of null is empty to `tryReadValue` and null to `readValue`
+  `isValid` and `isWritable` call none; a value of null is empty to `tryReadValue` and null to `readValue`
   (`CallerFunctionsTest.tryReadValueMakesItsValueAndNeverCallsTheRefusal`, `isValidCallsNoRefusal`,
   `aValueOfNullIsNullToReadValueAndEmptyToTryReadValue`, `HubVectorsTest`). Its refusal is told by identity, the
   sentinel `REFUSED`, so that a refusal makes no view of octets (`BytesParseAllocationTest`) and a text past the bound
@@ -213,12 +213,12 @@ Each is easy to break silently; the test that holds it is named.
   `MissingPaddingTest.everyShortTextReadsAsItsLastQuantumPadded`).
 - **A refusal's reason and index are the scanner's, whatever holds the text, and only a caller who asks for them pays
   for a second read.** The JDK names neither, so a text it refuses is read again by `Rfc4648.refusal`, from
-  `BytesFormat.judged`, where the read is not a quiet one; `isValid` uses no JDK. `DECODER` is given by no read, and is
-  kept so that a caller's code compiles. Where the scan admits a
-  text the JDK refused, which no JDK is known to do, the scan's verdict stands and the text is read by it, so nothing
-  but a typed refusal is thrown (`JdkPathTest.aTextTheScanAdmitsIsReadByItWhereTheJdkRefusesIt`). A text the JDK
-  accepts is read once (`ReasonTest.theJdksRefusalIsScannedForItsReasonAndIndex`,
-  `ReasonTest.theJdksRefusalCountsCodePointsForTheLength`, `ReasonTest.theLengthOfOctetsIsCountedInCodePoints`,
+  `BytesFormat.judged`, where the read is not a quiet one; `isValid` uses no JDK. No reason stands for the JDK's
+  refusal. Where the scan admits a text the JDK refused, which no JDK is known to do, the scan's verdict stands and the
+  text is read by it, so nothing but a typed refusal is thrown
+  (`JdkPathTest.aTextTheScanAdmitsIsReadByItWhereTheJdkRefusesIt`). A text the JDK accepts is read once
+  (`ReasonTest.theJdksRefusalIsScannedForItsReasonAndIndex`, `ReasonTest.theJdksRefusalCountsCodePointsForTheLength`,
+  `ReasonTest.theLengthOfOctetsIsCountedInCodePoints`,
   `MissingPaddingTest.theReasonAndTheIndexDoNotTurnOnWhatHoldsTheText`,
   `MissingPaddingTest.onlyAParseReadsARefusedTextAgain`, `BytesParseAllocationTest`).
 - **`allowMissingPadding` acts on the length alone**: in `Rfc4648.lengthRefuses`, in `Rfc4648.shortCount` and in the

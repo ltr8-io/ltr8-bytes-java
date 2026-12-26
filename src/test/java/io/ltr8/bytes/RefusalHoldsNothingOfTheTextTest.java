@@ -63,7 +63,7 @@ class RefusalHoldsNothingOfTheTextTest {
                 }
             }
         }
-        assertEquals(EnumSet.complementOf(EnumSet.of(Reason.DECODER)), reasons);
+        assertEquals(EnumSet.allOf(Reason.class), reasons);
         assertEquals(456, refusals);
     }
 

@@ -216,15 +216,15 @@ class MissingPaddingTest {
         String[] told = {null};
         BytesFormat recording = Readings.refusing(parser, new ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence sequence, int start, int end, BytesEncoding encoding,
+            public RuntimeException syntax(CharSequence sequence, int start, int end, BytesFormat format,
                     Reason reason, int index) {
                 told[0] = reason + " " + index;
                 return Readings.ANSWERED;
             }
 
             @Override
-            public RuntimeException constraint(CharSequence sequence, int start, int end, Constraint constraint,
-                    int count, long bound) {
+            public RuntimeException length(CharSequence sequence, int start, int end, BytesFormat format,
+                    Constraint constraint, long count, long bound) {
                 told[0] = constraint + " " + count;
                 return Readings.ANSWERED;
             }

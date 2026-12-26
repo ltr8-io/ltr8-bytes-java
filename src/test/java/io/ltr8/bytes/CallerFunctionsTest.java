@@ -45,14 +45,14 @@ class CallerFunctionsTest {
     /** A refusal a test asserts is never called. */
     private static final ReadRefusal NEVER = new ReadRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason,
+        public RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format, Reason reason,
                 int index) {
             throw new AssertionError("the refusal was called for " + reason);
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int count,
-                long bound) {
+        public RuntimeException length(CharSequence text, int from, int to, BytesFormat format, Constraint constraint,
+                long count, long bound) {
             throw new AssertionError("the refusal was called for " + constraint);
         }
     };
@@ -70,15 +70,15 @@ class CallerFunctionsTest {
         }
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason,
+        public RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format, Reason reason,
                 int index) {
-            handed.add(syntax.told(text, from, to, encoding, reason, index));
+            handed.add(syntax.told(text, from, to, format.encoding(), reason, index));
             return Readings.ANSWERED;
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int count,
-                long option) {
+        public RuntimeException length(CharSequence text, int from, int to, BytesFormat format, Constraint constraint,
+                long count, long option) {
             handed.add(bound.told(text, from, to, constraint, count, option));
             return Readings.ANSWERED;
         }
@@ -103,7 +103,7 @@ class CallerFunctionsTest {
 
     @FunctionalInterface
     private interface Bound {
-        String told(CharSequence text, int from, int to, Constraint constraint, int count, long bound);
+        String told(CharSequence text, int from, int to, Constraint constraint, long count, long bound);
     }
 
     /** What a read into the caller's array answers, or -1 where it is refused. */
@@ -172,14 +172,14 @@ class CallerFunctionsTest {
         IllegalStateException constraint = new IllegalStateException("constraint");
         BytesFormat answering = Readings.refusing(FOUR, new ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason,
+            public RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format, Reason reason,
                     int index) {
                 return syntax;
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Constraint broken, int count,
-                    long bound) {
+            public RuntimeException length(CharSequence text, int from, int to, BytesFormat format, Constraint broken,
+                    long count, long bound) {
                 return constraint;
             }
         });
@@ -594,8 +594,8 @@ class CallerFunctionsTest {
     void theThrowingRefusalIsOneInstance() {
         assertSame(ReadRefusal.throwing(), ReadRefusal.throwing());
         assertSame(WriteRefusal.throwing(), WriteRefusal.throwing());
-        RuntimeException refused = ReadRefusal.throwing().syntax("<zz>", 1, 3, BytesEncoding.BASE16, Reason.CHARACTER,
-                1);
+        RuntimeException refused = ReadRefusal.throwing().syntax("<zz>", 1, 3, Formats.of(BytesEncoding.BASE16),
+                Reason.CHARACTER, 1);
         assertEquals(assertThrows(BytesSyntaxException.class, () -> Formats.of(BytesEncoding.BASE16).readBytes("<zz>",
                 1, 3)).getMessage(), refused.getMessage());
     }

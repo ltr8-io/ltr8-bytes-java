@@ -68,7 +68,7 @@ class BytesParserExceptionTest {
     }
 
     /** The exception carries the figures its refusal function is given, so that neither is read from the message. */
-    private static void assertBound(BytesFormat.Builder builder, String text, Constraint constraint, int count,
+    private static void assertBound(BytesFormat.Builder builder, String text, Constraint constraint, long count,
             long bound) {
         BytesParserException refused = assertThrows(BytesParserException.class, () -> builder.build().readBytes(text));
         BytesConstraintException e = assertInstanceOf(BytesConstraintException.class, refused);
@@ -76,15 +76,15 @@ class BytesParserExceptionTest {
         List<Object> handed = new java.util.ArrayList<>();
         ReadRefusal figures = new ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence sequence, int from, int to, BytesEncoding encoding,
+            public RuntimeException syntax(CharSequence sequence, int from, int to, BytesFormat format,
                     BytesSyntaxException.Reason reason, int index) {
                 handed.add(reason);
                 return Readings.ANSWERED;
             }
 
             @Override
-            public RuntimeException constraint(CharSequence sequence, int from, int to, Constraint broken,
-                    int counted, long option) {
+            public RuntimeException length(CharSequence sequence, int from, int to, BytesFormat format,
+                    Constraint broken, long counted, long option) {
                 handed.addAll(List.of(broken, counted, option));
                 return Readings.ANSWERED;
             }

@@ -146,20 +146,21 @@ class TsonTieTest {
      */
     static final WriteRefusal WORDED = new WriteRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, BytesEncoding encoding, Reason reason, int index) {
-            return new FieldRefused("a text of " + text.length() + " characters is not " + encoding + ": " + reason
+        public RuntimeException syntax(CharSequence text, BytesFormat format, Reason reason, int index) {
+            return new FieldRefused("a text of " + text.length() + " characters is not " + format.encoding() + ": " + reason
                     + " at " + index);
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, Constraint constraint, int count, long bound) {
+        public RuntimeException length(CharSequence text, BytesFormat format, Constraint constraint, long count,
+                long bound) {
             return new FieldRefused("a text of " + text.length() + " characters holds " + count + " octets, and "
                     + constraint + " is " + bound);
         }
 
         @Override
-        public RuntimeException constraint(byte[] octets, int from, int to, Constraint constraint, int count,
-                long bound) {
+        public RuntimeException length(byte[] octets, int from, int to, BytesFormat format, Constraint constraint,
+                long count, long bound) {
             return new FieldRefused("the value holds " + (to - from) + " octets, of an array of " + octets.length
                     + ", and " + constraint + " is " + bound);
         }

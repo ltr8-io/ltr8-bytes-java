@@ -58,14 +58,7 @@ public final class BytesSyntaxException extends BytesParserException {
          * A character after the padding that ends a quantum, in base64 and base64url: the padding must end the text.
          * The index is the first character after it.
          */
-        TRAILING,
-
-        /**
-         * Given by no read of this library. A text that {@link java.util.Base64} refuses is read again by the library
-         * for one of the other four reasons and its index. The constant is kept so that a caller's switch over the
-         * reasons that names it still compiles; its index is -1.
-         */
-        DECODER
+        TRAILING
     }
 
     private final Reason reason;
@@ -96,7 +89,6 @@ public final class BytesSyntaxException extends BytesParserException {
             case PADDING -> "padding that cannot end " + encoding.label + " at index " + index;
             case TRAILING -> "expected the end of the " + encoding.label + " after its padding, found more at index "
                     + index;
-            case DECODER -> "expected " + encoding.label + ", which java.util.Base64 refuses";
         };
     }
 }

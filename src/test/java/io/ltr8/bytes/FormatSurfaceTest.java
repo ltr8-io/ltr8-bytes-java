@@ -35,7 +35,7 @@ class FormatSurfaceTest {
                 "tryRead(byte[],int,byte[],int,int)",
                 "isValid(CharSequence)", "isValid(CharSequence,int,int)", "isValid(byte[],int,int)",
                 "count(CharSequence,int,int)", "count(byte[],int,int)",
-                "violation(byte[])", "violation(byte[],int,int)",
+                "isWritable(byte[])", "isWritable(byte[],int,int)",
                 "write(StringBuilder,byte[])", "write(StringBuilder,byte[],int,int)", "write(StringBuilder,String)",
                 "write(byte[],int,byte[],int,int)",
                 "encoding()", "length()", "minLength()", "maxLength()", "allowMissingPadding()"),
@@ -48,12 +48,13 @@ class FormatSurfaceTest {
     /** A refusal answers the exception to throw, and has no default: one would throw for a text past the bound. */
     @Test
     void eachRefusalAnswersAnExceptionAndRequiresEveryMethod() {
-        assertEquals(Set.of("syntax(CharSequence,int,int,BytesEncoding,Reason,int)",
-                "constraint(CharSequence,int,int,Constraint,int,long)", "throwing()"),
+        assertEquals(Set.of("syntax(CharSequence,int,int,BytesFormat,Reason,int)",
+                "length(CharSequence,int,int,BytesFormat,Constraint,long,long)", "throwing()"),
                 PublicSurfaceTest.publicMembers(ReadRefusal.class));
-        assertEquals(Set.of("syntax(CharSequence,BytesEncoding,Reason,int)",
-                "constraint(CharSequence,Constraint,int,long)", "constraint(byte[],int,int,Constraint,int,long)",
-                "throwing()"), PublicSurfaceTest.publicMembers(WriteRefusal.class));
+        assertEquals(Set.of("syntax(CharSequence,BytesFormat,Reason,int)",
+                "length(CharSequence,BytesFormat,Constraint,long,long)",
+                "length(byte[],int,int,BytesFormat,Constraint,long,long)", "throwing()"),
+                PublicSurfaceTest.publicMembers(WriteRefusal.class));
         for (Class<?> refusal : List.of(ReadRefusal.class, WriteRefusal.class)) {
             assertFalse(refusal.isAnnotationPresent(FunctionalInterface.class), refusal::toString);
             for (Method method : refusal.getMethods()) {
@@ -62,6 +63,36 @@ class FormatSurfaceTest {
                     assertEquals(RuntimeException.class, method.getReturnType(), method::toString);
                 }
             }
+        }
+    }
+
+    /**
+     * One read and one write of each host type in the plain shapes a caller binds by signature:
+     * {@code (CharSequence)T}, {@code (CharSequence,int,int)T} and {@code (StringBuilder,T)void}, and no second method
+     * of any of those shapes for one type.
+     */
+    @Test
+    void eachHostTypeHasOneReadAndOneWriteInThePlainShapes() {
+        for (Class<?> type : List.of(byte[].class, String.class)) {
+            List<Method> whole = new java.util.ArrayList<>();
+            List<Method> ranged = new java.util.ArrayList<>();
+            List<Method> written = new java.util.ArrayList<>();
+            for (Method method : BytesFormat.class.getMethods()) {
+                List<Class<?>> parameters = Arrays.asList(method.getParameterTypes());
+                if (method.getReturnType() == type && parameters.equals(List.of(CharSequence.class))) {
+                    whole.add(method);
+                }
+                if (method.getReturnType() == type
+                        && parameters.equals(List.of(CharSequence.class, int.class, int.class))) {
+                    ranged.add(method);
+                }
+                if (method.getReturnType() == void.class && parameters.equals(List.of(StringBuilder.class, type))) {
+                    written.add(method);
+                }
+            }
+            assertEquals(1, whole.size(), () -> type + " (CharSequence): " + whole);
+            assertEquals(1, ranged.size(), () -> type + " (CharSequence,int,int): " + ranged);
+            assertEquals(1, written.size(), () -> type + " (StringBuilder,T): " + written);
         }
     }
 

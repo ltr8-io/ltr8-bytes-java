@@ -332,15 +332,15 @@ class ReasonTest {
         int[] answered = {0};
         return new SyntaxOnly(Formats.builder(encoding).readRefusal(new ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding refusing, Reason reason,
+            public RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format, Reason reason,
                     int index) {
-                answered[0] = syntax.answer(text, from, to, refusing, reason, index);
+                answered[0] = syntax.answer(text, from, to, format.encoding(), reason, index);
                 return Readings.ANSWERED;
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, BytesConstraintException.Constraint
-                    constraint, int count, long bound) {
+            public RuntimeException length(CharSequence text, int from, int to, BytesFormat format,
+                    BytesConstraintException.Constraint constraint, long count, long bound) {
                 throw new AssertionError(constraint);
             }
         }).build(), answered);

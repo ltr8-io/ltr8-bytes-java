@@ -11,32 +11,33 @@ final class ThrowingRefusals {
 
     static final ReadRefusal READ = new ReadRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason,
+        public RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format, Reason reason,
                 int index) {
-            return new BytesSyntaxException(encoding, reason, index, text, from, to);
+            return new BytesSyntaxException(format.encoding(), reason, index, text, from, to);
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int count,
-                long bound) {
+        public RuntimeException length(CharSequence text, int from, int to, BytesFormat format, Constraint constraint,
+                long count, long bound) {
             return new BytesConstraintException(constraint, count, bound);
         }
     };
 
     static final WriteRefusal WRITE = new WriteRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, BytesEncoding encoding, Reason reason, int index) {
-            return new BytesSyntaxException(encoding, reason, index, text, 0, text.length());
+        public RuntimeException syntax(CharSequence text, BytesFormat format, Reason reason, int index) {
+            return new BytesSyntaxException(format.encoding(), reason, index, text, 0, text.length());
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, Constraint constraint, int count, long bound) {
+        public RuntimeException length(CharSequence text, BytesFormat format, Constraint constraint, long count,
+                long bound) {
             return new BytesConstraintException(constraint, count, bound);
         }
 
         @Override
-        public RuntimeException constraint(byte[] octets, int from, int to, Constraint constraint, int count,
-                long bound) {
+        public RuntimeException length(byte[] octets, int from, int to, BytesFormat format, Constraint constraint,
+                long count, long bound) {
             return new BytesConstraintException(constraint, count, bound);
         }
     };

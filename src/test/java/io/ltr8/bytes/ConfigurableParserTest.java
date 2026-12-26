@@ -30,7 +30,7 @@ class ConfigurableParserTest {
         assertSame(encoding, parser.encoding());
         assertEquals(OptionalLong.empty(), parser.length());
         assertEquals(OptionalLong.empty(), parser.minLength());
-        assertEquals(OptionalLong.of(16_777_216), parser.maxLength());
+        assertEquals(OptionalLong.empty(), parser.maxLength(), "the default bound is not a given option");
         Random random = new Random(encoding.ordinal());
         for (int n = 0; n < 2_000; n++) {
             String text = EquivalenceTest.randomText(random, encoding.quantum * random.nextInt(4),
@@ -87,7 +87,9 @@ class ConfigurableParserTest {
     @Test
     void theDefaultMaximumStandsUnlessItOrALengthIsSet() {
         int most = 16_777_216;
-        assertEquals(OptionalLong.of(most), Formats.builder(BytesEncoding.BASE16).minLength(most).build().maxLength());
+        BytesFormat least = Formats.builder(BytesEncoding.BASE16).minLength(most).build();
+        assertEquals(OptionalLong.empty(), least.maxLength(), "the default bound is not a given option");
+        assertEquals(Optional.of(Constraint.MAX_LENGTH), Formats.refusedFor(least, new byte[most + 1]));
         refusedNaming(Formats.builder(BytesEncoding.BASE16).minLength(most + 1),
                 "minLength 16777217 is above maxLength 16777216");
         assertEquals(OptionalLong.empty(), Formats.builder(BytesEncoding.BASE16).length(most + 1).build().maxLength());
@@ -185,14 +187,14 @@ class ConfigurableParserTest {
     }
 
     @Test
-    void violationJudgesAnArraysLength() {
+    void isWritableJudgesAnArraysLength() {
         BytesFormat all = Formats.builder(BytesEncoding.BASE64).minLength(2).maxLength(4).length(3).build();
-        assertEquals(Optional.of(Constraint.MIN_LENGTH), all.violation(new byte[1]));
-        assertEquals(Optional.of(Constraint.LENGTH), all.violation(new byte[2]));
-        assertEquals(Optional.empty(), all.violation(new byte[3]));
-        assertEquals(Optional.of(Constraint.MAX_LENGTH), all.violation(new byte[5]));
-        assertEquals(Optional.empty(), Formats.of(BytesEncoding.BASE16).violation(new byte[0]));
-        assertEquals("octets", assertThrows(NullPointerException.class, () -> all.violation(null)).getMessage());
+        assertEquals(Optional.of(Constraint.MIN_LENGTH), Formats.refusedFor(all, new byte[1]));
+        assertEquals(Optional.of(Constraint.LENGTH), Formats.refusedFor(all, new byte[2]));
+        assertEquals(Optional.empty(), Formats.refusedFor(all, new byte[3]));
+        assertEquals(Optional.of(Constraint.MAX_LENGTH), Formats.refusedFor(all, new byte[5]));
+        assertEquals(Optional.empty(), Formats.refusedFor(Formats.of(BytesEncoding.BASE16), new byte[0]));
+        assertEquals("octets", assertThrows(NullPointerException.class, () -> all.isWritable(null)).getMessage());
     }
 
     /** {@code tryReadBytes} and {@code isValid} agree with {@code readBytes} everywhere. */
@@ -228,7 +230,7 @@ class ConfigurableParserTest {
                 assertEquals(parsed != null, tried.isPresent(), text);
                 if (parsed != null) {
                     assertArrayEquals(parsed, tried.get(), text);
-                    assertEquals(Optional.empty(), parser.violation(parsed));
+                    assertEquals(Optional.empty(), Formats.refusedFor(parser, parsed));
                 }
             }
         }
@@ -275,7 +277,7 @@ class ConfigurableParserTest {
         assertEquals(count, refused.count(), text);
         assertFalse(parser.isValid(text), text);
         assertTrue(parser.tryReadBytes(text).isEmpty(), text);
-        assertEquals(Optional.of(expected), parser.violation(new byte[count]), text);
+        assertEquals(Optional.of(expected), Formats.refusedFor(parser, new byte[count]), text);
     }
 
     private static Class<? extends IllegalArgumentException> refusal(boolean byAnOption) {

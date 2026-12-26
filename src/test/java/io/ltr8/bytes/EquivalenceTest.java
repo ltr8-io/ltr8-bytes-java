@@ -199,7 +199,6 @@ class EquivalenceTest {
             outcome = HexFormat.of().formatHex(Formats.of(encoding).readBytes(text));
         } catch (BytesSyntaxException e) {
             // The scanner gives the reason and index the words are rebuilt from, whatever refused the text first.
-            assertNotEquals(BytesSyntaxException.Reason.DECODER, e.reason());
             outcome = "refused: " + LegacyBytesCodec.words(encoding, e, text);
         }
         boolean refused = outcome.startsWith("refused: ");

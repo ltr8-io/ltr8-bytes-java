@@ -11,9 +11,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.bytes.BytesConstraintException.Constraint;
 import io.ltr8.bytes.BytesSyntaxException.Reason;
+import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
@@ -70,7 +72,7 @@ class FormatTest {
                     StringBuilder again = new StringBuilder();
                     format.write(again, text);
                     assertEquals(text, again.toString(), "a String is written as given");
-                    assertEquals(Optional.empty(), format.violation(octets));
+                    assertEquals(Optional.empty(), Formats.refusedFor(format, octets));
                 }
             }
         }
@@ -133,7 +135,7 @@ class FormatTest {
         assertEquals(BytesEncoding.BASE64, standard.encoding());
         assertEquals(OptionalLong.empty(), standard.length());
         assertEquals(OptionalLong.empty(), standard.minLength());
-        assertEquals(OptionalLong.of(16_777_216), standard.maxLength());
+        assertEquals(OptionalLong.empty(), standard.maxLength());
         assertFalse(standard.allowMissingPadding());
         assertArrayEquals(new byte[] {0x4D, 0x61, 0x6E}, standard.readBytes("TWFu"));
         BytesSyntaxException refused = assertThrows(BytesSyntaxException.class, () -> standard.readBytes("TW$u"));
@@ -152,9 +154,9 @@ class FormatTest {
         assertEquals(5, refused.count());
         assertEquals(4, refused.bound());
         assertEquals("x", sink.toString(), "a refused write appends nothing");
-        assertEquals(Optional.of(Constraint.LENGTH), four.violation(new byte[5]));
-        assertEquals(Optional.of(Constraint.LENGTH), four.violation(new byte[9], 2, 9));
-        assertEquals(Optional.empty(), four.violation(new byte[9], 2, 6));
+        assertEquals(Optional.of(Constraint.LENGTH), Formats.refusedFor(four, new byte[5]));
+        assertEquals(Optional.of(Constraint.LENGTH), Formats.refusedFor(four, new byte[9], 2, 9));
+        assertEquals(Optional.empty(), Formats.refusedFor(four, new byte[9], 2, 6));
         byte[] destination = new byte[20];
         Arrays.fill(destination, (byte) '.');
         assertThrows(BytesConstraintException.class, () -> four.write(destination, 0, new byte[3], 0, 3));
@@ -166,8 +168,8 @@ class FormatTest {
                 () -> BytesFormat.STANDARD.write(new StringBuilder(), big));
         assertEquals(Constraint.MAX_LENGTH, bound.constraint());
         assertEquals(16_777_216, bound.bound());
-        assertEquals(Optional.of(Constraint.MAX_LENGTH), BytesFormat.STANDARD.violation(big));
-        assertEquals(Optional.empty(), BytesFormat.builder().maxLength(16_777_217).build().violation(big));
+        assertEquals(Optional.of(Constraint.MAX_LENGTH), Formats.refusedFor(BytesFormat.STANDARD, big));
+        assertEquals(Optional.empty(), Formats.refusedFor(BytesFormat.builder().maxLength(16_777_217).build(), big));
         BytesFormat least = BytesFormat.builder().minLength(2).build();
         assertEquals(Constraint.MIN_LENGTH, assertThrows(BytesConstraintException.class,
                 () -> least.write(new StringBuilder(), new byte[1])).constraint());
@@ -211,37 +213,37 @@ class FormatTest {
         BytesFormat format = BytesFormat.builder().encoding(BytesEncoding.BASE16).maxLength(2)
                 .readRefusal(new ReadRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding encoding,
+                    public RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format,
                             Reason reason, int index) {
-                        handed.add(text.subSequence(from, to) + " " + encoding + " " + reason + " " + index);
+                        handed.add(text.subSequence(from, to) + " " + format.encoding() + " " + reason + " " + index);
                         return new Refused("syntax");
                     }
 
                     @Override
-                    public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint,
-                            int count, long bound) {
+                    public RuntimeException length(CharSequence text, int from, int to, BytesFormat format,
+                            Constraint constraint, long count, long bound) {
                         handed.add(text.subSequence(from, to) + " " + constraint + " " + count + " " + bound);
                         return new Refused("constraint");
                     }
                 })
                 .writeRefusal(new WriteRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, BytesEncoding encoding, Reason reason,
+                    public RuntimeException syntax(CharSequence text, BytesFormat format, Reason reason,
                             int index) {
                         handed.add("write " + text + " " + reason + " " + index);
                         return new Refused("write syntax");
                     }
 
                     @Override
-                    public RuntimeException constraint(CharSequence text, Constraint constraint, int count,
+                    public RuntimeException length(CharSequence text, BytesFormat format, Constraint constraint, long count,
                             long bound) {
                         handed.add("write " + text + " " + constraint + " " + count + " " + bound);
                         return new Refused("write constraint");
                     }
 
                     @Override
-                    public RuntimeException constraint(byte[] octets, int from, int to, Constraint constraint,
-                            int count, long bound) {
+                    public RuntimeException length(byte[] octets, int from, int to, BytesFormat format,
+                            Constraint constraint, long count, long bound) {
                         handed.add("write " + HexFormat.of().formatHex(octets, from, to) + " of " + octets.length + " "
                                 + constraint + " " + count + " " + bound);
                         return new Refused("write constraint");
@@ -271,14 +273,14 @@ class FormatTest {
     void noQuietReadCallsARefusal() {
         ReadRefusal never = new ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason,
+            public RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format, Reason reason,
                     int index) {
                 throw new AssertionError("the refusal was called for " + reason);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int count,
-                    long bound) {
+            public RuntimeException length(CharSequence text, int from, int to, BytesFormat format, Constraint constraint,
+                    long count, long bound) {
                 throw new AssertionError("the refusal was called for " + constraint);
             }
         };
@@ -383,6 +385,152 @@ class FormatTest {
         assertThrows(IndexOutOfBoundsException.class, () -> format.write(new StringBuilder(), new byte[4], 3, 5));
         assertThrows(IndexOutOfBoundsException.class, () -> format.write(new byte[3], 0, new byte[3], 0, 3));
         assertThrows(IndexOutOfBoundsException.class, () -> format.write(new byte[8], -1, new byte[3], 0, 3));
-        assertThrows(IndexOutOfBoundsException.class, () -> format.violation(new byte[4], 3, 5));
+        assertThrows(IndexOutOfBoundsException.class, () -> format.isWritable(new byte[4], 3, 5));
+    }
+
+    /**
+     * Every index a refusal is handed is into the text as it was given, counted from its start and not from the range:
+     * over characters and octets, scanned and by the JDK's decoder, in a read, a read into the caller's array and a
+     * write of a {@code String}.
+     */
+    @Test
+    void everyIndexIsIntoTheTextAsGiven() {
+        List<String> handed = new ArrayList<>();
+        ReadRefusal reading = new ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format, Reason reason,
+                    int index) {
+                handed.add(reason + " " + index);
+                return Readings.ANSWERED;
+            }
+
+            @Override
+            public RuntimeException length(CharSequence text, int from, int to, BytesFormat format,
+                    Constraint constraint, long count, long bound) {
+                throw new AssertionError(constraint);
+            }
+        };
+        WriteRefusal writing = new WriteRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, BytesFormat format, Reason reason, int index) {
+                handed.add(reason + " " + index);
+                return Readings.ANSWERED;
+            }
+
+            @Override
+            public RuntimeException length(CharSequence text, BytesFormat format, Constraint constraint, long count,
+                    long bound) {
+                throw new AssertionError(constraint);
+            }
+
+            @Override
+            public RuntimeException length(byte[] octets, int from, int to, BytesFormat format, Constraint constraint,
+                    long count, long bound) {
+                throw new AssertionError(constraint);
+            }
+        };
+        BytesFormat format = BytesFormat.builder().readRefusal(reading).writeRefusal(writing).build();
+        // A short text is scanned; one of 24 characters or more in a String is the JDK's, and of 64 octets or more.
+        for (String refused : List.of("TW$u", "A".repeat(60) + "TW$u", "A".repeat(96) + "TW$u")) {
+            int at = refused.indexOf('$');
+            String buffer = "xyz~" + refused + "!";
+            int from = 4;
+            int to = from + refused.length();
+            byte[] octets = buffer.getBytes(StandardCharsets.US_ASCII);
+            byte[] destination = new byte[refused.length()];
+            handed.clear();
+            for (Runnable read : List.<Runnable>of(
+                    () -> format.readBytes(buffer, from, to),
+                    () -> format.readBytes(new StringBuilder(buffer), from, to),
+                    () -> format.readBytes(CharBuffer.wrap(buffer), from, to),
+                    () -> format.readBytes(octets, from, to),
+                    () -> format.readString(buffer, from, to),
+                    () -> format.readValue(octets, from, to, (o, f, t) -> "never"),
+                    () -> format.read(destination, 0, buffer, from, to),
+                    () -> format.read(destination, 0, octets, from, to))) {
+                assertSame(Readings.ANSWERED, assertThrows(RuntimeException.class, read::run));
+            }
+            assertEquals(Collections.nCopies(8, "CHARACTER " + (from + at)), handed, refused);
+            handed.clear();
+            assertSame(Readings.ANSWERED, assertThrows(RuntimeException.class,
+                    () -> format.write(new StringBuilder(), refused)));
+            assertEquals(List.of("CHARACTER " + at), handed, "a write of a String is indexed from its start");
+        }
+    }
+
+    /** An accessor answers what the builder was given, and empty where it was given nothing. */
+    @Test
+    void anAccessorAnswersWhatTheBuilderWasGiven() {
+        assertEquals(OptionalLong.empty(), BytesFormat.STANDARD.maxLength());
+        assertEquals(OptionalLong.empty(), BytesFormat.STANDARD.minLength());
+        assertEquals(OptionalLong.empty(), BytesFormat.STANDARD.length());
+        assertEquals(OptionalLong.empty(), BytesFormat.builder().length(32).build().maxLength());
+        assertEquals(OptionalLong.of(32), BytesFormat.builder().length(32).build().length());
+        assertEquals(OptionalLong.of(64), BytesFormat.builder().maxLength(64).build().maxLength());
+        assertEquals(OptionalLong.of(16_777_216), BytesFormat.builder().maxLength(16_777_216).build().maxLength());
+        // The default bound holds where maxLength was not given, and a refusal is handed it as MAX_LENGTH's figure.
+        byte[] past = new byte[16_777_217];
+        assertFalse(BytesFormat.STANDARD.isWritable(past));
+        assertEquals(16_777_216L, assertThrows(BytesConstraintException.class,
+                () -> BytesFormat.STANDARD.write(new StringBuilder(), past)).bound());
+    }
+
+    /**
+     * The write rule: what a format reads, it writes, and the text written reads back to the same octets, of every
+     * spelling a read admits, generated over each encoding and option.
+     */
+    @Test
+    void whatAFormatReadsItWritesAndReadsBack() {
+        Random random = new Random(29);
+        int checked = 0;
+        for (BytesEncoding encoding : BytesEncoding.values()) {
+            List<BytesFormat> formats = new ArrayList<>(List.of(BytesFormat.builder().encoding(encoding).build(),
+                    BytesFormat.builder().encoding(encoding).minLength(3).maxLength(20).build(),
+                    BytesFormat.builder().encoding(encoding).length(7).build()));
+            if (encoding.quantum == 4) {
+                formats.add(BytesFormat.builder().encoding(encoding).allowMissingPadding(true).build());
+                formats.add(BytesFormat.builder().encoding(encoding).allowMissingPadding(true).length(7).build());
+            }
+            for (BytesFormat format : formats) {
+                for (int n = 0; n < 400; n++) {
+                    byte[] octets = new byte[random.nextInt(24)];
+                    random.nextBytes(octets);
+                    String text = spelled(encoding, Formats.text(encoding, octets), random);
+                    Optional<byte[]> read = format.tryReadBytes(text);
+                    if (read.isEmpty()) {
+                        continue;
+                    }
+                    assertTrue(format.isWritable(read.get()), text);
+                    StringBuilder sink = new StringBuilder();
+                    format.write(sink, read.get());
+                    assertArrayEquals(read.get(), format.readBytes(sink), text + " written " + sink);
+                    sink.setLength(0);
+                    format.write(sink, text);
+                    assertEquals(text, sink.toString());
+                    checked++;
+                }
+            }
+        }
+        assertTrue(checked > 2_000, checked + " checked");
+    }
+
+    /**
+     * Another spelling of {@code text} that a read may admit: its padding left off, or a final character's spare bits set.
+     * 
+     */
+    private static String spelled(BytesEncoding encoding, String text, Random random) {
+        return switch (random.nextInt(3)) {
+            case 0 -> text;
+            case 1 -> text.replace("=", "");
+            default -> {
+                int last = text.replace("=", "").length() - 1;
+                if (last < 0 || encoding == BytesEncoding.BASE16) {
+                    yield text;
+                }
+                char c = text.charAt(last);
+                char next = c == 'z' ? 'y' : c == 'Z' ? 'Y' : c == '7' ? '6' : c == '9' ? '8' : (char) (c + 1);
+                yield text.substring(0, last) + next + text.substring(last + 1);
+            }
+        };
     }
 }

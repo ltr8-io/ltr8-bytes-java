@@ -74,7 +74,7 @@ class PublicSurfaceTest {
 
     @Test
     void theCodesAreTheSettledOnesInOrder() {
-        assertEquals(List.of("LENGTH", "CHARACTER", "PADDING", "TRAILING", "DECODER"),
+        assertEquals(List.of("LENGTH", "CHARACTER", "PADDING", "TRAILING"),
                 Arrays.stream(BytesSyntaxException.Reason.values()).map(Enum::name).toList());
         assertEquals(List.of("MIN_LENGTH", "MAX_LENGTH", "LENGTH"),
                 Arrays.stream(BytesConstraintException.Constraint.values()).map(Enum::name).toList());

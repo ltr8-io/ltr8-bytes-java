@@ -33,32 +33,33 @@ class FormatParseAllocationTest {
 
     private static final ReadRefusal HOLDING = new ReadRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, BytesEncoding encoding, Reason reason,
+        public RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format, Reason reason,
                 int index) {
             return HELD;
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int count,
-                long bound) {
+        public RuntimeException length(CharSequence text, int from, int to, BytesFormat format, Constraint constraint,
+                long count, long bound) {
             return HELD;
         }
     };
 
     private static final WriteRefusal WRITE_HOLDING = new WriteRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, BytesEncoding encoding, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, BytesFormat format, Reason reason, int index) {
             return HELD;
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, Constraint constraint, int count, long bound) {
-            return HELD;
-        }
-
-        @Override
-        public RuntimeException constraint(byte[] octets, int from, int to, Constraint constraint, int count,
+        public RuntimeException length(CharSequence text, BytesFormat format, Constraint constraint, long count,
                 long bound) {
+            return HELD;
+        }
+
+        @Override
+        public RuntimeException length(byte[] octets, int from, int to, BytesFormat format, Constraint constraint,
+                long count, long bound) {
             return HELD;
         }
     };
@@ -146,7 +147,7 @@ class FormatParseAllocationTest {
                 held(() -> sixteen.write(appended, text)));
         ledger.none("a held refusal, write of a String refused, a character",
                 held(() -> holding.write(appended, refused)));
-        ledger.none("violation", () -> sink = sixteen.violation(OCTETS));
+        ledger.none("isWritable", () -> sink = sixteen.isWritable(OCTETS));
     }
 
     /** {@code call}, its refusal of {@link #HELD} caught; made once, so that a measured call makes no lambda. */

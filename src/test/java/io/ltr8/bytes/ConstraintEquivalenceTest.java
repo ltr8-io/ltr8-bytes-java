@@ -39,7 +39,7 @@ class ConstraintEquivalenceTest {
             BytesFormat parser = builder.build();
             built++;
             for (int count = 0; count <= 12; count++) {
-                assertEquals(options.judge(count), parser.violation(new byte[count]), options + " " + count);
+                assertEquals(options.judge(count), Formats.refusedFor(parser, new byte[count]), options + " " + count);
             }
         }
         assertEquals(CONFIGURATIONS, built + refused);
