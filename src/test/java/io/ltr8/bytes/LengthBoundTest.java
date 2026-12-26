@@ -243,9 +243,7 @@ class LengthBoundTest {
     @Test
     void theReadmeStatesTheBounds() throws IOException {
         String readme = Files.readString(Path.of("README.md"));
-        assertEquals(DEFAULT, assertThrows(BytesConstraintException.class,
-                () -> Formats.of(BytesEncoding.BASE64).write(new byte[0], 0, new byte[DEFAULT + 1], 0, DEFAULT + 1))
-                .bound());
+        assertEquals(DEFAULT, Formats.of(BytesEncoding.BASE64).maxLength());
         Formats.builder(BytesEncoding.BASE64).maxLength(MOST).build();
         assertThrows(IllegalArgumentException.class,
                 () -> Formats.builder(BytesEncoding.BASE64).maxLength(MOST + 1).build());

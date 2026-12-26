@@ -63,8 +63,6 @@ public final class BytesFormat {
     private final long length;
     private final long minLength;
     private final long maxLength;
-    /** {@link #maxLength} as the builder was given it, -1 where it was not, which {@link #maxLength()} answers. */
-    private final long givenMaxLength;
     private final boolean allowMissingPadding;
     private final ReadRefusal readRefusal;
     private final WriteRefusal writeRefusal;
@@ -75,7 +73,6 @@ public final class BytesFormat {
         this.minLength = builder.minLength == null ? -1 : builder.minLength;
         Long most = builder.most();
         this.maxLength = most == null ? -1 : most;
-        this.givenMaxLength = builder.maxLength == null ? -1 : builder.maxLength;
         this.allowMissingPadding = builder.allowMissingPadding;
         this.readRefusal = builder.readRefusal;
         this.writeRefusal = builder.writeRefusal;
@@ -413,25 +410,30 @@ public final class BytesFormat {
         return Rfc4648.write(encoding, octets, from, to, destination, offset);
     }
 
+    /** The encoding the format reads and writes: {@link BytesEncoding#BASE64} where the builder was given none. */
     public BytesEncoding encoding() {
         return encoding;
     }
 
+    /** The exact number of octets admitted, or empty where none was set, since then no exact number is required. */
     public OptionalLong length() {
         return option(length);
     }
 
-    public OptionalLong minLength() {
-        return option(minLength);
+    /**
+     * The fewest octets admitted, as it holds in the format: the exact {@link #length()} where one is set, else what
+     * the builder was given, else 0, since no text holds fewer octets.
+     */
+    public long minLength() {
+        return length >= 0 ? length : Math.max(minLength, 0);
     }
 
     /**
-     * The most octets admitted, as the builder was given it: empty where it was not set. A format with neither it nor
-     * {@link #length()} set admits 16,777,216 at most all the same, the default bound, which a refusal is handed as
-     * {@code MAX_LENGTH}'s figure.
+     * The most octets admitted, as it holds in the format: the exact {@link #length()} where one is set, else what the
+     * builder was given, else the default bound, 16,777,216, which a refusal is handed as {@code MAX_LENGTH}'s figure.
      */
-    public OptionalLong maxLength() {
-        return option(givenMaxLength);
+    public long maxLength() {
+        return length >= 0 ? length : maxLength;
     }
 
     /** Whether a base64 or base64url text's last quantum may be short of its padding: false unless it is set. */

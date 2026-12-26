@@ -19,19 +19,28 @@ final class Readings {
     /** A format of {@code format}'s encoding and options, refusing a read with {@code refusal}. */
     static BytesFormat refusing(BytesFormat format, ReadRefusal refusal) {
         BytesFormat.Builder builder = BytesFormat.builder().encoding(format.encoding());
-        format.length().ifPresent(builder::length);
-        format.minLength().ifPresent(builder::minLength);
-        format.maxLength().ifPresent(builder::maxLength);
+        options(builder, format);
         return builder.allowMissingPadding(format.allowMissingPadding()).readRefusal(refusal).build();
     }
 
     /** A format of {@code format}'s encoding and options, refusing a write with {@code refusal}. */
     static BytesFormat writing(BytesFormat format, WriteRefusal refusal) {
         BytesFormat.Builder builder = BytesFormat.builder().encoding(format.encoding());
-        format.length().ifPresent(builder::length);
-        format.minLength().ifPresent(builder::minLength);
-        format.maxLength().ifPresent(builder::maxLength);
+        options(builder, format);
         return builder.allowMissingPadding(format.allowMissingPadding()).writeRefusal(refusal).build();
+    }
+
+    /**
+     * Gives {@code builder} the bounds that hold in {@code format}: its exact length alone where it has one, which is
+     * then both its least and its most, else its least and its most. Where an exact length was given beside a bound,
+     * the format built names the exact length where the other named the bound.
+     */
+    private static void options(BytesFormat.Builder builder, BytesFormat format) {
+        if (format.length().isPresent()) {
+            builder.length(format.length().getAsLong());
+        } else {
+            builder.minLength(format.minLength()).maxLength(format.maxLength());
+        }
     }
 
     /** What {@code read} answers, or -1 where its refusal answered {@link #ANSWERED}. */

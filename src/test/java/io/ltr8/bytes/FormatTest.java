@@ -134,8 +134,8 @@ class FormatTest {
         BytesFormat standard = BytesFormat.STANDARD;
         assertEquals(BytesEncoding.BASE64, standard.encoding());
         assertEquals(OptionalLong.empty(), standard.length());
-        assertEquals(OptionalLong.empty(), standard.minLength());
-        assertEquals(OptionalLong.empty(), standard.maxLength());
+        assertEquals(0, standard.minLength());
+        assertEquals(16_777_216, standard.maxLength());
         assertFalse(standard.allowMissingPadding());
         assertArrayEquals(new byte[] {0x4D, 0x61, 0x6E}, standard.readBytes("TWFu"));
         BytesSyntaxException refused = assertThrows(BytesSyntaxException.class, () -> standard.readBytes("TW$u"));
@@ -344,9 +344,9 @@ class FormatTest {
         BytesFormat format = builder.build();
         assertEquals(BytesEncoding.BASE32, format.encoding());
         assertEquals(OptionalLong.of(5), format.length());
-        assertEquals(OptionalLong.of(1), format.minLength());
-        assertEquals(OptionalLong.of(9), format.maxLength());
-        assertEquals(OptionalLong.empty(), BytesFormat.builder().length(5).build().maxLength());
+        assertEquals(5, format.minLength(), "an exact length is the least in force");
+        assertEquals(5, format.maxLength(), "and the most");
+        assertEquals(5, BytesFormat.builder().length(5).build().maxLength());
         assertThrows(IllegalArgumentException.class, () -> BytesFormat.builder().encoding(BytesEncoding.BASE32)
                 .allowMissingPadding(true).build());
         assertThrows(IllegalArgumentException.class, () -> BytesFormat.builder().encoding(BytesEncoding.BASE16)
@@ -458,21 +458,30 @@ class FormatTest {
         }
     }
 
-    /** An accessor answers what the builder was given, and empty where it was given nothing. */
+    /**
+     * An accessor answers what holds in the format: a bound with a default answers the bound in force, the default
+     * included, and an exact length, whose absence is no restriction, is empty where it was not set.
+     */
     @Test
-    void anAccessorAnswersWhatTheBuilderWasGiven() {
-        assertEquals(OptionalLong.empty(), BytesFormat.STANDARD.maxLength());
-        assertEquals(OptionalLong.empty(), BytesFormat.STANDARD.minLength());
-        assertEquals(OptionalLong.empty(), BytesFormat.STANDARD.length());
-        assertEquals(OptionalLong.empty(), BytesFormat.builder().length(32).build().maxLength());
-        assertEquals(OptionalLong.of(32), BytesFormat.builder().length(32).build().length());
-        assertEquals(OptionalLong.of(64), BytesFormat.builder().maxLength(64).build().maxLength());
-        assertEquals(OptionalLong.of(16_777_216), BytesFormat.builder().maxLength(16_777_216).build().maxLength());
-        // The default bound holds where maxLength was not given, and a refusal is handed it as MAX_LENGTH's figure.
+    void anAccessorAnswersWhatHoldsInTheFormat() {
+        BytesFormat standard = BytesFormat.STANDARD;
+        assertEquals(List.of(0L, 16_777_216L), List.of(standard.minLength(), standard.maxLength()));
+        assertEquals(OptionalLong.empty(), standard.length());
+        assertEquals(BytesEncoding.BASE64, standard.encoding());
+        assertFalse(standard.allowMissingPadding());
+        BytesFormat exact = BytesFormat.builder().length(32).build();
+        assertEquals(OptionalLong.of(32), exact.length());
+        assertEquals(List.of(32L, 32L), List.of(exact.minLength(), exact.maxLength()));
+        BytesFormat within = BytesFormat.builder().minLength(8).maxLength(64).length(32).build();
+        assertEquals(List.of(32L, 32L), List.of(within.minLength(), within.maxLength()));
+        BytesFormat bounded = BytesFormat.builder().minLength(8).maxLength(64).build();
+        assertEquals(List.of(8L, 64L), List.of(bounded.minLength(), bounded.maxLength()));
+        assertEquals(134_217_728, BytesFormat.builder().maxLength(134_217_728).build().maxLength());
+        // The most in force is what a refusal of MAX_LENGTH is handed, the default included.
         byte[] past = new byte[16_777_217];
-        assertFalse(BytesFormat.STANDARD.isWritable(past));
-        assertEquals(16_777_216L, assertThrows(BytesConstraintException.class,
-                () -> BytesFormat.STANDARD.write(new StringBuilder(), past)).bound());
+        assertFalse(standard.isWritable(past));
+        assertEquals(standard.maxLength(), assertThrows(BytesConstraintException.class,
+                () -> standard.write(new StringBuilder(), past)).bound());
     }
 
     /**

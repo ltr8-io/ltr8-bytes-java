@@ -15,11 +15,12 @@ is this port's own.
   `String` to a `StringBuilder`, and octets into the caller's array, each held to the options as its read is, and
   `isWritable` says whether a write would write its octets (ltr8-io/ltr8-io-standards#99).
 - The alignment of the formats (ltr8-io/ltr8-io-standards#99). Every method of `ReadRefusal` and `WriteRefusal` is
-  handed the `BytesFormat` that refused, after what was read or written and before why, in place of the encoding,
-  which is `format.encoding()`. A refusal of the number of octets is `length`, handed the constraint, the count and the
-  bound as `long`; there is no `constraint` method. Every index is into the text as it was given. `violation` is
-  removed, and `isWritable` answers whether a write would succeed. `maxLength()` answers what the builder was given,
-  empty where it was not set, though the default bound holds. `BytesConstraintException.count()` is a `long`.
+  handed the `BytesFormat` that refused, after what was read or written and before why, in place of the encoding, which
+  is `format.encoding()`. A refusal of the number of octets is `length`, handed the constraint, the count and the bound
+  as `long`; there is no `constraint` method. Every index is into the text as it was given. `violation` is removed, and
+  `isWritable` answers whether a write would succeed. `minLength()` and `maxLength()` answer a `long`, the bound in
+  force: the exact length where one is set, else what the builder was given, else 0 and the default of 16,777,216;
+  `maxLength()` was empty where `length` was set. `BytesConstraintException.count()` is a `long`.
   `BytesSyntaxException.Reason.DECODER`, which no read gave, is removed: a switch that named it no longer compiles.
 - Removed, as the format replaces them: `BytesParser` and its builder, `BytesRefusal` and its two functions,
   `BytesValue.octets()`, and `BytesEncoding`'s `parse`, `tryParse`, `isValid`, `text`, `writeText` and `parser()`.

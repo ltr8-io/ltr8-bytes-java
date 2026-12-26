@@ -430,8 +430,8 @@ class CallerFunctionsTest {
         assertArrayEquals(new byte[] {1, 2, 3, 4}, four.readBytes("01020304"));
         assertEquals(2, two.read(new byte[2], 0, "0102", 0, 4));
         assertThrows(BytesConstraintException.class, () -> two.readBytes("01020304"));
-        assertEquals(OptionalLong.of(2), two.maxLength());
-        assertEquals(OptionalLong.of(4), four.maxLength());
+        assertEquals(2, two.maxLength());
+        assertEquals(4, four.maxLength());
     }
 
     @Test

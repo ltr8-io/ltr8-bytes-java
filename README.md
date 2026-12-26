@@ -273,9 +273,12 @@ handed over with no copy, and a refusal must not keep it or change it. The libra
 what they are handed. Neither interface has a default, since every format has a bound. The `tryRead` forms,
 `isValid` and `isWritable` call neither, and make no exception.
 
-An accessor answers what the builder was given, and is empty where an option was not set. A format with neither
-`maxLength` nor `length` set has the default bound of 16,777,216 octets all the same, and a refusal is handed it as
-`MAX_LENGTH`'s figure, but its `maxLength()` is empty.
+An accessor answers what holds in the format. `minLength()` and `maxLength()` are a `long`, the least and the most
+octets in force: the exact `length` where one is set, else what the builder was given, else 0 and the default bound of
+16,777,216, which a refusal of `MAX_LENGTH` is handed. `length()` is an `OptionalLong`, empty where no exact number
+was set, since then none is required. `encoding()` is `BASE64` and `allowMissingPadding()` false where they were not
+set. Where an exact length is set beside a bound, the accessors answer the length, while a count below the bound is
+still refused as that bound, as the bounds are judged first.
 
 `readValue` takes a `BytesValue`, which makes the value of the octets a read admits, at the read: the value is the one
 thing that varies between reads of one format, and the format describes what is valid and how it is refused. It is
@@ -525,8 +528,9 @@ The format replaces the parser, and removes the methods it duplicates. Each remo
 | `BytesParser.parse(text)`, `parse(text, from, to)`, `parse(byte[], from, to)` | `readBytes`, or `readValue` with the value function |
 | `BytesParser.tryParse` ×3 | `tryReadBytes`, or `tryReadValue` |
 | `BytesParser.parse(text, from, to, destination, offset)`, and of octets | `read(destination, offset, text, from, to)`, which answers the end |
-| `BytesParser.isValid`, `count`, `encoding`, `length`, `minLength`, `allowMissingPadding` | the same, on a format |
-| `BytesParser.maxLength()`, 16,777,216 where it was not set | `maxLength()`, empty where it was not set; the default bound holds all the same |
+| `BytesParser.isValid`, `count`, `encoding`, `length`, `allowMissingPadding` | the same, on a format |
+| `BytesParser.minLength()`, an `OptionalLong` | `minLength()`, a `long`: the least in force, the exact length where one is set, else 0 where none was set |
+| `BytesParser.maxLength()`, an `OptionalLong`, empty where `length` was set | `maxLength()`, a `long`: the most in force, the exact length where one is set, else 16,777,216 where none was set |
 | `BytesParser.violation(octets)` | `isWritable(octets)`, and `isWritable(octets, from, to)`; the constraint is what a write's refusal is handed |
 | `BytesRefusal.constraint(text, from, to, constraint, int count, long bound)` | `ReadRefusal.length(text, from, to, format, constraint, long count, long bound)` |
 | `BytesRefusal.syntax(text, from, to, encoding, reason, index)` | `ReadRefusal.syntax(text, from, to, format, reason, index)`; the encoding is `format.encoding()` |

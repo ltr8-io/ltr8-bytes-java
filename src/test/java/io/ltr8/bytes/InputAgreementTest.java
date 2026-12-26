@@ -156,7 +156,7 @@ class InputAgreementTest {
                 }
             }
         }
-        if (parser.length().isEmpty() && parser.minLength().isEmpty() && !parser.allowMissingPadding()) {
+        if (parser.length().isEmpty() && parser.minLength() == 0 && !parser.allowMissingPadding()) {
             BytesEncoding facade = parser.encoding();
             assertEquals(asString, outcome(() -> Formats.of(facade).readBytes(text)), text);
             if (utf8) {
@@ -188,8 +188,8 @@ class InputAgreementTest {
                         .toString();
         if (expected.type == BytesConstraintException.class) {
             long bound = switch (expected.constraint) {
-                case MIN_LENGTH -> parser.minLength().orElseThrow();
-                case MAX_LENGTH -> parser.maxLength().orElse(16_777_216);
+                case MIN_LENGTH -> parser.minLength();
+                case MAX_LENGTH -> parser.maxLength();
                 case LENGTH -> parser.length().orElseThrow();
             };
             return "constraint " + expected.constraint + " " + expected.count + " " + bound + " " + text;

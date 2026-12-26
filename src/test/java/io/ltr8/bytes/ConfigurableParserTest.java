@@ -29,8 +29,8 @@ class ConfigurableParserTest {
         BytesFormat parser = readyMade(encoding);
         assertSame(encoding, parser.encoding());
         assertEquals(OptionalLong.empty(), parser.length());
-        assertEquals(OptionalLong.empty(), parser.minLength());
-        assertEquals(OptionalLong.empty(), parser.maxLength(), "the default bound is not a given option");
+        assertEquals(0, parser.minLength());
+        assertEquals(16_777_216, parser.maxLength(), "the default bound is the bound in force");
         Random random = new Random(encoding.ordinal());
         for (int n = 0; n < 2_000; n++) {
             String text = EquivalenceTest.randomText(random, encoding.quantum * random.nextInt(4),
@@ -88,15 +88,17 @@ class ConfigurableParserTest {
     void theDefaultMaximumStandsUnlessItOrALengthIsSet() {
         int most = 16_777_216;
         BytesFormat least = Formats.builder(BytesEncoding.BASE16).minLength(most).build();
-        assertEquals(OptionalLong.empty(), least.maxLength(), "the default bound is not a given option");
+        assertEquals(most, least.maxLength(), "the default bound is the bound in force");
         assertEquals(Optional.of(Constraint.MAX_LENGTH), Formats.refusedFor(least, new byte[most + 1]));
         refusedNaming(Formats.builder(BytesEncoding.BASE16).minLength(most + 1),
                 "minLength 16777217 is above maxLength 16777216");
-        assertEquals(OptionalLong.empty(), Formats.builder(BytesEncoding.BASE16).length(most + 1).build().maxLength());
-        assertEquals(OptionalLong.empty(), Formats.builder(BytesEncoding.BASE16).length(1).build().maxLength());
-        assertEquals(OptionalLong.empty(),
-                Formats.builder(BytesEncoding.BASE16).minLength(most + 1).length(most + 2).build().maxLength());
-        assertEquals(OptionalLong.of(9), Formats.builder(BytesEncoding.BASE16).length(1).maxLength(9).build().maxLength());
+        // Where an exact length is set, it is both the least and the most in force.
+        BytesFormat beyond = Formats.builder(BytesEncoding.BASE16).length(most + 1).build();
+        assertEquals(List.of(most + 1L, most + 1L), List.of(beyond.minLength(), beyond.maxLength()));
+        assertEquals(1, Formats.builder(BytesEncoding.BASE16).length(1).build().maxLength());
+        BytesFormat both = Formats.builder(BytesEncoding.BASE16).minLength(most + 1).length(most + 2).build();
+        assertEquals(List.of(most + 2L, most + 2L), List.of(both.minLength(), both.maxLength()));
+        assertEquals(1, Formats.builder(BytesEncoding.BASE16).length(1).maxLength(9).build().maxLength());
     }
 
     /** The bounds are judged before the exact length, so a count outside both is refused by the bound. */
@@ -248,12 +250,12 @@ class ConfigurableParserTest {
 
     @Test
     void anOptionGivenTwiceIsTheSecond() {
-        BytesFormat parser = Formats.builder(BytesEncoding.BASE32).length(1).length(2).minLength(5).minLength(1)
-                .maxLength(1).maxLength(9).build();
-        assertEquals(OptionalLong.of(2), parser.length());
-        assertEquals(OptionalLong.of(1), parser.minLength());
-        assertEquals(OptionalLong.of(9), parser.maxLength());
+        BytesFormat parser = Formats.builder(BytesEncoding.BASE32).minLength(5).minLength(1).maxLength(1).maxLength(9)
+                .build();
+        assertEquals(1, parser.minLength());
+        assertEquals(9, parser.maxLength());
         assertSame(BytesEncoding.BASE32, parser.encoding());
+        assertEquals(OptionalLong.of(2), Formats.builder(BytesEncoding.BASE32).length(1).length(2).build().length());
     }
 
     @Test
