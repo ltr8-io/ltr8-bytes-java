@@ -245,7 +245,12 @@ class MaximumLengthTest {
 
     /** A destination with room for nothing written, filled so that a byte written into it is seen. */
     private static byte[] unwritten() {
-        byte[] destination = new byte[16];
+        return unwritten(16);
+    }
+
+    /** A destination of {@code length} bytes, filled so that a byte written into it is seen. */
+    private static byte[] unwritten(int length) {
+        byte[] destination = new byte[length];
         Arrays.fill(destination, (byte) '#');
         return destination;
     }
@@ -322,6 +327,9 @@ class MaximumLengthTest {
             assertEquals(expected, figures(() -> format.write(destination, 0, value, 2, octets + 2)));
             assertEquals(expected, handed(() -> caller.write(destination, 0, value, 2, octets + 2)));
             assertTrue(untouched(destination), "a refused write writes nothing into its array");
+            byte[] room = unwritten(length + 1);
+            assertEquals(expected, figures(() -> format.write(room, 1, value, 2, octets + 2)));
+            assertTrue(untouched(room), "a refused write writes nothing into an array with room for its text");
         }
         {
             byte[] value = new byte[octets];
