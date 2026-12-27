@@ -85,6 +85,13 @@ constraint and count. The tallies of answers, of counts, of checks and of the te
 to their figures at the pin, and `HubRunnerTest` and the `io.ltr8.vectors` tests each plant a wrong answer or a wrong
 case that must fail.
 
+The reader asks the format only through `Entries`, which has one method for each of the format's 36 public reads,
+writes, checks and counts, of the same signature. Each tells its own name as it is called. `HubAnswers.judged` holds
+each case's names to what its shape asks (`HubAnswers.required`), and `HubVectorsTest` holds the count of each entry
+point over the suite exactly, so a call swapped for a sibling fails. `HubRunnerTest` plants each entry point wrong
+alone, in its value and in its refusal, and each must fail. A new read or write of the format is added to `Entries`,
+to the shape it belongs to, and to a comparison, in one change.
+
 ## A change
 
 All work goes through a pull request: a branch off `main`, a pull request against `main`, and nothing committed to

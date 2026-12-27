@@ -426,8 +426,9 @@ final class HubAnswers {
     }
 
     /**
-     * A case's judgement, with the reader's own faults of it added: an entry point its shape asks that was not asked, a count the case states that no comparison held,
-     * and a text refused for a length that was neither written again nor refused when read again.
+     * A case's judgement, with the reader's own faults of it added: an entry point its shape asks that was not asked,
+     * a count the case states that no comparison held, and a text refused for a length that was neither written again
+     * nor refused when read again.
      */
     static List<String> judged(Case c, Supplier<List<String>> judge) {
         Tally.judged++;
