@@ -275,13 +275,14 @@ without room is an `IndexOutOfBoundsException`. A refused write spells nothing, 
 nothing. The library's own exceptions hold nothing of what they are handed. Neither interface has a default, since every
 format has a bound. The `tryRead` forms, `isValid` and `isWritable` call neither, and make no exception.
 
-An accessor answers each option as it holds in the format, and the accessor a constraint names is the bound its
-refusal is handed. `minLength()` is a `long`, what the builder was given, else 0. `maxLength()` is a `long`, what the
-builder was given, else the default bound of 16,777,216, or 134,217,728, the most any option admits, where an exact
-`length` is set, since then there is no default. `length()` is an `OptionalLong`, empty where no exact number was
-set, since then none is required. An exact length changes neither bound, so a caller who wants the tightest bounds
-reads `length()` first. `encoding()` is `BASE64` and `allowMissingPadding()` false where they were not set. A format
-built again from its accessors reads and writes as it does.
+An accessor answers each option as it holds in the format, and the accessor a constraint names is the bound its refusal
+is handed. `minLength()` is a `long`, what the builder was given, else 0. `maxLength()` is a `long`, what the builder
+was given, else the default bound of 16,777,216, or 134,217,728, the most any option admits, where an exact `length` is
+set, since then there is no default; a text of more octets under that `length` is refused for `MAX_LENGTH`, by the hub's
+rule (ltr8-io/ltr8-bytes#58). `length()` is an `OptionalLong`, empty where no exact number was set, since then none is
+required. An exact length changes neither bound, so a caller who wants the tightest bounds reads `length()` first.
+`encoding()` is `BASE64` and `allowMissingPadding()` false where they were not set. A format built again from its
+accessors reads and writes as it does.
 
 `readValue` takes a `BytesValue`, which makes the value of the octets a read admits, at the read: the value is the one
 thing that varies between reads of one format, and the format describes what is valid and how it is refused. It is

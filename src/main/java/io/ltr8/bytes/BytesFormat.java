@@ -757,13 +757,18 @@ public final class BytesFormat {
         /**
          * The exception for a write of {@code count} octets, which break {@code constraint}, the bound of {@code format}
          * whose figure is {@code bound}, as the accessor {@code constraint} names answers it. Of a {@code String}, the count
-         * is the octets its size says it holds; the text is not handed.
+         * is the octets its code points say it holds; the text is not handed. Nothing handed says which write was refused,
+         * a write of octets or of a {@code String}.
          */
         RuntimeException length(BytesFormat format, Constraint constraint, long count, long bound);
 
         /**
          * The refusal a format writes with where it is given none: a {@link BytesSyntaxException} or a
-         * {@link BytesConstraintException}, holding nothing of the value.
+         * {@link BytesConstraintException}, holding nothing of the value. A format whose write refusal is this one, given
+         * or not, words a {@code String} refused for its count as a read does, "2 octets by the text's code points are
+         * fewer than minLength 4", since the count is of its code points, and octets refused as "2 octets to write are
+         * fewer than minLength 4". A caller's refusal that answers {@code throwing().length(...)} gets the wording of a
+         * write of octets for both, since {@link #length} is not told which write called it.
          */
         static WriteRefusal throwing() {
             return ThrowingRefusals.WRITE;

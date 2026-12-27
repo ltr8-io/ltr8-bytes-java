@@ -24,12 +24,14 @@ Added:
   `write(byte[], int, byte[], int, int)` into the caller's array. `isWritable(byte[])`, `isWritable(byte[], int, int)`
   and `isWritable(CharSequence)` say whether a write would succeed. `count` counts a text's octets under the format's
   `allowMissingPadding`.
-- `BytesFormat.ReadRefusal` and `BytesFormat.WriteRefusal`, each method of which answers the exception a refused read
-  or write throws, and `throwing()`, the library's own. Each is handed the `BytesFormat` that refused. A read's
-  `syntax` and `length` are handed the very sequence the read was given, with the range. A write's `syntax` is handed
-  the caller's `String`, and its `length` the constraint, the count and the bound, and nothing of the octets or the
-  text. A write's `length` has a default message of its own, "N octets to write are fewer than minLength B" and the
-  like.
+- `BytesFormat.ReadRefusal` and `BytesFormat.WriteRefusal`, each method of which answers the exception a refused read or
+  write throws, and `throwing()`, the library's own. Each is handed the `BytesFormat` that refused. A read's `syntax`
+  and `length` are handed the very sequence the read was given, with the range. A write's `syntax` is handed the
+  caller's `String`, and its `length` the constraint, the count and the bound, and nothing of the octets or the text.
+  The library's own refusal of a write of octets has a message of its own, "N octets to write are fewer than minLength
+  B" and the like; of a write of a `String`, whose count is of its code points, it is a read's, "N octets by the text's
+  code points …". A caller's refusal that answers `WriteRefusal.throwing().length(...)` gets a write of octets' message
+  for both, since `length` is not told which write called it.
 - `allowMissingPadding(boolean)`, off unless it is set: base64 or base64url whose last quantum is short of its padding
   is read as its padded quantum, `TQ` and `TQ=` as `TQ==`, as RFC 9651 and RFC 7515 write it. A quantum of one
   character is still refused, for `LENGTH` with no `=` and for `PADDING` with one, and more `=` than complete the
@@ -51,7 +53,7 @@ Changed:
   16,777,216, or 134,217,728 for `maxLength()` where an exact `length` is set. 1.0.0's answered an `OptionalLong`, and
   its `maxLength()` was empty where `length` was set.
 - Under an exact `length` and no `maxLength`, a text of more than 134,217,728 octets is refused for `MAX_LENGTH` with
-  that bound. 1.0.0 refused it for `LENGTH`.
+  that bound, by the hub's rule (ltr8-io/ltr8-bytes#58). 1.0.0 refused it for `LENGTH`.
 
 Removed:
 
