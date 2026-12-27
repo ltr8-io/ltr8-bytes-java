@@ -66,9 +66,23 @@ val parseAllocation = tasks.register<Test>("parseAllocation") {
     )
 }
 
+// The texts and the octets at and past a maximum, of up to 128 MiB and their text, which the hub's suite cannot hold: on
+// a task of their own, so that the rest of the suite keeps the default heap and these have the one they need.
+val maximumLength = tasks.register<Test>("maximumLength") {
+    description = "Reads and writes the texts and the octets at and past each maximum of length."
+    group = "verification"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    filter { includeTestsMatching("*MaximumLengthTest") }
+    maxHeapSize = "1536m"
+}
+
 tasks.test {
-    filter { excludeTestsMatching("*ParseAllocationTest") }
-    dependsOn(parseAllocation)
+    filter {
+        excludeTestsMatching("*ParseAllocationTest")
+        excludeTestsMatching("*MaximumLengthTest")
+    }
+    dependsOn(parseAllocation, maximumLength)
 }
 
 // Each jar is redistributed on its own, the sources and the Javadoc too, so each carries the terms it is under.
