@@ -15,6 +15,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntUnaryOperator;
@@ -124,6 +126,11 @@ final class HubAnswers {
     /** The answer the case states of a read of its text or its octets: the octets read, or its refusal. */
     static Answer read(Case c) {
         return c.accepted() != null ? Answer.value((String) c.accepted()) : refusal(c);
+    }
+
+    /** The answer of a count of the octets {@code read} answers, as a count's text. */
+    static Answer counted(Answer read) {
+        return Answer.value(String.valueOf(read.value().length() / 2));
     }
 
     /** The answer the case states of a write of its {@code value}: the text written, or its refusal. */
@@ -376,14 +383,69 @@ final class HubAnswers {
     }
 
     /**
-     * A case's judgement, with the reader's own faults of it added: a count the case states that no comparison held,
+     * The entry points a case's shape asks, each under the name of a format it is asked of: those of the format of its
+     * options with the library's refusal and with a caller's, and of {@code STANDARD} for a base64 case of no option.
+     * A text is asked through every read of a {@code CharSequence} and through every read of the octets of its UTF-8,
+     * where it has them; octets through every read of a {@code byte[]}; a value through every write of octets. A text
+     * read to octets, and a text refused for a length that read again gives octets ({@code written}), is also asked
+     * through every write of them. A count is asked only where the case states its answer, of a text read to octets.
+     * A case that refuses its options asks nothing.
+     */
+    static Set<String> required(Case c, boolean written) {
+        if (c.refused() != null && c.refused().options()) {
+            return Set.of();
+        }
+        Set<String> names = new TreeSet<>();
+        if (c.value() != null) {
+            names.addAll(Entries.OF_VALUE);
+        }
+        if (c.input() != null) {
+            names.addAll(Entries.OF_TEXT);
+            if (StandardCharsets.UTF_8.newEncoder().canEncode(c.input())) {
+                names.addAll(Entries.OF_OCTETS);
+            }
+        }
+        if (c.octets() != null) {
+            names.addAll(Entries.OF_OCTETS);
+        }
+        if (c.accepted() != null || written) {
+            names.addAll(Entries.OF_VALUE);
+        }
+        if (c.accepted() == null) {
+            names.removeIf(name -> name.startsWith("count("));
+        }
+        List<String> formats = c.options() == null && c.format().equals("base64")
+                ? List.of("format", "answering", "STANDARD") : List.of("format", "answering");
+        Set<String> required = new TreeSet<>();
+        for (String format : formats) {
+            for (String name : names) {
+                required.add(format + "." + name);
+            }
+        }
+        return required;
+    }
+
+    /**
+     * A case's judgement, with the reader's own faults of it added: an entry point its shape asks that was not asked, a count the case states that no comparison held,
      * and a text refused for a length that was neither written again nor refused when read again.
      */
     static List<String> judged(Case c, Supplier<List<String>> judge) {
         Tally.judged++;
         int counts = Tally.counts;
         int again = Tally.again + Tally.unread;
-        List<String> differences = new ArrayList<>(judge.get());
+        int written = Tally.again;
+        Set<String> asked = Entries.begin(new TreeSet<>());
+        List<String> differences;
+        try {
+            differences = new ArrayList<>(judge.get());
+        } finally {
+            Entries.end();
+        }
+        for (String name : required(c, Tally.again > written)) {
+            if (!asked.contains(name)) {
+                differences.add("fault of the reader: it asked no " + name);
+            }
+        }
         Refusal refused = c.refused();
         if (refused != null && refused.count() != null && Tally.counts == counts) {
             differences.add("fault of the reader: it compared no count, and the case states " + refused.count());

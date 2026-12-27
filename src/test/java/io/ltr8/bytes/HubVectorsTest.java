@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -60,15 +61,66 @@ class HubVectorsTest {
      * the cases judged, the answers compared, those of a constraint, the checks, and the texts refused for a length
      * that were written again and that were refused again. They move with the pin, as {@link #COUNTS} does.
      */
-    private static final List<Integer> TALLIES = List.of(6766, 470_148, 25_506, 73_199, 199, 481);
+    /** How often the suite at the pin asks each entry point, over every case and every format it is asked of. */
+    private static final Map<String, Integer> ASKED = Map.ofEntries(
+            Map.entry("count(CharSequence, int, int)", 4_095),
+            Map.entry("count(byte[], int, int)", 7_394),
+            Map.entry("isValid(CharSequence)", 11_831),
+            Map.entry("isValid(CharSequence, int, int)", 11_831),
+            Map.entry("isValid(byte[], int, int)", 27_226),
+            Map.entry("isWritable(CharSequence)", 11_831),
+            Map.entry("isWritable(byte[])", 5_240),
+            Map.entry("isWritable(byte[], int, int)", 5_240),
+            Map.entry("read(byte[], int, CharSequence)", 11_831),
+            Map.entry("read(byte[], int, CharSequence, int, int)", 11_831),
+            Map.entry("read(byte[], int, byte[], int, int)", 27_226),
+            Map.entry("readBytes(CharSequence)", 23_662),
+            Map.entry("readBytes(CharSequence, int, int)", 35_493),
+            Map.entry("readBytes(byte[], int, int)", 27_226),
+            Map.entry("readString(CharSequence)", 11_831),
+            Map.entry("readString(CharSequence, int, int)", 11_831),
+            Map.entry("readString(byte[], int, int)", 27_226),
+            Map.entry("readValue(CharSequence, BytesValue)", 11_831),
+            Map.entry("readValue(CharSequence, int, int, BytesValue)", 11_831),
+            Map.entry("readValue(byte[], int, int, BytesValue)", 27_226),
+            Map.entry("tryRead(byte[], int, CharSequence)", 11_831),
+            Map.entry("tryRead(byte[], int, CharSequence, int, int)", 11_831),
+            Map.entry("tryRead(byte[], int, byte[], int, int)", 27_226),
+            Map.entry("tryReadBytes(CharSequence)", 11_831),
+            Map.entry("tryReadBytes(CharSequence, int, int)", 11_831),
+            Map.entry("tryReadBytes(byte[], int, int)", 27_226),
+            Map.entry("tryReadString(CharSequence)", 11_831),
+            Map.entry("tryReadString(CharSequence, int, int)", 11_831),
+            Map.entry("tryReadString(byte[], int, int)", 27_226),
+            Map.entry("tryReadValue(CharSequence, BytesValue)", 11_831),
+            Map.entry("tryReadValue(CharSequence, int, int, BytesValue)", 11_831),
+            Map.entry("tryReadValue(byte[], int, int, BytesValue)", 27_226),
+            Map.entry("write(StringBuilder, String)", 11_831),
+            Map.entry("write(StringBuilder, byte[])", 5_240),
+            Map.entry("write(StringBuilder, byte[], int, int)", 5_240),
+            Map.entry("write(byte[], int, byte[], int, int)", 5_240));
+
+    private static final List<Integer> TALLIES = List.of(6766, 481_637, 25_506, 73_199, 199, 481);
 
     @TestFactory
     List<DynamicTest> everyCaseOfTheHubsSuiteHolds() {
         HubAnswers.Tally.begin();
+        Entries.reset();
         List<DynamicTest> tests = new ArrayList<>(HubSuite.tests("ltr8-bytes", FORMATS, HubVectorsTest::marks, LACKS,
                 COUNTS, HubVectorsTest::judge));
         tests.add(DynamicTest.dynamicTest("the runner's tallies", () -> tallies(TALLIES)));
+        tests.add(DynamicTest.dynamicTest("the entry points asked", () -> asked(ASKED)));
         return tests;
+    }
+
+    /**
+     * Holds the count of each entry point asked over the suite to {@code expected}: every one of the format's is
+     * asked, and none is asked less or more than the suite at the pin asks it.
+     */
+    static void asked(Map<String, Integer> expected) {
+        assertEquals(new TreeMap<>(expected), new TreeMap<>(Entries.counted()), "fault of the reader: the count of"
+                + " each entry point asked over the suite, against the suite's at the pin");
+        assertEquals(Set.copyOf(Entries.NAMES), expected.keySet(), "fault of the reader: an entry point never asked");
     }
 
     /** Holds the runner's tallies to {@code expected}, as {@link HubAnswers.Tally#all} lists them. */

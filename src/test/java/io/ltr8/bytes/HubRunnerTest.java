@@ -17,6 +17,7 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.ToIntFunction;
 import org.junit.jupiter.api.Test;
@@ -273,16 +274,16 @@ class HubRunnerTest {
             HubAnswers.same("r", HubAnswers.refusal(length), HubAnswers.refusal(length), none);
             return List.of();
         }).isEmpty(), "a text neither written again nor read again");
-        assertEquals(List.of(), HubAnswers.judged(length, () -> {
+        assertEquals(List.of(), readerFaults(HubAnswers.judged(length, () -> {
             HubAnswers.same("r", HubAnswers.refusal(length), HubAnswers.refusal(length), none);
             HubAnswers.again();
             return List.of();
-        }));
-        assertEquals(List.of(), HubAnswers.judged(length, () -> {
+        })));
+        assertEquals(List.of(), readerFaults(HubAnswers.judged(length, () -> {
             HubAnswers.same("r", HubAnswers.refusal(length), HubAnswers.refusal(length), none);
             HubAnswers.unread(CHARACTER);
             return List.of();
-        }));
+        })));
         assertEquals(List.of(), none);
         int judged = HubAnswers.Tally.judged;
         HubAnswers.judged(length, List::of);
@@ -292,10 +293,11 @@ class HubRunnerTest {
         assertThrows(IllegalArgumentException.class, () -> HubAnswers.unread(Answer.REFUSED), "no reason");
     }
 
-    /**
-     * Whole cases planted wrong, judged by the runner through the library: a wrong count, reason, index, octets, text
-     * written or verdict each differs, and the right case does not.
-     */
+    /** The faults of the reader of a count or a text read again, without those of an entry point left unasked. */
+    private static List<String> readerFaults(List<String> differences) {
+        return differences.stream().filter(d -> !d.startsWith("fault of the reader: it asked no ")).toList();
+    }
+
     /** The tallies are held to their figures: a planted figure fails, and the figures counted pass. */
     @Test
     void theTalliesAreHeldToTheirFigures() {
@@ -313,6 +315,98 @@ class HubRunnerTest {
         }
     }
 
+    /** A case of each shape, of each verdict, and each kind of refusal, that together ask every entry point. */
+    private static final List<Case> SHAPES = List.of(
+            new Case("e.1", "base64", null, "TWE=", null, null, null, "4d61", "TWE="),
+            new Case("e.2", "base64", null, "TW$=", null, null, new Refusal("CHARACTER", 2, null, false), null, null),
+            new Case("e.3", "base64", null, "TWE", null, null, new Refusal("LENGTH", null, null, false), null, null),
+            new Case("e.4", "base64", Map.of("length", BigInteger.ONE), "TWE=", null, null,
+                    new Refusal(null, null, "length", false, 2L), null, null),
+            new Case("e.5", "base64", null, null, null, "4d61", null, null, "TWE="),
+            new Case("e.6", "base64", Map.of("length", BigInteger.ONE), null, null, "4d61",
+                    new Refusal(null, null, "length", false, 2L), null, null),
+            new Case("e.7", "base16", null, null, "4d61".getBytes(java.nio.charset.StandardCharsets.US_ASCII), null,
+                    null, "4d61", "4d61"));
+
+    private static List<String> judgedShapes() {
+        List<String> differences = new ArrayList<>();
+        for (Case c : SHAPES) {
+            differences.addAll(HubAnswers.judged(c, () -> FormatReads.judge(c)));
+        }
+        return differences;
+    }
+
+    /**
+     * Each entry point of the format answering wrongly alone, its value or its refusal, by one more or one less, fails
+     * the cases of every shape; none planted passes. A count is compared only of a text read to octets, so its refusal
+     * is never asked.
+     */
+    @Test
+    void everyEntryPointAnsweringWronglyAloneFails() {
+        assertEquals(List.of(), judgedShapes());
+        try {
+            for (String name : Entries.NAMES) {
+                for (boolean refusal : new boolean[] {false, true}) {
+                    if (refusal && name.startsWith("count(")) {
+                        continue;
+                    }
+                    for (int by : new int[] {1, -1}) {
+                        Entries.plant(new Entries.Plant(name, refusal, by));
+                        assertFalse(judgedShapes().isEmpty(), () -> name + " answering a wrong "
+                                + (refusal ? "refusal" : "value") + ", by " + by);
+                    }
+                }
+            }
+        } finally {
+            Entries.plant(null);
+        }
+        assertEquals(List.of(), judgedShapes());
+    }
+
+    /**
+     * Each entry point tells its own name as it is called, and a case whose shape asks one left unasked is a fault of
+     * the reader: a write of a whole array in place of the write of a range tells the whole array's.
+     */
+    @Test
+    void anEntryPointLeftUnaskedIsAFaultOfTheReader() {
+        Case value = SHAPES.get(4);
+        Entries entries = new Entries("format", BytesFormat.STANDARD);
+        List<String> differences = HubAnswers.judged(value, () -> {
+            entries.write(new StringBuilder(), new byte[] {0x4d, 0x61});
+            entries.write(new StringBuilder(), new byte[] {0x4d, 0x61});
+            return List.of();
+        });
+        assertTrue(differences.contains("fault of the reader: it asked no format.write(StringBuilder, byte[], int, int)"),
+                differences::toString);
+        assertFalse(differences.contains("fault of the reader: it asked no format.write(StringBuilder, byte[])"),
+                differences::toString);
+        assertEquals(15 - 1, differences.size(), differences::toString);
+        assertEquals(List.of(), HubAnswers.judged(value, () -> FormatReads.judge(value)));
+    }
+
+    /** The entry points each shape asks, under each format it is asked of. */
+    @Test
+    void eachShapeAsksItsEntryPoints() {
+        assertEquals(36, Entries.NAMES.size());
+        assertEquals(21 + 10 + 5, java.util.stream.Stream.of(Entries.OF_TEXT, Entries.OF_OCTETS, Entries.OF_VALUE)
+                .flatMap(Set::stream).distinct().count());
+        assertEquals(3 * (21 + 10 + 5), HubAnswers.required(SHAPES.get(0), false).size(), "a text read");
+        assertEquals(3 * (20 + 9), HubAnswers.required(SHAPES.get(1), false).size(), "a text refused");
+        assertEquals(2 * (20 + 9 + 5), HubAnswers.required(SHAPES.get(3), true).size(), "a text written again");
+        assertEquals(2 * (20 + 9), HubAnswers.required(SHAPES.get(3), false).size(), "a text not of the format");
+        assertEquals(3 * 5, HubAnswers.required(SHAPES.get(4), false).size(), "a value");
+        assertEquals(2 * (10 + 5), HubAnswers.required(SHAPES.get(6), false).size(), "octets read, of no STANDARD");
+        assertEquals(2 * 20, HubAnswers.required(new Case("e.8", "base64", Map.of("length", BigInteger.ONE),
+                "\uD800", null, null, new Refusal("CHARACTER", 0, null, false), null, null), false).size(),
+                "a text of no UTF-8");
+        assertEquals(Set.of(), HubAnswers.required(new Case("e.9", "base64", Map.of("length", BigInteger.TWO), null,
+                null, null, new Refusal(null, null, null, true), null, null), false), "options refused");
+    }
+
+    /**
+     * Whole cases planted wrong, judged by the runner through the library: a wrong count, reason, index, octets, text
+     * written or verdict each differs, and the right case does not.
+     */
     @Test
     void aCasePlantedWrongDiffers() {
         Map<String, Object> max = Map.of("max_length", BigInteger.ONE);

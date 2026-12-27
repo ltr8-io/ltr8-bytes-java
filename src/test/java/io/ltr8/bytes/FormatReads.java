@@ -45,6 +45,11 @@ final class FormatReads {
 
     /** A format a case is asked of, named for the report. */
     record Asked(String name, BytesFormat format) {
+
+        /** The entry points of the format, each telling its name under this one's as it is asked. */
+        Entries entries() {
+            return new Entries(name, format);
+        }
     }
 
     /**
@@ -128,7 +133,7 @@ final class FormatReads {
 
     /** Every read of the case's text by {@code asked}, and the write of the text itself. */
     private static void text(Asked asked, Case c, List<String> differences) {
-        BytesFormat f = asked.format();
+        Entries f = asked.entries();
         String p = asked.name() + ".";
         String text = c.input();
         String buffer = BEFORE + text + AFTER;
@@ -183,6 +188,10 @@ final class FormatReads {
         HubAnswers.check(p + "isValid(String, from, to)", expected, () -> f.isValid(buffer, from, to), differences);
         HubAnswers.write(p + "write(StringBuilder, String)", string, sink -> f.write(sink, text), whole, differences);
         HubAnswers.check(p + "isWritable(CharSequence)", expected, () -> f.isWritable(text), differences);
+        if (expected.isValue()) {
+            HubAnswers.same(p + "count(String, from, to)", HubAnswers.counted(expected),
+                    HubAnswers.answer(() -> String.valueOf(f.count(buffer, from, to)), ranged), differences);
+        }
         // A text of a lone surrogate has no octets: getBytes answers those of another text.
         if (StandardCharsets.UTF_8.newEncoder().canEncode(text)) {
             byte[] octets = text.getBytes(StandardCharsets.UTF_8);
@@ -212,7 +221,7 @@ final class FormatReads {
 
     private static void octets(Asked asked, Case c, byte[] buffer, int from, int to, String of, IntUnaryOperator units,
             List<String> differences) {
-        BytesFormat f = asked.format();
+        Entries f = asked.entries();
         String p = asked.name() + ".";
         Answer expected = HubAnswers.read(c);
         Answer string = expected.as(new String(buffer, from, to - from, StandardCharsets.ISO_8859_1));
@@ -235,6 +244,10 @@ final class FormatReads {
         HubAnswers.same(p + "tryRead(destination, offset, " + of + ")", quiet,
                 HubAnswers.quietly(() -> tryInto(room, d -> f.tryRead(d, 1, buffer, from, to))), differences);
         HubAnswers.check(p + "isValid(" + of + ")", expected, () -> f.isValid(buffer, from, to), differences);
+        if (expected.isValue()) {
+            HubAnswers.same(p + "count(" + of + ")", HubAnswers.counted(expected),
+                    HubAnswers.answer(() -> String.valueOf(f.count(buffer, from, to)), units), differences);
+        }
     }
 
     /**
@@ -242,7 +255,7 @@ final class FormatReads {
      * into an array, and the check of the whole and of the range.
      */
     static void writes(Asked asked, byte[] octets, Answer expected, List<String> differences) {
-        BytesFormat f = asked.format();
+        Entries f = asked.entries();
         String p = asked.name() + ".";
         byte[] padded = new byte[octets.length + 4];
         System.arraycopy(octets, 0, padded, 2, octets.length);
@@ -252,7 +265,7 @@ final class FormatReads {
         HubAnswers.write(p + "write(StringBuilder, byte[], from, to)", expected, sink -> f.write(sink, padded, 2, end),
                 index -> index, differences);
         HubAnswers.into(p + "write(destination, offset, byte[], from, to)", expected,
-                (int) f.encoding().textLength(octets.length), d -> f.write(d, HubAnswers.AT, padded, 2, end),
+                (int) f.format().encoding().textLength(octets.length), d -> f.write(d, HubAnswers.AT, padded, 2, end),
                 differences);
         HubAnswers.check(p + "isWritable(byte[])", expected, () -> f.isWritable(octets), differences);
         HubAnswers.check(p + "isWritable(byte[], from, to)", expected, () -> f.isWritable(padded, 2, end),
@@ -277,6 +290,12 @@ final class FormatReads {
         HubAnswers.again();
         byte[] value = HexFormat.of().parseHex(read.value());
         for (Asked asked : formats) {
+            // The count judges no option, so the text refused counts the octets it reads again to.
+            Entries f = asked.entries();
+            HubAnswers.same(asked.name() + ".count, read again", HubAnswers.counted(read),
+                    HubAnswers.answer(() -> String.valueOf(c.octets() != null ? f.count(c.octets(), 0,
+                            c.octets().length) : f.count(c.input(), 0, c.input().length())), index -> index),
+                    differences);
             writes(asked, value, HubAnswers.refusal(c), differences);
         }
     }
