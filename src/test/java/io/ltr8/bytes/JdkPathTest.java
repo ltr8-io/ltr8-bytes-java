@@ -40,7 +40,7 @@ class JdkPathTest {
         for (int count = 0; count <= 60; count++) {
             byte[] octets = new byte[count];
             random.nextBytes(octets);
-            for (String text : variants(encoding.text(octets), random)) {
+            for (String text : variants(Formats.text(encoding, octets), random)) {
                 assertSameDecode(encoding, text);
                 assertReadsAsTheOldRead(encoding, text);
             }
@@ -86,15 +86,15 @@ class JdkPathTest {
 
     @Test
     void eachArrayReturnedIsNewAndTheTextIsUnchanged() {
-        String text = BytesEncoding.BASE64.text(new byte[300]);
+        String text = Formats.text(BytesEncoding.BASE64, new byte[300]);
         StringBuilder builder = new StringBuilder(text);
-        byte[] first = BytesEncoding.BASE64.parse(text);
-        byte[] second = BytesEncoding.BASE64.parse(text);
+        byte[] first = Formats.of(BytesEncoding.BASE64).readBytes(text);
+        byte[] second = Formats.of(BytesEncoding.BASE64).readBytes(text);
         assertNotSame(first, second);
         first[0] = 1;
-        assertArrayEquals(new byte[300], BytesEncoding.BASE64.parse(text));
-        assertArrayEquals(new byte[300], BytesEncoding.BASE64.parse(builder));
-        assertEquals(BytesEncoding.BASE64.text(new byte[300]), text);
+        assertArrayEquals(new byte[300], Formats.of(BytesEncoding.BASE64).readBytes(text));
+        assertArrayEquals(new byte[300], Formats.of(BytesEncoding.BASE64).readBytes(builder));
+        assertEquals(Formats.text(BytesEncoding.BASE64, new byte[300]), text);
         assertEquals(text, builder.toString());
     }
 
@@ -154,16 +154,17 @@ class JdkPathTest {
         String buffer = "x=" + text + "==";
         int from = 2;
         int to = from + text.length();
-        for (String read : List.of(outcome(encoding, text, 0, () -> encoding.parse(text)),
-                outcome(encoding, text, from, () -> encoding.parse(buffer, from, to)),
-                outcome(encoding, text, 0, () -> encoding.parse(new StringBuilder(text))),
-                outcome(encoding, text, from, () -> encoding.parse(new StringBuilder(buffer), from, to)),
-                outcome(encoding, text, from, () -> encoding.parse(CharBuffer.wrap(buffer), from, to)))) {
+        for (String read : List.of(outcome(encoding, text, 0, () -> Formats.of(encoding).readBytes(text)),
+                outcome(encoding, text, from, () -> Formats.of(encoding).readBytes(buffer, from, to)),
+                outcome(encoding, text, 0, () -> Formats.of(encoding).readBytes(new StringBuilder(text))),
+                outcome(encoding, text, from, () -> Formats.of(encoding).readBytes(new StringBuilder(buffer), from, to)),
+                outcome(encoding, text, from, () -> Formats.of(encoding).readBytes(CharBuffer.wrap(buffer), from, to)))) {
             LegacyBytesCodec.assertSameOutcome(expected, read, text, () -> text);
         }
         boolean admitted = !expected.startsWith("refused: ");
-        assertEquals(admitted, encoding.isValid(buffer, from, to), text);
-        assertEquals(admitted ? expected : null, encoding.tryParse(buffer, from, to).map(HexFormat.of()::formatHex)
+        assertEquals(admitted, Formats.of(encoding).isValid(buffer, from, to), text);
+        assertEquals(admitted ? expected : null, Formats.of(encoding).tryReadBytes(buffer, from,
+                to).map(HexFormat.of()::formatHex)
                 .orElse(null), text);
     }
 
@@ -208,11 +209,11 @@ class JdkPathTest {
     }
     /**
      * Where {@link java.util.Base64} refuses a text the library's scan admits, which no JDK is known to do, the scan's
-     * verdict stands and the text is read by it. The parser's handler of the JDK's refusal is called here as the
+     * verdict stands and the text is read by it. The format's handler of the JDK's refusal is called here as the
      * catch of the JDK's exception calls it, for every holder, into a new array and into the caller's from an offset
      * that is not 0, through a value that holds the array, the range and the octets it is handed.
      *
-     * <p>No real text reaches the handler's four callers in {@link BytesParser} with a text the scan admits: the JDK
+     * <p>No real text reaches the handler's four callers in {@link BytesFormat} with a text the scan admits: the JDK
      * refuses none, and a seam that made it refuse would put a field and a branch on every ordinary read. Those
      * callers pass the destination and the value function, so this test does not hold that they pass them; every test
      * of a text the JDK refuses goes through all four, and holds what they pass for a refusal.
@@ -222,10 +223,10 @@ class JdkPathTest {
     void aTextTheScanAdmitsIsReadByItWhereTheJdkRefusesIt(BytesEncoding encoding) {
         byte[] octets = new byte[47];
         new Random(54).nextBytes(octets);
-        String padded = encoding.text(octets);
+        String padded = Formats.text(encoding, octets);
         BytesValue<Handed> handed = (array, from, to) -> new Handed(array, from, to, Arrays.copyOfRange(array, from, to));
-        for (BytesParser<byte[]> parser : List.of(encoding.parser().build(),
-                encoding.parser().allowMissingPadding(true).build())) {
+        for (BytesFormat parser : List.of(Formats.builder(encoding).build(),
+                Formats.builder(encoding).allowMissingPadding(true).build())) {
             List<String> texts = parser.allowMissingPadding() ? List.of(padded, padded.replace("=", "")) : List.of(padded);
             for (String text : texts) {
                 String buffer = "xy" + text + "z";
@@ -234,9 +235,9 @@ class JdkPathTest {
                 byte[] ascii = buffer.getBytes(StandardCharsets.US_ASCII);
                 List<Supplier<Handed>> fresh = new ArrayList<>();
                 for (CharSequence held : List.of(buffer, new StringBuilder(buffer), CharBuffer.wrap(buffer))) {
-                    fresh.add(() -> parser.hostRefused(held, from, to, null, 0, handed, BytesRefusal.throwing()));
+                    fresh.add(() -> (Handed) parser.hostRefused(held, from, to, null, 0, handed));
                 }
-                fresh.add(() -> parser.hostRefused(ascii, from, to, null, 0, handed, BytesRefusal.throwing()));
+                fresh.add(() -> (Handed) parser.hostRefused(ascii, from, to, null, 0, handed));
                 for (Supplier<Handed> read : fresh) {
                     Handed value = read.get();
                     assertEquals(List.of(0, octets.length, octets.length), List.of(value.from, value.to,
@@ -248,11 +249,11 @@ class JdkPathTest {
                 for (CharSequence held : List.of(buffer, new StringBuilder(buffer), CharBuffer.wrap(buffer))) {
                     byte[] destination = new byte[octets.length + 5];
                     intos.add(destination);
-                    into.add(() -> parser.hostRefused(held, from, to, destination, 3, handed, BytesRefusal.throwing()));
+                    into.add(() -> (Handed) parser.hostRefused(held, from, to, destination, 3, handed));
                 }
                 byte[] destination = new byte[octets.length + 5];
                 intos.add(destination);
-                into.add(() -> parser.hostRefused(ascii, from, to, destination, 3, handed, BytesRefusal.throwing()));
+                into.add(() -> (Handed) parser.hostRefused(ascii, from, to, destination, 3, handed));
                 for (int i = 0; i < into.size(); i++) {
                     Handed value = into.get(i).get();
                     byte[] array = intos.get(i);
@@ -264,7 +265,7 @@ class JdkPathTest {
             }
             String refused = padded.substring(0, 30) + "$" + padded.substring(31);
             BytesSyntaxException e = assertThrows(BytesSyntaxException.class, () -> parser.hostRefused(refused, 0,
-                    refused.length(), null, 0, handed, BytesRefusal.throwing()));
+                    refused.length(), null, 0, handed));
             assertEquals(List.of(BytesSyntaxException.Reason.CHARACTER, 30), List.of(e.reason(), e.index()));
         }
     }

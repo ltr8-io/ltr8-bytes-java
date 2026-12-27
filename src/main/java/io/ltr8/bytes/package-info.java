@@ -1,8 +1,8 @@
 /**
  * The base encodings of RFC 4648: base64 (§4), base64url (§5), base32 (§6) and base16 (§8), each read from text to
- * octets and written back. {@link io.ltr8.bytes.BytesEncoding} names the four and reads and writes them;
- * {@link io.ltr8.bytes.BytesParser} also judges the number of octets against a length, a minimum and a maximum. Every
- * read has a maximum, 16 MiB of octets unless a parser sets another.
+ * octets and written back. {@link io.ltr8.bytes.BytesEncoding} names the four, and a
+ * {@link io.ltr8.bytes.BytesFormat} reads and writes one of them, and judges the number of octets against a length, a
+ * minimum and a maximum. Every read and every write has a maximum, 16 MiB of octets unless a format sets another.
  *
  * <h2>Conformance to RFC 4648</h2>
  *
@@ -10,7 +10,7 @@
  * is refused, as §3.3 requires where nothing says otherwise: a space, a line break, the other base64 alphabet's two
  * characters, and every character beyond ASCII. Base64, base64url and base32 require the padding §3.2 describes, so
  * the length of every text is a whole number of quanta: 4 characters for base64 and base64url, 8 for base32, 2 for
- * base16, which has no padding. A {@link io.ltr8.bytes.BytesParser} of base64 or base64url built with
+ * base16, which has no padding. A {@link io.ltr8.bytes.BytesFormat} of base64 or base64url built with
  * {@code allowMissingPadding} also reads a last quantum short of its padding, as RFC 9651 and RFC 7515 write it.
  *
  * <p><b>Case is the alphabet's.</b> Base64 and base64url are case-sensitive by their alphabets. Base32 is read in
@@ -21,8 +21,7 @@
  * no such bits.
  *
  * <p><b>The octets are the caller's.</b> Every array a read makes is new, and no array given is kept, so neither side
- * changes the other's later. A parse into the caller's array answers what its parser's value function makes of that
- * array, which with no {@code reading} is the array itself; an array given to be written into is written from the
- * offset given and no further than the octets or text written.
+ * changes the other's later. A read into the caller's array answers the index after the octets it wrote, and an
+ * array given to be written into is written from the offset given and no further than the octets or text written.
  */
 package io.ltr8.bytes;

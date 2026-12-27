@@ -1,9 +1,10 @@
 package io.ltr8.bytes;
 
 /**
- * A parse's refusal, of one of two kinds: a {@link BytesSyntaxException} where the text is not of its encoding, and
- * the caller changes the text, and a {@link BytesConstraintException} where a parser's option refuses its number of
- * octets, and the caller may move the option. A caller catches this one type and switches over it with no
+ * A format's refusal, of one of two kinds: a {@link BytesSyntaxException} where the text is not of its encoding, and
+ * the caller changes the text, and a {@link BytesConstraintException} where a format's option refuses its number of
+ * octets, and the caller may move the option. A write throws them as a read does, for octets or a {@code String} the
+ * read would refuse. A caller catches this one type and switches over it with no
  * {@code default}, which the compiler checks covers both kinds, or catches the {@code IllegalArgumentException} it
  * extends.
  *

@@ -34,13 +34,13 @@ class TestVectorTest {
             "foobar, 666F6F626172"})
     void base16(String octets, String text) {
         byte[] expected = octets.getBytes(StandardCharsets.US_ASCII);
-        assertArrayEquals(expected, BytesEncoding.BASE16.parse(text));
-        assertEquals(text.toLowerCase(Locale.ROOT), BytesEncoding.BASE16.text(expected));
+        assertArrayEquals(expected, Formats.of(BytesEncoding.BASE16).readBytes(text));
+        assertEquals(text.toLowerCase(Locale.ROOT), Formats.text(BytesEncoding.BASE16, expected));
     }
 
     private static void bothWays(BytesEncoding encoding, String octets, String text) {
         byte[] expected = octets.getBytes(StandardCharsets.US_ASCII);
-        assertArrayEquals(expected, encoding.parse(text));
-        assertEquals(text, encoding.text(expected));
+        assertArrayEquals(expected, Formats.of(encoding).readBytes(text));
+        assertEquals(text, Formats.text(encoding, expected));
     }
 }

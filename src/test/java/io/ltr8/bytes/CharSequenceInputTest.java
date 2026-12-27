@@ -44,8 +44,10 @@ class CharSequenceInputTest {
     static Stream<Arguments> texts() {
         Stream<Arguments> refused = ReasonTest.refusals().map(a -> Arguments.of(a.get()[0], a.get()[1]));
         Stream<Arguments> admitted = Stream.of(BytesEncoding.values()).flatMap(encoding -> Stream.of("",
-                encoding.text(new byte[] {1}), encoding.text(new byte[] {1, 2}), encoding.text(new byte[] {1, 2, 3}),
-                encoding.text(new byte[] {(byte) 0xFF, 0, (byte) 0x80, 0x7F, 9, 10, 11}), encoding.text(LONG))
+                Formats.text(encoding, new byte[] {1}), Formats.text(encoding, new byte[] {1, 2}), Formats.text(encoding,
+                new byte[] {1, 2, 3}),
+                Formats.text(encoding, new byte[] {(byte) 0xFF, 0, (byte) 0x80, 0x7F, 9, 10, 11}), Formats.text(encoding,
+                LONG))
                 .map(text -> Arguments.of(encoding, text)));
         return Stream.concat(admitted, refused).flatMap(a -> AROUND.stream().map(around -> Arguments.of(a.get()[0],
                 a.get()[1], around[0], around[1])));
@@ -55,10 +57,11 @@ class CharSequenceInputTest {
     @MethodSource("texts")
     void aSequenceOtherThanAStringIsReadAsTheString(BytesEncoding encoding, String text, String before,
             String after) {
-        Outcome expected = outcome(() -> encoding.parse(text));
+        Outcome expected = outcome(() -> Formats.of(encoding).readBytes(text));
         for (CharSequence sequence : List.of(new StringBuilder(text), CharBuffer.wrap(text),
                 CharBuffer.wrap(text.toCharArray()), new Guarded(text, 0, text.length(), true))) {
-            assertEquals(expected, outcome(() -> encoding.parse(sequence)), sequence.getClass().getSimpleName());
+            assertEquals(expected, outcome(() -> Formats.of(encoding).readBytes(sequence)),
+                    sequence.getClass().getSimpleName());
         }
     }
 
@@ -69,8 +72,8 @@ class CharSequenceInputTest {
         String buffer = before + text + after;
         int from = before.length();
         int to = from + text.length();
-        assertEquals(outcome(() -> encoding.parse(text)).shifted(from),
-                outcome(() -> encoding.parse(new Guarded(buffer, from, to, true), from, to)));
+        assertEquals(outcome(() -> Formats.of(encoding).readBytes(text)).shifted(from),
+                outcome(() -> Formats.of(encoding).readBytes(new Guarded(buffer, from, to, true), from, to)));
     }
 
     /**
@@ -80,34 +83,34 @@ class CharSequenceInputTest {
     @ParameterizedTest
     @MethodSource("texts")
     void everyFormReadsAnyOtherSequenceWithoutACopy(BytesEncoding encoding, String text, String before, String after) {
-        Outcome whole = outcome(() -> encoding.parse(text));
+        Outcome whole = outcome(() -> Formats.of(encoding).readBytes(text));
         boolean admitted = whole.reason == null;
         String buffer = before + text + after;
         int from = before.length();
         int to = from + text.length();
         CharSequence alone = new Guarded(text, 0, text.length(), false);
         CharSequence ranged = new Guarded(buffer, from, to, false);
-        BytesParser<byte[]> readyMade = ConfigurableParserTest.readyMade(encoding);
-        BytesParser<byte[]> bounded = encoding.parser().minLength(1).maxLength(5).build();
+        BytesFormat readyMade = ConfigurableParserTest.readyMade(encoding);
+        BytesFormat bounded = Formats.builder(encoding).minLength(1).maxLength(5).build();
         boolean boundedAdmits = admitted && whole.octets.length() / 2 >= 1 && whole.octets.length() / 2 <= 5;
-        assertEquals(admitted, encoding.tryParse(alone).isPresent());
-        assertEquals(admitted, encoding.isValid(alone));
-        assertEquals(admitted, encoding.tryParse(ranged, from, to).isPresent());
-        assertEquals(admitted, encoding.isValid(ranged, from, to));
-        assertEquals(admitted, readyMade.tryParse(ranged, from, to).isPresent());
+        assertEquals(admitted, Formats.of(encoding).tryReadBytes(alone).isPresent());
+        assertEquals(admitted, Formats.of(encoding).isValid(alone));
+        assertEquals(admitted, Formats.of(encoding).tryReadBytes(ranged, from, to).isPresent());
+        assertEquals(admitted, Formats.of(encoding).isValid(ranged, from, to));
+        assertEquals(admitted, readyMade.tryReadBytes(ranged, from, to).isPresent());
         assertEquals(admitted, readyMade.isValid(ranged, from, to));
-        assertEquals(boundedAdmits, bounded.tryParse(alone).isPresent());
+        assertEquals(boundedAdmits, bounded.tryReadBytes(alone).isPresent());
         assertEquals(boundedAdmits, bounded.isValid(alone));
-        assertEquals(boundedAdmits, bounded.tryParse(ranged, from, to).isPresent());
+        assertEquals(boundedAdmits, bounded.tryReadBytes(ranged, from, to).isPresent());
         assertEquals(boundedAdmits, bounded.isValid(ranged, from, to));
-        assertEquals(whole, outcome(() -> encoding.parse(alone)));
-        assertEquals(whole.shifted(from), outcome(() -> encoding.parse(ranged, from, to)));
-        assertEquals(whole.shifted(from), outcome(() -> readyMade.parse(ranged, from, to)));
+        assertEquals(whole, outcome(() -> Formats.of(encoding).readBytes(alone)));
+        assertEquals(whole.shifted(from), outcome(() -> Formats.of(encoding).readBytes(ranged, from, to)));
+        assertEquals(whole.shifted(from), outcome(() -> readyMade.readBytes(ranged, from, to)));
         if (admitted) {
             if (boundedAdmits) {
-                assertEquals(whole, outcome(() -> bounded.parse(ranged, from, to)));
+                assertEquals(whole, outcome(() -> bounded.readBytes(ranged, from, to)));
             } else {
-                assertThrows(BytesConstraintException.class, () -> bounded.parse(ranged, from, to));
+                assertThrows(BytesConstraintException.class, () -> bounded.readBytes(ranged, from, to));
             }
         }
     }
@@ -116,7 +119,7 @@ class CharSequenceInputTest {
     void anEmptyRangeIsReadAsTheEmptyText() {
         for (BytesEncoding encoding : BytesEncoding.values()) {
             for (int at = 0; at <= 4; at++) {
-                assertEquals(0, encoding.parse(new Guarded("TWFu", at, at, false), at, at).length);
+                assertEquals(0, Formats.of(encoding).readBytes(new Guarded("TWFu", at, at, false), at, at).length);
             }
         }
     }
@@ -124,17 +127,17 @@ class CharSequenceInputTest {
     @Test
     void aRangeOutsideTheTextIsRefusedAtEntry() {
         for (BytesEncoding encoding : BytesEncoding.values()) {
-            assertThrows(IndexOutOfBoundsException.class, () -> encoding.parse("TWFu", 3, 2));
-            assertThrows(IndexOutOfBoundsException.class, () -> encoding.parse("TWFu", 0, 5));
-            assertThrows(IndexOutOfBoundsException.class, () -> encoding.tryParse("TWFu", -1, 4));
-            assertThrows(IndexOutOfBoundsException.class, () -> encoding.isValid("TWFu", 0, 5));
-            assertThrows(IndexOutOfBoundsException.class, () -> BytesParser.BASE64.isValid("TWFu", 2, 1));
+            assertThrows(IndexOutOfBoundsException.class, () -> Formats.of(encoding).readBytes("TWFu", 3, 2));
+            assertThrows(IndexOutOfBoundsException.class, () -> Formats.of(encoding).readBytes("TWFu", 0, 5));
+            assertThrows(IndexOutOfBoundsException.class, () -> Formats.of(encoding).tryReadBytes("TWFu", -1, 4));
+            assertThrows(IndexOutOfBoundsException.class, () -> Formats.of(encoding).isValid("TWFu", 0, 5));
+            assertThrows(IndexOutOfBoundsException.class, () -> Formats.of(BytesEncoding.BASE64).isValid("TWFu", 2, 1));
             assertEquals("text", assertThrows(NullPointerException.class,
-                    () -> encoding.parse((CharSequence) null, 0, 0)).getMessage());
+                    () -> Formats.of(encoding).readBytes((CharSequence) null, 0, 0)).getMessage());
             assertEquals("text", assertThrows(NullPointerException.class,
-                    () -> encoding.isValid(null)).getMessage());
+                    () -> Formats.of(encoding).isValid(null)).getMessage());
             assertEquals("text", assertThrows(NullPointerException.class,
-                    () -> BytesParser.BASE16.tryParse(null)).getMessage());
+                    () -> Formats.of(BytesEncoding.BASE16).tryReadBytes(null)).getMessage());
         }
     }
 
