@@ -235,17 +235,9 @@ class FormatTest {
                     }
 
                     @Override
-                    public RuntimeException length(CharSequence text, BytesFormat format, Constraint constraint, long count,
+                    public RuntimeException length(BytesFormat format, Constraint constraint, long count,
                             long bound) {
-                        handed.add("write " + text + " " + constraint + " " + count + " " + bound);
-                        return new Refused("write constraint");
-                    }
-
-                    @Override
-                    public RuntimeException length(byte[] octets, int from, int to, BytesFormat format,
-                            Constraint constraint, long count, long bound) {
-                        handed.add("write " + HexFormat.of().formatHex(octets, from, to) + " of " + octets.length + " "
-                                + constraint + " " + count + " " + bound);
+                        handed.add("write " + format.encoding() + " " + constraint + " " + count + " " + bound);
                         return new Refused("write constraint");
                     }
                 }).build();
@@ -264,9 +256,8 @@ class FormatTest {
         assertEquals("write constraint", assertThrows(Refused.class,
                 () -> format.write(new byte[10], 0, new byte[] {9, 1, 2, 3}, 1, 4)).why);
         assertEquals(List.of("0z BASE16 CHARACTER 2", "aabbcc MAX_LENGTH 3 2", "0z BASE16 CHARACTER 1",
-                "0z BASE16 CHARACTER 1", "write 0z CHARACTER 1", "write aabbcc MAX_LENGTH 3 2",
-                "write 010203 of 3 MAX_LENGTH 3 2", "write 010203 of 5 MAX_LENGTH 3 2",
-                "write 010203 of 4 MAX_LENGTH 3 2"), handed);
+                "0z BASE16 CHARACTER 1", "write 0z CHARACTER 1", "write BASE16 MAX_LENGTH 3 2",
+                "write BASE16 MAX_LENGTH 3 2", "write BASE16 MAX_LENGTH 3 2", "write BASE16 MAX_LENGTH 3 2"), handed);
     }
 
     @Test
@@ -418,14 +409,7 @@ class FormatTest {
             }
 
             @Override
-            public RuntimeException length(CharSequence text, BytesFormat format, Constraint constraint, long count,
-                    long bound) {
-                throw new AssertionError(constraint);
-            }
-
-            @Override
-            public RuntimeException length(byte[] octets, int from, int to, BytesFormat format, Constraint constraint,
-                    long count, long bound) {
+            public RuntimeException length(BytesFormat format, Constraint constraint, long count, long bound) {
                 throw new AssertionError(constraint);
             }
         };
@@ -573,6 +557,7 @@ class FormatTest {
                         continue;
                     }
                     assertTrue(format.isWritable(read.get()), text);
+                    assertTrue(format.isWritable(text), text);
                     StringBuilder sink = new StringBuilder();
                     format.write(sink, read.get());
                     assertArrayEquals(read.get(), format.readBytes(sink), text + " written " + sink);
@@ -604,5 +589,79 @@ class FormatTest {
                 yield text.substring(0, last) + next + text.substring(last + 1);
             }
         };
+    }
+
+    /** {@code isWritable} of a text answers whether the write of it succeeds, over random texts of each encoding. */
+    @Test
+    void isWritableOfATextIsWhetherItsWriteSucceeds() {
+        Random random = new Random(37);
+        String pool = "AQgw09+/-_=$ \u00e9TWFu";
+        for (BytesEncoding encoding : BytesEncoding.values()) {
+            for (BytesFormat format : List.of(BytesFormat.builder().encoding(encoding).build(),
+                    BytesFormat.builder().encoding(encoding).minLength(1).maxLength(6).build())) {
+                for (int n = 0; n < 3_000; n++) {
+                    StringBuilder text = new StringBuilder();
+                    for (int k = random.nextInt(14); k > 0; k--) {
+                        text.append(pool.charAt(random.nextInt(pool.length())));
+                    }
+                    String written = text.toString();
+                    boolean wrote;
+                    try {
+                        format.write(new StringBuilder(), written);
+                        wrote = true;
+                    } catch (BytesParserException e) {
+                        wrote = false;
+                    }
+                    assertEquals(wrote, format.isWritable(written), encoding + " " + written);
+                }
+            }
+        }
+    }
+
+    /**
+     * A read's refusal is handed the very sequence the read was given, the same reference, with the range, by each
+     * method; a read of octets hands a view of the caller's whole array, each character the octet of its value.
+     */
+    @Test
+    void aReadsRefusalIsHandedTheVerySequence() {
+        List<Object> handed = new ArrayList<>();
+        ReadRefusal recording = new ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format, Reason reason,
+                    int index) {
+                handed.addAll(List.of(text, from, to));
+                return Readings.ANSWERED;
+            }
+
+            @Override
+            public RuntimeException length(CharSequence text, int from, int to, BytesFormat format,
+                    Constraint constraint, long count, long bound) {
+                handed.addAll(List.of(text, from, to));
+                return Readings.ANSWERED;
+            }
+        };
+        BytesFormat format = BytesFormat.builder().maxLength(48).readRefusal(recording).build();
+        // Scanned and refused for a character, refused for the count, and the JDK's path refused for a character.
+        for (String refused : List.of("TW$u", "A".repeat(80), "A".repeat(60) + "TW$u")) {
+            String buffer = "~~" + refused + "~";
+            int to = 2 + refused.length();
+            for (CharSequence sequence : List.of(buffer, new StringBuilder(buffer), CharBuffer.wrap(buffer))) {
+                for (Runnable read : List.<Runnable>of(() -> format.readBytes(sequence, 2, to),
+                        () -> format.readString(sequence, 2, to), () -> format.read(new byte[64], 0, sequence, 2, to),
+                        () -> format.readValue(sequence, 2, to, (o, f, t) -> "never"))) {
+                    handed.clear();
+                    assertSame(Readings.ANSWERED, assertThrows(RuntimeException.class, read::run));
+                    assertSame(sequence, handed.get(0), refused);
+                    assertEquals(List.of(2, to), handed.subList(1, 3), refused);
+                }
+            }
+            byte[] octets = buffer.getBytes(StandardCharsets.US_ASCII);
+            handed.clear();
+            assertSame(Readings.ANSWERED, assertThrows(RuntimeException.class, () -> format.readBytes(octets, 2, to)));
+            CharSequence view = (CharSequence) handed.get(0);
+            assertEquals(List.of(2, to), handed.subList(1, 3));
+            assertEquals(buffer, view.toString(), "a view of the whole array");
+            assertEquals(octets.length, view.length());
+        }
     }
 }

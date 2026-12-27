@@ -11,6 +11,11 @@ import io.ltr8.bytes.BytesSyntaxException.Reason;
  * which must not be null. It is called only where a read refuses, and never by a {@code tryRead} or by
  * {@link BytesFormat#isValid}. The sequence must not be retained past the call.
  *
+ * <p>A read of a {@link CharSequence} hands its refusal the very sequence it was given, the same reference, with the
+ * range, so that a caller may know its call by it. A read of octets hands a {@code CharSequence} view of the caller's
+ * whole array, made only when the read is refused and copying nothing, whose every character is the octet of its
+ * value, with the range in octets.
+ *
  * <p>There are two methods: a text not of the encoding, and a text whose number of octets an option refuses. Every
  * option of a format but its encoding is a bound on that number. No method has a default: every format has a bound
  * on the number of octets, whatever its options, so a refusal that answered only {@link #syntax} would be called for

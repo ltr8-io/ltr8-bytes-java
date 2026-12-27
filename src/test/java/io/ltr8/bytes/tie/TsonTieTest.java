@@ -142,7 +142,8 @@ class TsonTieTest {
 
     /**
      * The write refusal a caller such as TSON gives its builder: the write is bound as a handle
-     * {@code (StringBuilder,T)void}, so only the refusal sees the value refused, and it words the message of it.
+     * {@code (StringBuilder,T)void}, so the refusal words the message, of the text where it is refused for its form, and
+     * of the format, the bound and the count where it is refused for its number of octets.
      */
     static final WriteRefusal WORDED = new WriteRefusal() {
         @Override
@@ -152,21 +153,12 @@ class TsonTieTest {
         }
 
         @Override
-        public RuntimeException length(CharSequence text, BytesFormat format, Constraint constraint, long count,
-                long bound) {
-            return new FieldRefused("a text of " + text.length() + " characters holds " + count + " octets, and "
-                    + constraint + " is " + bound);
-        }
-
-        @Override
-        public RuntimeException length(byte[] octets, int from, int to, BytesFormat format, Constraint constraint,
-                long count, long bound) {
-            return new FieldRefused("the value holds " + (to - from) + " octets, of an array of " + octets.length
-                    + ", and " + constraint + " is " + bound);
+        public RuntimeException length(BytesFormat format, Constraint constraint, long count, long bound) {
+            return new FieldRefused(format.encoding() + " of " + count + " octets, and " + constraint + " is " + bound);
         }
     };
 
-    /** A write bound as a handle is refused with a message worded from the value, which the refusal is handed. */
+    /** A write bound as a handle is refused with a message the refusal words, of the text or of the figures. */
     @Test
     void aWritesRefusalWordsItsMessageFromTheValue() throws Throwable {
         BytesFormat format = BytesFormat.builder().length(32).writeRefusal(WORDED).build();
@@ -175,15 +167,15 @@ class TsonTieTest {
         Tie slice = tieRecord(format, Slice.class, (BytesValue<Slice>) Slice::new, MethodHandles.lookup());
         Tie any = tie(BytesFormat.builder().writeRefusal(WORDED).build(), String.class);
         StringBuilder sink = new StringBuilder("x");
-        assertEquals("the value holds 31 octets, of an array of 31, and LENGTH is 32",
+        assertEquals("BASE64 of 31 octets, and LENGTH is 32",
                 assertThrows(FieldRefused.class, () -> {
                     sha256.write().invokeExact(sink, new byte[31]);
                 }).getMessage());
-        assertEquals("the value holds 3 octets, of an array of 40, and LENGTH is 32",
+        assertEquals("BASE64 of 3 octets, and LENGTH is 32",
                 assertThrows(FieldRefused.class, () -> {
                     slice.write().invokeExact(sink, new Slice(new byte[40], 5, 8));
                 }).getMessage());
-        assertEquals("a text of 4 characters holds 3 octets, and LENGTH is 32",
+        assertEquals("BASE64 of 3 octets, and LENGTH is 32",
                 assertThrows(FieldRefused.class, () -> {
                     text.write().invokeExact(sink, "TWFu");
                 }).getMessage());

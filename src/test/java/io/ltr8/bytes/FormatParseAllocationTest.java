@@ -52,14 +52,7 @@ class FormatParseAllocationTest {
         }
 
         @Override
-        public RuntimeException length(CharSequence text, BytesFormat format, Constraint constraint, long count,
-                long bound) {
-            return HELD;
-        }
-
-        @Override
-        public RuntimeException length(byte[] octets, int from, int to, BytesFormat format, Constraint constraint,
-                long count, long bound) {
+        public RuntimeException length(BytesFormat format, Constraint constraint, long count, long bound) {
             return HELD;
         }
     };
@@ -148,6 +141,8 @@ class FormatParseAllocationTest {
         ledger.none("a held refusal, write of a String refused, a character",
                 held(() -> holding.write(appended, refused)));
         ledger.none("isWritable", () -> sink = sixteen.isWritable(OCTETS));
+        ledger.none("isWritable of a text", () -> sink = sixteen.isWritable(text));
+        ledger.none("isWritable of a text refused, a character", () -> sink = holding.isWritable(refused));
     }
 
     /** {@code call}, its refusal of {@link #HELD} caught; made once, so that a measured call makes no lambda. */

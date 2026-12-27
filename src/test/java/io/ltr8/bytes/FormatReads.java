@@ -200,57 +200,73 @@ final class FormatReads {
             format.write(sink, text);
             return c.accepted() == null ? new byte[0] : HexFormat.of().parseHex((String) c.accepted());
         }, characters).judge(c, differences);
+        if (format.isWritable(text) != (c.accepted() != null)) {
+            differences.add("format.isWritable(text) answered " + format.isWritable(text));
+        }
         String expected = c.accepted() != null ? "x" + text : "x";
         if (!sink.toString().equals(expected)) {
             differences.add(HubSuite.differs("format.write(StringBuilder, String)", expected, sink.toString()));
         }
         if (c.accepted() == null) {
             Handed handed = new Handed();
-            handed.refused(() -> Readings.writing(format, handed).write(new StringBuilder(), text));
-            if (handed.value != text || handed.what == null) {
+            BytesFormat recording = Readings.writing(format, handed);
+            handed.refused(() -> recording.write(new StringBuilder(), text));
+            boolean syntax = handed.text == text && handed.format == recording && handed.constraint == null;
+            if (handed.what == null || !(syntax || handed.length(recording, -1))) {
                 differences.add("format.write(StringBuilder, String)'s refusal was handed " + handed);
             }
         }
     }
 
-    /** A write's refusal that records what it is handed, the value by identity, and answers the test's exception. */
+    /** A write's refusal that records what it is handed, the text and the format by identity. */
     private static final class Handed implements WriteRefusal {
 
-        Object value;
-        int from = -1;
-        int to = -1;
+        CharSequence text;
+        BytesFormat format;
+        Constraint constraint;
+        long count = -1;
+        long bound = -1;
         String what;
 
         @Override
         public RuntimeException syntax(CharSequence text, BytesFormat format, Reason reason, int index) {
-            value = text;
+            this.text = text;
+            this.format = format;
             what = "syntax " + reason + " " + index;
             return Readings.ANSWERED;
         }
 
         @Override
-        public RuntimeException length(CharSequence text, BytesFormat format, Constraint constraint, long count,
-                long bound) {
-            value = text;
-            what = "constraint " + constraint + " " + count;
+        public RuntimeException length(BytesFormat format, Constraint constraint, long count, long bound) {
+            this.format = format;
+            this.constraint = constraint;
+            this.count = count;
+            this.bound = bound;
+            what = "length " + constraint + " " + count + " " + bound;
             return Readings.ANSWERED;
         }
 
-        @Override
-        public RuntimeException length(byte[] octets, int from, int to, BytesFormat format, Constraint constraint,
-                long count, long bound) {
-            value = octets;
-            this.from = from;
-            this.to = to;
-            what = "constraint " + constraint + " " + count;
-            return Readings.ANSWERED;
+        /**
+         * Whether it was handed {@code format}, a length refusal of {@code count} octets, or of any where it is -1,
+         * and the bound the accessor the constraint names answers.
+         */
+        boolean length(BytesFormat format, long count) {
+            return this.format == format && text == null && this.count >= 0 && (count < 0 || this.count == count)
+                    && constraint != null
+                    && bound == switch (constraint) {
+                        case MIN_LENGTH -> format.minLength();
+                        case MAX_LENGTH -> format.maxLength();
+                        case LENGTH -> format.length().orElse(-1);
+                    };
         }
 
         /** Runs {@code write}, which must be refused through this refusal. */
         void refused(Runnable write) {
-            value = null;
-            from = -1;
-            to = -1;
+            text = null;
+            format = null;
+            constraint = null;
+            count = -1;
+            bound = -1;
             what = null;
             try {
                 write.run();
@@ -264,8 +280,7 @@ final class FormatReads {
 
         @Override
         public String toString() {
-            return what + " of " + (value == null ? "null" : value.getClass().getSimpleName()) + " [" + from + ", " + to
-                    + ")";
+            return what + " of " + (text == null ? "no text" : "a text");
         }
     }
 
@@ -383,11 +398,11 @@ final class FormatReads {
                 Handed handed = new Handed();
                 BytesFormat recording = Readings.writing(format, handed);
                 handed.refused(() -> recording.write(sink, octets));
-                if (handed.value != octets || handed.from != 0 || handed.to != octets.length || sink.length() != 0) {
+                if (!handed.length(recording, octets.length) || sink.length() != 0) {
                     differences.add("format.write's refusal was handed " + handed);
                 }
                 handed.refused(() -> recording.write(new byte[0], 0, octets, 0, octets.length));
-                if (handed.value != octets || handed.from != 0 || handed.to != octets.length) {
+                if (!handed.length(recording, octets.length)) {
                     differences.add("format.write(destination, offset)'s refusal was handed " + handed);
                 }
             }

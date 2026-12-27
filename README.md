@@ -142,13 +142,13 @@ int written = sha256.write(buffer, offset, digest, 0, 32);   // into the caller'
 ```
 
 A write appends the text that the same format's read gives back as the same octets, and refuses where that read would
-refuse its text: octets whose number an option refuses, the 16 MiB bound among them, and a `String` the read refuses.
-A refused write appends nothing. `isWritable(octets)` says whether a write of them would write them, calling no
-refusal and allocating nothing; of a `String`, `isValid(text)` says it. A write chooses
-one spelling where a read admits several: it pads always, under `allowMissingPadding` too, writes base32 in upper case
-and base16 in lower case, writes the bits after the last octet as zero, and breaks no line. `readString` and the write
-of a `String` keep the spelling the text was given in. A write answers no `String`: a caller that wants one appends to
-a `StringBuilder` and takes its `toString()`.
+refuse its text: octets whose number an option refuses, the 16 MiB bound among them, and a `String` the read refuses. A
+refused write appends nothing. `isWritable(octets)` and `isWritable(text)` say whether a write would succeed, calling no
+refusal and allocating nothing; `isWritable(text)` answers as `isValid(text)` does. A write chooses one spelling where a
+read admits several: it pads always, under `allowMissingPadding` too, writes base32 in upper case and base16 in lower
+case, writes the bits after the last octet as zero, and breaks no line. `readString` and the write of a `String` keep
+the spelling the text was given in. A write answers no `String`: a caller that wants one appends to a `StringBuilder`
+and takes its `toString()`.
 
 ### Padding left off
 
@@ -261,17 +261,18 @@ RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format,
 RuntimeException length(CharSequence text, int from, int to, BytesFormat format, Constraint constraint, long count,
         long bound);                                                     // ReadRefusal
 RuntimeException syntax(CharSequence text, BytesFormat format, Reason reason, int index);
-RuntimeException length(CharSequence text, BytesFormat format, Constraint constraint, long count, long bound);
-RuntimeException length(byte[] octets, int from, int to, BytesFormat format, Constraint constraint, long count,
-        long bound);                                                     // WriteRefusal
+RuntimeException length(BytesFormat format, Constraint constraint, long count, long bound);   // WriteRefusal
 ```
 
-A write's refusal is handed what the write was asked to write, so that a caller that binds a write as a handle
-`(StringBuilder, byte[])void` can word its message from the value: the text of a write of a `String`, and the array
-and the range of a write of octets, to a `StringBuilder` or into the caller's array. The array is the caller's own,
-handed over with no copy, and a refusal must not keep it or change it. The library's own exceptions hold nothing of
-what they are handed. Neither interface has a default, since every format has a bound. The `tryRead` forms,
-`isValid` and `isWritable` call neither, and make no exception.
+A read's refusal is handed the very sequence the read was given, the same reference, with the range, so that a caller
+may know its call by it. A read of octets hands a `CharSequence` view of the caller's whole array, made only when the
+read is refused, whose every character is the octet of its value. A write's `syntax` is reached by a write of a `String`
+alone, and is handed the caller's own text. A write's `length` is reached by every write, and is handed the format, the
+constraint, the count and the bound, and nothing of what was written: octets and their text may be 128 MiB, and the
+caller has them at its call. A write of octets is refused for nothing else, since every octet has a text; a destination
+without room is an `IndexOutOfBoundsException`. A refused write spells nothing, and through a held exception allocates
+nothing. The library's own exceptions hold nothing of what they are handed. Neither interface has a default, since every
+format has a bound. The `tryRead` forms, `isValid` and `isWritable` call neither, and make no exception.
 
 An accessor answers each option as it holds in the format, and the accessor a constraint names is the bound its
 refusal is handed. `minLength()` is a `long`, what the builder was given, else 0. `maxLength()` is a `long`, what the
@@ -379,6 +380,7 @@ reads in place. Each is measured.
 | a `length(16)` format, `readBytes` of 32 octets | | | 5,032 | 0 with a held refusal |
 | the same format, `tryReadBytes` and `isValid` | | | | 0: the count is refused before anything is copied or made |
 | the same format, `isWritable` | `boolean` | 0 | | 0 |
+| the same format, `isWritable` of a text | `boolean` | 0 | | 0 |
 | `write(StringBuilder, octets)` | | at most 152 for base64 and base64url (88 on JDK 27), 192 for base32, 104 for base16: the text built, before it is appended to a builder with room | 0 with a held refusal | |
 | `write(StringBuilder, String)` | | 0, appended to a builder with room | 0 with a held refusal | |
 | `count`, of characters or of octets | `int` | 0 | | |

@@ -331,6 +331,16 @@ public final class BytesFormat {
         return Rfc4648.count(encoding, text, from, to, allowMissingPadding);
     }
 
+    /**
+     * Whether {@link #write(StringBuilder, String)} would write {@code text}: true exactly where the format's read
+     * admits it, as {@link #isValid(CharSequence)} answers. It calls neither refusal and allocates nothing.
+     *
+     * @throws NullPointerException if {@code text} is null
+     */
+    public boolean isWritable(CharSequence text) {
+        return isValid(Objects.requireNonNull(text, "text"));
+    }
+
     /** As {@link #isWritable(byte[], int, int)}, of all of {@code octets}. */
     public boolean isWritable(byte[] octets) {
         return isWritable(octets, 0, Objects.requireNonNull(octets, "octets").length);
@@ -339,8 +349,7 @@ public final class BytesFormat {
     /**
      * Whether a write of the octets {@code [from, to)} of {@code octets} would write them: true exactly where every
      * option admits their number, and the write would not be refused. It calls neither refusal, makes no text and
-     * allocates nothing. A caller who wants the constraint and its figure writes, and the refusal is handed them with
-     * the octets. A {@code String} needs no such check: {@link #isValid(CharSequence)} is it.
+     * allocates nothing. A caller who wants the constraint and its figures writes, and the refusal is handed them.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code octets}
      * @throws NullPointerException if {@code octets} is null
@@ -377,8 +386,9 @@ public final class BytesFormat {
     /**
      * Appends {@code text} to {@code sink} as given, where {@link #readString} reads it.
      *
-     * @throws RuntimeException what the format's {@link WriteRefusal} answers, handed {@code text}, where the read would
-     *         refuse it, with the reason and the index, or the constraint, the read gives; nothing is then appended
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers where the read would refuse it: its
+     *         {@code syntax}, handed {@code text} with the reason and the index, or its {@code length}, handed the
+     *         constraint and the figures and nothing of the text; nothing is then appended
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, String text) {
@@ -592,7 +602,7 @@ public final class BytesFormat {
         Constraint broken = count < 0 ? null : judge(count);
         if (broken != null) {
             throw mode == READ ? readRefusal.length(text, from, to, this, broken, count, bound(broken))
-                    : writeRefusal.length(text, this, broken, count, bound(broken));
+                    : writeRefusal.length(this, broken, count, bound(broken));
         }
         long scanned = Rfc4648.refusal(encoding, text, from, to, allowMissingPadding);
         if (scanned != Rfc4648.ADMITTED) {
@@ -626,13 +636,13 @@ public final class BytesFormat {
 
     /**
      * A write of the octets {@code [from, to)} of {@code octets}, judged by the options as a read of their text is, and
-     * refused with the octets themselves, which are handed over with no copy.
+     * refused with the format, the constraint, the count and the bound, and nothing of the octets.
      */
     private void judged(byte[] octets, int from, int to) {
         int count = to - from;
         Constraint broken = judge(count);
         if (broken != null) {
-            throw writeRefusal.length(octets, from, to, this, broken, count, bound(broken));
+            throw writeRefusal.length(this, broken, count, bound(broken));
         }
     }
 

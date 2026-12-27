@@ -7,13 +7,14 @@ is this port's own.
 
 - `BytesFormat`, which reads and writes the octets of one encoding under one set of options, made by its builder: the
   encoding, `BASE64` until given, 1.0.0's parser options under their names, and `readRefusal` and `writeRefusal`, which
-  answer the exception a refused read or write throws (`ReadRefusal`, `WriteRefusal`). A write's refusal is handed what
-  the write was asked to write: the octets and their range, or the `String`, with no copy made; the library's own
-  exceptions hold nothing of them. `BytesFormat.STANDARD` is base64 with no option set. It reads `readBytes`,
-  `readValue` with a `BytesValue` given at the read, `readString`, the text as given, and into the caller's array, each
-  of a text, a range of one or octets, with `tryRead` forms and `isValid`. It writes octets, a range of them or a
-  `String` to a `StringBuilder`, and octets into the caller's array, each held to the options as its read is, and
-  `isWritable` says whether a write would write its octets (ltr8-io/ltr8-io-standards#99).
+  answer the exception a refused read or write throws (`ReadRefusal`, `WriteRefusal`). A write's `syntax` is handed the
+  caller's `String`, and its `length` the format, the constraint, the count and the bound, and nothing of the octets or
+  the text; the library's own exceptions hold nothing of them. A read's refusal is handed the very sequence the read was
+  given. `BytesFormat.STANDARD` is base64 with no option set. It reads `readBytes`, `readValue` with a `BytesValue`
+  given at the read, `readString`, the text as given, and into the caller's array, each of a text, a range of one or
+  octets, with `tryRead` forms and `isValid`. It writes octets, a range of them or a `String` to a `StringBuilder`, and
+  octets into the caller's array, each held to the options as its read is, and `isWritable`, of octets and of a text,
+  says whether a write would succeed (ltr8-io/ltr8-io-standards#99).
 - The alignment of the formats (ltr8-io/ltr8-io-standards#99). Every method of `ReadRefusal` and `WriteRefusal` is
   handed the `BytesFormat` that refused, after what was read or written and before why, in place of the encoding, which
   is `format.encoding()`. A refusal of the number of octets is `length`, handed the constraint, the count and the bound

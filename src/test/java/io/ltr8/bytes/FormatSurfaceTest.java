@@ -35,7 +35,7 @@ class FormatSurfaceTest {
                 "tryRead(byte[],int,byte[],int,int)",
                 "isValid(CharSequence)", "isValid(CharSequence,int,int)", "isValid(byte[],int,int)",
                 "count(CharSequence,int,int)", "count(byte[],int,int)",
-                "isWritable(byte[])", "isWritable(byte[],int,int)",
+                "isWritable(CharSequence)", "isWritable(byte[])", "isWritable(byte[],int,int)",
                 "write(StringBuilder,byte[])", "write(StringBuilder,byte[],int,int)", "write(StringBuilder,String)",
                 "write(byte[],int,byte[],int,int)",
                 "encoding()", "length()", "minLength()", "maxLength()", "allowMissingPadding()"),
@@ -51,10 +51,8 @@ class FormatSurfaceTest {
         assertEquals(Set.of("syntax(CharSequence,int,int,BytesFormat,Reason,int)",
                 "length(CharSequence,int,int,BytesFormat,Constraint,long,long)", "throwing()"),
                 PublicSurfaceTest.publicMembers(ReadRefusal.class));
-        assertEquals(Set.of("syntax(CharSequence,BytesFormat,Reason,int)",
-                "length(CharSequence,BytesFormat,Constraint,long,long)",
-                "length(byte[],int,int,BytesFormat,Constraint,long,long)", "throwing()"),
-                PublicSurfaceTest.publicMembers(WriteRefusal.class));
+        assertEquals(Set.of("syntax(CharSequence,BytesFormat,Reason,int)", "length(BytesFormat,Constraint,long,long)",
+                "throwing()"), PublicSurfaceTest.publicMembers(WriteRefusal.class));
         for (Class<?> refusal : List.of(ReadRefusal.class, WriteRefusal.class)) {
             assertFalse(refusal.isAnnotationPresent(FunctionalInterface.class), refusal::toString);
             for (Method method : refusal.getMethods()) {

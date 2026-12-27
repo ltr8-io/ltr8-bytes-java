@@ -197,7 +197,10 @@ class ConfigurableParserTest {
         assertEquals(Optional.empty(), Formats.refusedFor(all, new byte[3]));
         assertEquals(Optional.of(Constraint.MAX_LENGTH), Formats.refusedFor(all, new byte[5]));
         assertEquals(Optional.empty(), Formats.refusedFor(Formats.of(BytesEncoding.BASE16), new byte[0]));
-        assertEquals("octets", assertThrows(NullPointerException.class, () -> all.isWritable(null)).getMessage());
+        assertEquals("octets", assertThrows(NullPointerException.class, () -> all.isWritable((byte[]) null))
+                .getMessage());
+        assertEquals("text", assertThrows(NullPointerException.class, () -> all.isWritable((CharSequence) null))
+                .getMessage());
     }
 
     /** {@code tryReadBytes} and {@code isValid} agree with {@code readBytes} everywhere. */
