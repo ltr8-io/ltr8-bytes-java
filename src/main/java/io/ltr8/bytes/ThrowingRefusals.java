@@ -33,7 +33,7 @@ final class ThrowingRefusals {
 
         @Override
         public RuntimeException length(BytesFormat format, Constraint constraint, long count, long bound) {
-            return new BytesConstraintException(constraint, count, bound);
+            return BytesConstraintException.written(constraint, count, bound);
         }
     };
 

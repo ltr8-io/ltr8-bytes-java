@@ -253,8 +253,9 @@ Each is easy to break silently; the test that holds it is named.
 - **A read into the caller's array judges the options, the length and the room before it writes**: an array too
   short is an `IndexOutOfBoundsException` with nothing written (`CallerFunctionsTest`).
 - **Every verdict and every text written is `LegacyBytesCodec`'s**, the test oracle of a length check, then
-  `java.util.Base64`, a scan for base32 and `HexFormat`; it is never fixed, and where it is wrong the library
-  reproduces it under a reason of its own (`EquivalenceTest`).
+  `java.util.Base64`, a scan for base32 and `HexFormat`; it is never fixed. Where it refuses a text, the library's
+  reason and index are the scan's, and the oracle's words are rebuilt from them exactly, the JDK's decoder's included
+  (`EquivalenceTest`, `LegacyBytesCodec.words`).
 - **The allocation figures the README states hold**, measured in the interpreter, each as a ceiling and zero as zero
   (`BytesParseAllocationTest` and `FormatParseAllocationTest`, run by `parseAllocation`): a figure guards against a
   regression, and a JDK that allocates less has made none. The value a call is measured against is built as the call

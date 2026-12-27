@@ -5,43 +5,57 @@ is this port's own.
 
 ## Unreleased
 
-- `BytesFormat`, which reads and writes the octets of one encoding under one set of options, made by its builder: the
-  encoding, `BASE64` until given, 1.0.0's parser options under their names, and `readRefusal` and `writeRefusal`, which
-  answer the exception a refused read or write throws (`BytesFormat.ReadRefusal`, `BytesFormat.WriteRefusal`, nested in
-  the format). A write's `syntax` is handed the caller's `String`, and its `length` the format, the constraint, the
-  count and the bound, and nothing of the octets or the text; the library's own exceptions hold nothing of them. A
-  read's refusal is handed the very sequence the read was given. `BytesFormat.STANDARD` is base64 with no option set. It
-  reads `readBytes`, `readValue` with a `BytesValue` given at the read, `readString`, the text as given, and into the
-  caller's array, each of a text, a range of one or octets, with `tryRead` forms and `isValid`. It writes octets, a
-  range of them or a `String` to a `StringBuilder`, and octets into the caller's array, each held to the options as its
-  read is, and `isWritable`, of octets and of a text, says whether a write would succeed (ltr8-io/ltr8-io-standards#99).
-- The alignment of the formats (ltr8-io/ltr8-io-standards#99). Every method of `ReadRefusal` and `WriteRefusal` is
-  handed the `BytesFormat` that refused, after what was read or written and before why, in place of the encoding, which
-  is `format.encoding()`. A refusal of the number of octets is `length`, handed the constraint, the count and the bound
-  as `long`; there is no `constraint` method. Every index is into the text as it was given. `violation` is removed, and
-  `isWritable` answers whether a write would succeed. `minLength()` and `maxLength()` answer a `long`, the option as it
-  holds: what the builder was given, else 0, and else the default of 16,777,216 or, where an exact length is set,
-  134,217,728, the most any option admits; `maxLength()` was empty where `length` was set. So a text of more than
-  134,217,728 octets read by a format with an exact length and no `maxLength` is refused for `MAX_LENGTH`, where it was
-  refused for `LENGTH`. `BytesConstraintException.count()` is a `long`. `BytesSyntaxException.Reason.DECODER`, which no
-  read gave, is removed: a switch that named it no longer compiles.
-- Removed, as the format replaces them: `BytesParser` and its builder, `BytesRefusal` and its two functions,
-  `BytesValue.octets()`, and `BytesEncoding`'s `parse`, `tryParse`, `isValid`, `text`, `writeText` and `parser()`.
-  `BytesEncoding` keeps its constants, `count` and `textLength`. The README's "What 1.0.0's methods became" gives the
-  call on a format for each. A refusal of the caller's answers the exception to throw, and has no `decoder`. A write
-  is bounded as a read is, 16 MiB of octets by default, where 1.0.0's was not bounded.
-- A base64 or base64url text that `java.util.Base64` refuses is read again by the library's own scan, and a read refuses
-  it with the reason and the index the scan gives, whatever holds the text: a `String`, a `StringBuilder`, a range or
-  octets, as a `CharBuffer` already was. The second read runs only where a caller asks for the reason and the index: the
-  `tryRead` forms and `isValid` do not run it, and a text the JDK accepts is read once. It costs a refused read about
-  one more read of the text: for 64 KiB, about 41 µs where the JDK's refusal alone was 10 µs, on JDK 25, measured of
-  `parse` (ltr8-io/ltr8-bytes#54).
-- `allowMissingPadding(boolean)` on the builder, off unless it is set: a format of base64 or base64url that
-  allows missing padding reads a last quantum short of its padding as its padded quantum, `TQ` and `TQ=` as `TQ==`
-  and `TWE` as `TWE=`, as RFC 9651 and RFC 7515 write it. A quantum of one character is still refused, for `LENGTH`
-  with no `=` and for `PADDING` with one, and more `=` than complete the quantum for `TRAILING`. Off, every text is
-  read as before. `build()` refuses it set for base32 or base16. `allowMissingPadding()` says whether it is set, and
-  `count`, of a text and of octets, counts the octets under it (ltr8-io/ltr8-bytes#55).
+What a caller of 1.0.0 gains, loses and must change. The README's "What 1.0.0's methods became" gives the call on a
+format for each removed method.
+
+Added:
+
+- `BytesFormat`, which reads and writes the octets of one encoding under one set of options, made by
+  `BytesFormat.builder()`: `encoding`, `BASE64` until given; `length`, `minLength` and `maxLength`, 1.0.0's options;
+  `allowMissingPadding`; and `readRefusal` and `writeRefusal`. `BytesFormat.STANDARD` is base64 with no option set
+  (ltr8-io/ltr8-io-standards#99).
+- Its reads, each of a `CharSequence`, a range of one, or a range of ASCII octets: `readBytes`, `readValue` with a
+  `BytesValue` given at the read, `readString`, which answers the text as given, and `read` into the caller's array,
+  which answers the index after the octets; beside each a `tryRead` form, and `isValid`.
+- Its writes: `write(StringBuilder, byte[])`, by parts `write(StringBuilder, byte[], int, int)`,
+  `write(StringBuilder, String)`, which appends the text as given where the read admits it, and
+  `write(byte[], int, byte[], int, int)` into the caller's array. `isWritable(byte[])`, `isWritable(byte[], int, int)`
+  and `isWritable(CharSequence)` say whether a write would succeed. `count` counts a text's octets under the format's
+  `allowMissingPadding`.
+- `BytesFormat.ReadRefusal` and `BytesFormat.WriteRefusal`, each method of which answers the exception a refused read
+  or write throws, and `throwing()`, the library's own. Each is handed the `BytesFormat` that refused. A read's
+  `syntax` and `length` are handed the very sequence the read was given, with the range. A write's `syntax` is handed
+  the caller's `String`, and its `length` the constraint, the count and the bound, and nothing of the octets or the
+  text. A write's `length` has a default message of its own, "N octets to write are fewer than minLength B" and the
+  like.
+- `allowMissingPadding(boolean)`, off unless it is set: base64 or base64url whose last quantum is short of its padding
+  is read as its padded quantum, `TQ` and `TQ=` as `TQ==`, as RFC 9651 and RFC 7515 write it. A quantum of one
+  character is still refused, for `LENGTH` with no `=` and for `PADDING` with one, and more `=` than complete the
+  quantum for `TRAILING`. `build()` refuses it set for base32 or base16 (ltr8-io/ltr8-bytes#55).
+
+Changed:
+
+- A base64 or base64url text that `java.util.Base64` refuses is refused for `CHARACTER`, `PADDING` or `TRAILING` at an
+  index, whatever holds it. 1.0.0 refused it for `DECODER` at -1 where it was of 24 characters or more in a `String` or
+  a `StringBuilder`, or of 64 octets or more. The second read that finds the reason runs only where a read calls its
+  refusal, never for a `tryRead` form or `isValid`; for 64 KiB it costs about 41 µs where the JDK's refusal alone was
+  10 µs, on JDK 25 (ltr8-io/ltr8-bytes#54).
+- A write is bounded as a read is, 16 MiB of octets by default and up to 128 MiB by `maxLength`. 1.0.0's `text` and
+  `writeText` were not bounded.
+- `BytesConstraintException.count()` is a `long`; it was an `int`.
+- `minLength()` and `maxLength()` answer a `long`, each the option as it holds: what the builder was given, else 0 and
+  16,777,216, or 134,217,728 for `maxLength()` where an exact `length` is set. 1.0.0's answered an `OptionalLong`, and
+  its `maxLength()` was empty where `length` was set.
+- Under an exact `length` and no `maxLength`, a text of more than 134,217,728 octets is refused for `MAX_LENGTH` with
+  that bound. 1.0.0 refused it for `LENGTH`.
+
+Removed:
+
+- `BytesParser`, its constants, its builder and `reading(value, refusal)`; `BytesRefusal`, with `syntax`, `decoder`,
+  `constraint`, `of`, `throwing`, `SyntaxFunction` and `ConstraintFunction`; and `BytesValue.octets()`.
+- `BytesEncoding`'s `parse`, `tryParse`, `isValid`, `text`, `writeText` and `parser()`. It keeps its constants, `count`
+  and `textLength`.
+- `BytesSyntaxException.Reason.DECODER`, which no read now gives: a switch that names it no longer compiles.
 
 ## 1.0.0 - 2026-12-17
 

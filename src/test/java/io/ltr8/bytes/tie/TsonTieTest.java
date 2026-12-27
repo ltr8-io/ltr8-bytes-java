@@ -5,20 +5,23 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import io.ltr8.bytes.BytesConstraintException.Constraint;
 import io.ltr8.bytes.BytesConstraintException;
+import io.ltr8.bytes.BytesConstraintException.Constraint;
 import io.ltr8.bytes.BytesEncoding;
-import io.ltr8.bytes.BytesFormat.WriteRefusal;
 import io.ltr8.bytes.BytesFormat;
-import io.ltr8.bytes.BytesSyntaxException.Reason;
+import io.ltr8.bytes.BytesFormat.WriteRefusal;
 import io.ltr8.bytes.BytesSyntaxException;
+import io.ltr8.bytes.BytesSyntaxException.Reason;
 import io.ltr8.bytes.BytesValue;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.RecordComponent;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -65,19 +68,40 @@ class TsonTieTest {
 
     private static final MethodHandles.Lookup PUBLIC = MethodHandles.publicLookup();
 
-    /** The name of the read of {@code type}, by the one rule: {@code read} and its name, an array's its component's. */
-    private static String readOf(Class<?> type) {
-        String name = type.isArray() ? type.getComponentType().getSimpleName() + "s" : type.getSimpleName();
-        return "read" + Character.toUpperCase(name.charAt(0)) + name.substring(1);
-    }
-
-    /** The read and the write of {@code type} on {@code format}, found by name and type alone. */
+    /**
+     * The read and the write of {@code type} on {@code format}, found by their signatures alone, whatever their names:
+     * the one public {@code (CharSequence)T} and the one public {@code (StringBuilder,T)void}. The quiet reads and the
+     * checks, {@code tryRead…}, {@code isValid} and {@code isWritable}, are told apart by name and left out.
+     *
+     * @throws NoSuchMethodException where the format has no read or no write of {@code type}
+     * @throws IllegalStateException where it has more than one of either shape
+     */
     static Tie tie(Object format, Class<?> type) throws ReflectiveOperationException {
         Class<?> of = format.getClass();
-        MethodHandle read = PUBLIC.findVirtual(of, readOf(type), methodType(type, CharSequence.class)).bindTo(format);
-        MethodHandle write = PUBLIC.findVirtual(of, "write", methodType(void.class, StringBuilder.class, type))
-                .bindTo(format);
-        return new Tie(read, write);
+        List<Method> reads = new ArrayList<>();
+        List<Method> writes = new ArrayList<>();
+        for (Method method : of.getMethods()) {
+            String name = method.getName();
+            if (Modifier.isStatic(method.getModifiers()) || name.startsWith("tryRead") || name.equals("isValid")
+                    || name.equals("isWritable")) {
+                continue;
+            }
+            List<Class<?>> parameters = List.of(method.getParameterTypes());
+            if (method.getReturnType() == type && parameters.equals(List.of(CharSequence.class))) {
+                reads.add(method);
+            }
+            if (method.getReturnType() == void.class && parameters.equals(List.of(StringBuilder.class, type))) {
+                writes.add(method);
+            }
+        }
+        if (reads.isEmpty() || writes.isEmpty()) {
+            throw new NoSuchMethodException(of.getSimpleName() + " reads or writes no " + type.getSimpleName());
+        }
+        if (reads.size() > 1 || writes.size() > 1) {
+            throw new IllegalStateException("more than one read or write of " + type.getSimpleName() + ": " + reads
+                    + " " + writes);
+        }
+        return new Tie(PUBLIC.unreflect(reads.get(0)).bindTo(format), PUBLIC.unreflect(writes.get(0)).bindTo(format));
     }
 
     /**

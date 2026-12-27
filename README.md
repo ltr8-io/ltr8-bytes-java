@@ -125,7 +125,7 @@ Each read is named for what it answers, and each takes a whole `CharSequence`, a
 ```java
 byte[] digest = sha256.readBytes(text);                      // a new array of the octets
 String kept = sha256.readString(text);                       // judged by every option, and answered as given
-Key key = sha256.readValue(text, (octets, from, to) -> new Key(octets));
+Key key = sha256.readValue(text, (array, start, stop) -> new Key(array));
 int end = sha256.read(destination, offset, in, from, to);    // into the caller's array: the index after the octets
 Optional<byte[]> maybe = sha256.tryReadBytes(text);          // tryReadString, tryReadValue, and tryRead's OptionalInt
 boolean valid = sha256.isValid(text);
@@ -295,21 +295,21 @@ it holds, made once without a stack trace, so that a refusal allocates nothing; 
 
 ```java
 final class Why { Enum<?> code; long at; }                   // the caller's, kept by the refusal
-static final RuntimeException REFUSED = new RuntimeException("refused", null, false, false) {};
+RuntimeException refused = new RuntimeException("refused", null, false, false) {};   // made once, held
 Why why = new Why();
 BytesFormat digests = BytesFormat.builder().length(32).readRefusal(new ReadRefusal() {
     public RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format, Reason reason,
             int index) {                                     // not of the encoding
         why.code = reason;
         why.at = index;
-        return REFUSED;
+        return refused;
     }
 
     public RuntimeException length(CharSequence text, int from, int to, BytesFormat format, Constraint constraint,
             long count, long bound) {                        // a number of octets the options refuse
         why.code = constraint;
         why.at = bound;
-        return REFUSED;
+        return refused;
     }
 }).build();
 ```
@@ -532,17 +532,18 @@ The format replaces the parser, and removes the methods it duplicates. Each remo
 | `BytesParser.parse(text)`, `parse(text, from, to)`, `parse(byte[], from, to)` | `readBytes`, or `readValue` with the value function |
 | `BytesParser.tryParse` ×3 | `tryReadBytes`, or `tryReadValue` |
 | `BytesParser.parse(text, from, to, destination, offset)`, and of octets | `read(destination, offset, text, from, to)`, which answers the end |
-| `BytesParser.isValid`, `count`, `encoding`, `length`, `allowMissingPadding` | the same, on a format |
+| `BytesParser.isValid` ×3, `encoding()`, `length()` | the same, on a format |
 | `BytesParser.minLength()`, an `OptionalLong` | `minLength()`, a `long`: what the builder was given, else 0 |
 | `BytesParser.maxLength()`, an `OptionalLong`, empty where `length` was set | `maxLength()`, a `long`: what the builder was given, else 16,777,216, or 134,217,728 where `length` is set |
-| `BytesParser.violation(octets)` | `isWritable(octets)`, and `isWritable(octets, from, to)`; the constraint is what a write's refusal is handed |
-| `BytesRefusal.constraint(text, from, to, constraint, int count, long bound)` | `ReadRefusal.length(text, from, to, format, constraint, long count, long bound)` |
-| `BytesRefusal.syntax(text, from, to, encoding, reason, index)` | `ReadRefusal.syntax(text, from, to, format, reason, index)`; the encoding is `format.encoding()` |
+| `BytesParser.violation(octets)`, which answered the constraint a write would break | `isWritable(octets)`, which answers whether a write succeeds; the constraint is what a write's `length` is handed |
+| `BytesRefusal.constraint(text, from, to, constraint, int count, long bound)` | `BytesFormat.ReadRefusal.length(text, from, to, format, constraint, long count, long bound)` |
+| `BytesRefusal.syntax(text, from, to, encoding, reason, index)` | `BytesFormat.ReadRefusal.syntax(text, from, to, format, reason, index)`; the encoding is `format.encoding()` |
+| `BytesRefusal.decoder(text, from, to, encoding)`, for a text `java.util.Base64` refused | none: such a text reaches `syntax`, with a reason and an index |
 | `BytesConstraintException.count()`, an `int` | `count()`, a `long` |
-| `BytesSyntaxException.Reason.DECODER`, which no read gave | removed |
+| `BytesSyntaxException.Reason.DECODER`, at -1, for a base64 or base64url text `java.util.Base64` refused: of 24 characters or more in a `String` or a `StringBuilder`, or of 64 octets or more | removed: the same text is refused for `CHARACTER`, `PADDING` or `TRAILING`, at an index |
 | `BytesParser.Builder.reading(value, refusal)` | `readRefusal(refusal)` on the builder, and the value given at `readValue` |
-| `BytesRefusal`, `BytesRefusal.of`, `SyntaxFunction`, `ConstraintFunction` | `ReadRefusal`, which answers an exception; it has no `decoder` |
-| `BytesRefusal.throwing()` | `ReadRefusal.throwing()` |
+| `BytesRefusal`, `BytesRefusal.of`, `SyntaxFunction`, `ConstraintFunction` | `BytesFormat.ReadRefusal`, which answers an exception; it has no `decoder` |
+| `BytesRefusal.throwing()` | `BytesFormat.ReadRefusal.throwing()` |
 | `BytesValue.octets()` | `readBytes` |
 
 `BytesEncoding` keeps its constants, `count` and `textLength`, which count RFC 4648's padded text and neither read nor

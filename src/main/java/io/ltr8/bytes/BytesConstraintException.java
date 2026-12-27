@@ -36,8 +36,18 @@ public final class BytesConstraintException extends BytesParserException {
     private final long count;
     private final long bound;
 
+    /** A read's refusal, of the octets a text's code points say it holds. */
     BytesConstraintException(Constraint constraint, long count, long bound) {
-        super(count + " octets by the text's code points " + switch (constraint) {
+        this(false, constraint, count, bound);
+    }
+
+    /**
+     * A refusal whose message names what was counted: a read's the text's code points, and a write's, where
+     * {@code written}, the octets it was to write: those given, or those a {@code String}'s code points hold. The
+     * message is made in one concatenation, as a read's always was, so that a refusal allocates no more.
+     */
+    private BytesConstraintException(boolean written, Constraint constraint, long count, long bound) {
+        super(count + (written ? " octets to write " : " octets by the text's code points ") + switch (constraint) {
             case MIN_LENGTH -> "are fewer than minLength " + bound;
             case MAX_LENGTH -> "are more than maxLength " + bound;
             case LENGTH -> "are not length " + bound;
@@ -47,13 +57,19 @@ public final class BytesConstraintException extends BytesParserException {
         this.bound = bound;
     }
 
+    /** A write's refusal, of the octets it was to write. */
+    static BytesConstraintException written(Constraint constraint, long count, long bound) {
+        return new BytesConstraintException(true, constraint, count, bound);
+    }
+
     /** The option that refused the octets. */
     public Constraint constraint() {
         return constraint;
     }
 
     /**
-     * The number of octets refused, counted from the text's code points: what a text of the encoding holds. A character
+     * The number of octets refused. Of a read, and of a write of a {@code String}, it is counted from the text's code
+     * points: what a text of the encoding holds. Of a write of octets, it is the number given. A character
      * beyond ASCII, which no encoding has, counts one, as every code point does; octets that are no UTF-8 count one
      * for each maximal subpart of an ill-formed sequence.
      */

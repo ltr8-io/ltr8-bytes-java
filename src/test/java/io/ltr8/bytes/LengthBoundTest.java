@@ -129,6 +129,33 @@ class LengthBoundTest {
         assertFalse(Formats.of(encoding).isValid(most));
     }
 
+    /**
+     * Under an exact length below 128 MiB, and no {@code maxLength}, the most is 128 MiB: a count of 128 MiB is refused
+     * for {@code LENGTH}, and one octet more for {@code MAX_LENGTH} with 134,217,728, by a read and by a write of octets,
+     * with and without a {@code minLength}. 1.0.0 refused both for {@code LENGTH}.
+     */
+    @Test
+    void pastTheMostAnExactLengthIsRefusedForTheMost() {
+        byte[] octets = new byte[MOST + 1];
+        for (BytesFormat format : List.of(Formats.builder(BytesEncoding.BASE64).length(1000).build(),
+                Formats.builder(BytesEncoding.BASE64).minLength(1).length(1000).build())) {
+            List<Object> most = List.of(Constraint.LENGTH, (long) MOST, 1000L);
+            List<Object> past = List.of(Constraint.MAX_LENGTH, MOST + 1L, (long) MOST);
+            assertEquals(most, figures(() -> format.readBytes(new Zeros(BytesEncoding.BASE64, MOST))));
+            assertEquals(past, figures(() -> format.readBytes(new Zeros(BytesEncoding.BASE64, MOST + 1))));
+            assertEquals(most, figures(() -> format.write(new StringBuilder(), octets, 0, MOST)));
+            assertEquals(past, figures(() -> format.write(new StringBuilder(), octets)));
+            assertEquals(most, figures(() -> format.write(new byte[0], 0, octets, 1, MOST + 1)));
+            assertEquals(past, figures(() -> format.write(new byte[0], 0, octets, 0, MOST + 1)));
+        }
+    }
+
+    /** The constraint, the count and the bound of the refusal {@code call} throws. */
+    private static List<Object> figures(Runnable call) {
+        BytesConstraintException e = assertThrows(BytesConstraintException.class, call::run);
+        return List.of(e.constraint(), e.count(), e.bound());
+    }
+
     /** The bound is told from a text's length and its last characters, and a thrown refusal reads the text once. */
     @ParameterizedTest
     @EnumSource(BytesEncoding.class)

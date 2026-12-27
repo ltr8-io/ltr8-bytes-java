@@ -110,7 +110,8 @@ public final class BytesFormat {
      * As {@link #readBytes(CharSequence, int, int)}, of the ASCII octets {@code [from, to)} of {@code text}, read in
      * place. A refusal's index counts octets into {@code text}. The text's length is counted in characters, those UTF-8
      * decodes the octets to, so the reason is the one the same text held as characters is refused for. The refusal is
-     * handed the octets as a {@link CharSequence} whose every character is the octet of its value, made only for it.
+     * handed a {@link CharSequence} view of the whole of {@code text}, whose every character is the octet of its value,
+     * with the range, made only for it.
      */
     public byte[] readBytes(byte[] text, int from, int to) {
         return (byte[]) read(text, from, to, OCTETS, READ);
@@ -369,9 +370,9 @@ public final class BytesFormat {
      * {@link BytesValue} is handed, which {@link #readBytes} reads back to the same octets: padded where the encoding
      * has padding, base32 in upper case, base16 in lower case, and the bits after the last octet zero.
      *
-     * @throws RuntimeException what the format's {@link WriteRefusal} answers, handed {@code octets} and the range, by
-     *         default a {@link BytesConstraintException}, where an option refuses the number of octets; nothing is then
-     *         appended
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, by default a
+     *         {@link BytesConstraintException}, where an option refuses the number of octets: its {@code length}, handed
+     *         the format, the constraint, the count and the bound, and nothing of the octets; nothing is then appended
      * @throws IndexOutOfBoundsException if the range is not within {@code octets}
      * @throws NullPointerException if an argument is null
      * @throws OutOfMemoryError if the text would be longer than a {@code String} can be
@@ -405,8 +406,9 @@ public final class BytesFormat {
      * {@link BytesEncoding#textLength} of them.
      *
      * @return the index after the last octet written, {@code offset + encoding().textLength(to - from)}
-     * @throws RuntimeException what the format's {@link WriteRefusal} answers, handed {@code octets} and the range,
-     *         where an option refuses the number of octets; nothing is then written
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers where an option refuses the number of
+     *         octets: its {@code length}, handed the format, the constraint, the count and the bound, and nothing of the
+     *         octets; nothing is then written
      * @throws IndexOutOfBoundsException if the range is not within {@code octets}, or {@code destination} has room
      *         for less than the text from {@code offset}, before anything is written
      * @throws NullPointerException if an argument is null

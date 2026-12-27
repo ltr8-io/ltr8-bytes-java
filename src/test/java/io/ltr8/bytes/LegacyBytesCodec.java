@@ -144,8 +144,8 @@ final class LegacyBytesCodec {
     /**
      * The words the old read gave for the refusal the library reports as {@code refused}: what a caller replacing the
      * old read with this library rebuilds from the reason, the index and the text, and so the proof that nothing the
-     * old words said is lost. Where the JDK's decoder judged the text, its words are the JDK's, which a caller has
-     * from the decoder: the refusal keeps none of them, since they name a character of the text.
+     * old words said is lost. Where the JDK's decoder judged the text, its words are the JDK's, rebuilt from the scan's
+     * reason and index; the refusal keeps none of them, since they name a character of the text.
      */
     static String words(BytesEncoding encoding, BytesSyntaxException refused, String text) {
         int index = refused.index();

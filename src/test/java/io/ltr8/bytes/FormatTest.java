@@ -187,7 +187,9 @@ class FormatTest {
             RuntimeException read = assertThrows(BytesParserException.class, () -> four.readString(text));
             RuntimeException write = assertThrows(BytesParserException.class, () -> four.write(sink, text));
             assertEquals(read.getClass(), write.getClass(), text);
-            assertEquals(read.getMessage(), write.getMessage(), text);
+            // A write's refusal of its count says the octets were to be written, and is otherwise the read's.
+            assertEquals(read.getMessage().replace(" by the text's code points ", " to write "), write.getMessage(),
+                    text);
             if (read instanceof BytesSyntaxException syntax) {
                 assertEquals(syntax.reason(), ((BytesSyntaxException) write).reason());
                 assertEquals(syntax.index(), ((BytesSyntaxException) write).index());
@@ -665,5 +667,22 @@ class FormatTest {
             assertEquals(buffer, view.toString(), "a view of the whole array");
             assertEquals(octets.length, view.length());
         }
+    }
+
+    /**
+     * A write's refusal of its count says the octets were to be written, and a read's that they were counted from the
+     * text's code points.
+     */
+    @Test
+    void aWritesLengthMessageSaysWhatWasCounted() {
+        BytesFormat four = BytesFormat.builder().encoding(BytesEncoding.BASE16).minLength(4).build();
+        assertEquals("2 octets to write are fewer than minLength 4", assertThrows(BytesConstraintException.class,
+                () -> four.write(new StringBuilder(), new byte[2])).getMessage());
+        assertEquals("2 octets to write are fewer than minLength 4", assertThrows(BytesConstraintException.class,
+                () -> four.write(new byte[8], 0, new byte[2], 0, 2)).getMessage());
+        assertEquals("2 octets to write are fewer than minLength 4", assertThrows(BytesConstraintException.class,
+                () -> four.write(new StringBuilder(), "0102")).getMessage());
+        assertEquals("2 octets by the text's code points are fewer than minLength 4",
+                assertThrows(BytesConstraintException.class, () -> four.readBytes("0102")).getMessage());
     }
 }

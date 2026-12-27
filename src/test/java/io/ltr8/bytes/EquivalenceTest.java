@@ -15,8 +15,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * Every text reads as {@link LegacyBytesCodec} read it, in every encoding: the same octets where it accepted the text,
- * and where it refused it a refusal from which its words are rebuilt exactly: from the reason and index where the
- * scanner judged the text, and from the cause where the JDK's decoder did. Every array of octets is written as it
+ * and where it refused it a refusal from whose reason and index its words are rebuilt exactly, whether the scanner or
+ * the JDK's decoder judged the text. Every array of octets is written as it
  * wrote it. Over a hand table, every length from 0 to 40 in every character the four alphabets use and more, every
  * count of padding, padding moved into the middle, each character replaced by one of another alphabet, by another
  * case, by whitespace or by a character beyond ASCII, and every final character's trailing bits.
