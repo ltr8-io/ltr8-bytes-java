@@ -296,6 +296,23 @@ class HubRunnerTest {
      * Whole cases planted wrong, judged by the runner through the library: a wrong count, reason, index, octets, text
      * written or verdict each differs, and the right case does not.
      */
+    /** The tallies are held to their figures: a planted figure fails, and the figures counted pass. */
+    @Test
+    void theTalliesAreHeldToTheirFigures() {
+        HubAnswers.Tally.begin();
+        Case c = new Case("t.1", "base64", Map.of("length", BigInteger.ONE), "TWE=", null, null,
+                new Refusal(null, null, "length", false, 2L), null, null);
+        assertEquals(List.of(), HubAnswers.judged(c, () -> FormatReads.judge(c)));
+        List<Integer> counted = HubAnswers.Tally.all();
+        assertEquals(1, counted.get(0));
+        HubVectorsTest.tallies(counted);
+        for (int i = 0; i < counted.size(); i++) {
+            List<Integer> planted = new ArrayList<>(counted);
+            planted.set(i, planted.get(i) + 1);
+            assertThrows(AssertionError.class, () -> HubVectorsTest.tallies(planted), "the tally " + i);
+        }
+    }
+
     @Test
     void aCasePlantedWrongDiffers() {
         Map<String, Object> max = Map.of("max_length", BigInteger.ONE);

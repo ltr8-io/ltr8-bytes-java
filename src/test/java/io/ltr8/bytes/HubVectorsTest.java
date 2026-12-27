@@ -67,11 +67,15 @@ class HubVectorsTest {
         HubAnswers.Tally.begin();
         List<DynamicTest> tests = new ArrayList<>(HubSuite.tests("ltr8-bytes", FORMATS, HubVectorsTest::marks, LACKS,
                 COUNTS, HubVectorsTest::judge));
-        tests.add(DynamicTest.dynamicTest("the runner's tallies", () -> assertEquals(TALLIES, HubAnswers.Tally.all(),
-                "fault of the reader: its tallies of the cases judged, the answers compared, those of a constraint,"
-                        + " the checks, and the texts written again and refused again, against the suite's at the"
-                        + " pin")));
+        tests.add(DynamicTest.dynamicTest("the runner's tallies", () -> tallies(TALLIES)));
         return tests;
+    }
+
+    /** Holds the runner's tallies to {@code expected}, as {@link HubAnswers.Tally#all} lists them. */
+    static void tallies(List<Integer> expected) {
+        assertEquals(expected, HubAnswers.Tally.all(), "fault of the reader: its tallies of the cases judged, the"
+                + " answers compared, those of a constraint, the checks, and the texts written again and refused"
+                + " again, against the suite's at the pin");
     }
 
     private static List<String> judge(Case c) {

@@ -34,23 +34,30 @@ class HubSuiteCaseFaultsTest {
         return HubSuite.read(file, FORMATS, c -> List.of(), new HashMap<>()).faults();
     }
 
-    /** A count beside a refusal for a length alone, and always there. */
+    /** The one fault of a file of one case, which names what is wrong of it in {@code says}. */
+    private static void fault(Path dir, String keys, String says) throws IOException {
+        List<String> faults = faults(dir, keys);
+        assertEquals(1, faults.size(), () -> "one fault, saying \"" + says + "\": " + faults);
+        assertTrue(faults.get(0).contains(says), () -> "the fault says \"" + says + "\": " + faults.get(0));
+    }
+
+    /** A count beside a refusal for a length alone, and always there, each refused by the check that says so. */
     @Test
     void aCountIsHeldToARefusalForALength(@TempDir Path dir) throws IOException {
+        String noCount = "bounds a length, and the refusal holds no count";
+        String misplaced = "holds a count beside no constraint that bounds a length";
         String bounded = "\"options\": {\"max_length\": 1}, \"input\": \"TWE=\", \"refused\": ";
         assertEquals(List.of(), faults(dir, bounded + "{\"constraint\": \"max_length\", \"count\": 2}"));
-        assertEquals(1, faults(dir, bounded + "{\"constraint\": \"max_length\"}").size(), "a length with no count");
-        assertEquals(1, faults(dir, bounded + "{\"constraint\": \"max_length\", \"count\": -1}").size(),
-                "a negative count");
-        assertEquals(1, faults(dir, "\"input\": \"TW$=\", \"refused\": {\"reason\": \"CHARACTER\", \"index\": 2,"
-                + " \"count\": 4}").size(), "a count beside a reason");
+        fault(dir, bounded + "{\"constraint\": \"max_length\"}", noCount);
+        fault(dir, bounded + "{\"constraint\": \"max_length\", \"count\": -1}", "not an integer of zero or more");
+        fault(dir, "\"input\": \"TW$=\", \"refused\": {\"reason\": \"CHARACTER\", \"index\": 2, \"count\": 4}",
+                misplaced);
         String max = "\"options\": {\"max\": 1}, \"input\": \"TWE=\", \"refused\": ";
         assertEquals(List.of(), faults(dir, max + "{\"constraint\": \"max\"}"));
-        assertEquals(1, faults(dir, max + "{\"constraint\": \"max\", \"count\": 2}").size(),
-                "a count beside a bound on the value");
+        fault(dir, max + "{\"constraint\": \"max\", \"count\": 2}", misplaced);
         String value = "\"options\": {\"length\": 1}, \"value\": \"4d61\", \"refused\": ";
         assertEquals(List.of(), faults(dir, value + "{\"constraint\": \"length\", \"count\": 2}"));
-        assertEquals(1, faults(dir, value + "{\"constraint\": \"length\"}").size(), "a write's length with no count");
+        fault(dir, value + "{\"constraint\": \"length\"}", noCount);
     }
 
     /** {@code max_length} has a default and may be broken unset; {@code length} has none. */
