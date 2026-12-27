@@ -1,9 +1,11 @@
 package io.ltr8.bytes;
 
 import io.ltr8.bytes.BytesConstraintException.Constraint;
+import io.ltr8.bytes.BytesFormat.ReadRefusal;
+import io.ltr8.bytes.BytesFormat.WriteRefusal;
 import io.ltr8.bytes.BytesSyntaxException.Reason;
-import io.ltr8.vectors.HubSuite;
 import io.ltr8.vectors.HubSuite.Case;
+import io.ltr8.vectors.HubSuite;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;

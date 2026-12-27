@@ -5,14 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import io.ltr8.bytes.BytesConstraintException;
 import io.ltr8.bytes.BytesConstraintException.Constraint;
+import io.ltr8.bytes.BytesConstraintException;
 import io.ltr8.bytes.BytesEncoding;
+import io.ltr8.bytes.BytesFormat.WriteRefusal;
 import io.ltr8.bytes.BytesFormat;
-import io.ltr8.bytes.BytesSyntaxException;
 import io.ltr8.bytes.BytesSyntaxException.Reason;
+import io.ltr8.bytes.BytesSyntaxException;
 import io.ltr8.bytes.BytesValue;
-import io.ltr8.bytes.WriteRefusal;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;

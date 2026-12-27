@@ -14,10 +14,10 @@ public final class BytesConstraintException extends BytesParserException {
 
     /**
      * The option that refused the octets, in the order a format judges them. Every member is a bound on the number of
-     * octets, so each reaches a caller through the {@code length} method of {@link ReadRefusal} and of
-     * {@link WriteRefusal}, with the figure its accessor answers, and through {@link #constraint()}. A minor version may
-     * add a constraint; a caller that matches every constraint keeps a default arm. A new kind of refusal, a new
-     * subclass of {@link BytesParserException}, is a change a caller sees: it breaks a switch over that base with no
+     * octets, so each reaches a caller through the {@code length} method of {@link BytesFormat.ReadRefusal} and of
+     * {@link BytesFormat.WriteRefusal}, with the figure its accessor answers, and through {@link #constraint()}. A minor
+     * version may add a constraint; a caller that matches every constraint keeps a default arm. A new kind of refusal, a
+     * new subclass of {@link BytesParserException}, is a change a caller sees: it breaks a switch over that base with no
      * default.
      */
     public enum Constraint {

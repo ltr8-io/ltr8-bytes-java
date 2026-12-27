@@ -4,6 +4,8 @@ import static io.ltr8.bytes.AllocationProbe.sink;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import io.ltr8.bytes.BytesConstraintException.Constraint;
+import io.ltr8.bytes.BytesFormat.ReadRefusal;
+import io.ltr8.bytes.BytesFormat.WriteRefusal;
 import io.ltr8.bytes.BytesSyntaxException.Reason;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;

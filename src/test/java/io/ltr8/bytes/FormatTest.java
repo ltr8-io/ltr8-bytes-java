@@ -10,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.bytes.BytesConstraintException.Constraint;
+import io.ltr8.bytes.BytesFormat.ReadRefusal;
+import io.ltr8.bytes.BytesFormat.WriteRefusal;
 import io.ltr8.bytes.BytesSyntaxException.Reason;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;

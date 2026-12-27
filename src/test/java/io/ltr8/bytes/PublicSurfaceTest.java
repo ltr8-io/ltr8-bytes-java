@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.ltr8.bytes.BytesFormat.ReadRefusal;
+import io.ltr8.bytes.BytesFormat.WriteRefusal;
 import java.io.InputStream;
 import java.lang.module.ModuleDescriptor;
 import java.lang.reflect.Constructor;
@@ -41,8 +43,8 @@ class PublicSurfaceTest {
                 }
             }
         }
-        assertEquals(Set.of("BytesEncoding", "BytesFormat", "BytesFormat$Builder", "ReadRefusal", "WriteRefusal",
-                "BytesParserException", "BytesSyntaxException", "BytesSyntaxException$Reason",
+        assertEquals(Set.of("BytesEncoding", "BytesFormat", "BytesFormat$Builder", "BytesFormat$ReadRefusal",
+                "BytesFormat$WriteRefusal", "BytesParserException", "BytesSyntaxException", "BytesSyntaxException$Reason",
                 "BytesConstraintException", "BytesConstraintException$Constraint", "BytesValue"),
                 exported);
     }

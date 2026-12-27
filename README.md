@@ -247,14 +247,15 @@ code points than the options admit, m of them, so the count reads at most 4m oct
 
 ### What a read answers, and how it refuses
 
-A refused read throws what the format's `ReadRefusal` answers, and a refused write what its `WriteRefusal` answers.
-Each is given on the builder, `readRefusal` and `writeRefusal`, and answers the exception to throw, never a value: the
-library's own exceptions, `ReadRefusal.throwing()` and `WriteRefusal.throwing()`, until another is given. Each method
-is handed what was read or written, then the `BytesFormat` that refused, from which a caller reads its encoding and
-options back, then why. Every option but the encoding is a bound on the number of octets, so a refusal of that
-number is `length`, handed the constraint that names the bound, the count and the bound, both `long`; a text not of
-the encoding is `syntax`, handed the reason and the index, which is into the text as it was given, counted from its
-start and not from the range.
+A refused read throws what the format's `ReadRefusal` answers, and a refused write what its `WriteRefusal` answers. Both
+are nested in the format, `BytesFormat.ReadRefusal` and `BytesFormat.WriteRefusal`, so that a class that implements the
+refusals of several ltr8 formats can import each by its format's name. Each is given on the builder, `readRefusal` and
+`writeRefusal`, and answers the exception to throw, never a value: the library's own exceptions,
+`ReadRefusal.throwing()` and `WriteRefusal.throwing()`, until another is given. Each method is handed what was read or
+written, then the `BytesFormat` that refused, from which a caller reads its encoding and options back, then why. Every
+option but the encoding is a bound on the number of octets, so a refusal of that number is `length`, handed the
+constraint that names the bound, the count and the bound, both `long`; a text not of the encoding is `syntax`, handed
+the reason and the index, which is into the text as it was given, counted from its start and not from the range.
 
 ```java
 RuntimeException syntax(CharSequence text, int from, int to, BytesFormat format, Reason reason, int index);

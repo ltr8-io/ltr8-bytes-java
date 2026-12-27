@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.bytes.BytesConstraintException.Constraint;
+import io.ltr8.bytes.BytesFormat.ReadRefusal;
 import io.ltr8.bytes.BytesSyntaxException.Reason;
 import io.ltr8.unicode.units.CodePoints;
 import java.nio.CharBuffer;

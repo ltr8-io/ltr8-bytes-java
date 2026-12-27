@@ -6,11 +6,12 @@ import static io.ltr8.bytes.FormatParseAllocationTest.held;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import io.ltr8.bytes.BytesConstraintException.Constraint;
+import io.ltr8.bytes.BytesFormat.ReadRefusal;
+import io.ltr8.bytes.BytesSyntaxException.Reason;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import io.ltr8.bytes.BytesConstraintException.Constraint;
-import io.ltr8.bytes.BytesSyntaxException.Reason;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
