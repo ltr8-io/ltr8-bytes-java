@@ -540,8 +540,9 @@ The format replaces the parser, and removes the methods it duplicates. Each remo
 | `BytesRefusal.syntax(text, from, to, encoding, reason, index)` | `BytesFormat.ReadRefusal.syntax(text, from, to, format, reason, index)`; the encoding is `format.encoding()` |
 | `BytesRefusal.decoder(text, from, to, encoding)`, for a text `java.util.Base64` refused | none: such a text reaches `syntax`, with a reason and an index |
 | `BytesConstraintException.count()`, an `int` | `count()`, a `long` |
-| `BytesSyntaxException.Reason.DECODER`, at -1, for a base64 or base64url text `java.util.Base64` refused: of 24 characters or more in a `String` or a `StringBuilder`, or of 64 octets or more | removed: the same text is refused for `CHARACTER`, `PADDING` or `TRAILING`, at an index |
+| `BytesSyntaxException.Reason.DECODER`, at -1, for a base64 or base64url text `java.util.Base64` refused: in a `String` or a `StringBuilder`, whole or a range, of 24 UTF-16 units or more, or of 64 octets or more, whose length in its own units, UTF-16 units or octets, is a whole number of quanta; 1.0.0 never gave it for a text in a `CharBuffer` | removed: the same text is refused for `CHARACTER`, `PADDING` or `TRAILING`, at an index |
 | `BytesParser.Builder.reading(value, refusal)` | `readRefusal(refusal)` on the builder, and the value given at `readValue` |
+| `BytesParser.Builder.length(n)`, `minLength(n)`, `maxLength(n)`, `build()` | the same, on `BytesFormat.Builder` |
 | `BytesRefusal`, `BytesRefusal.of`, `SyntaxFunction`, `ConstraintFunction` | `BytesFormat.ReadRefusal`, which answers an exception; it has no `decoder` |
 | `BytesRefusal.throwing()` | `BytesFormat.ReadRefusal.throwing()` |
 | `BytesValue.octets()` | `readBytes` |

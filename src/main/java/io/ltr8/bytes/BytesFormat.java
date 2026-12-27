@@ -603,7 +603,12 @@ public final class BytesFormat {
         int count = counted(text, from, to);
         Constraint broken = count < 0 ? null : judge(count);
         if (broken != null) {
-            throw mode == READ ? readRefusal.length(text, from, to, this, broken, count, bound(broken))
+            if (mode == READ) {
+                throw readRefusal.length(text, from, to, this, broken, count, bound(broken));
+            }
+            // The library's own refusal of a String's count is worded as a read's: the octets its code points hold,
+            // where nothing would be written. A write of octets is worded by the octets it was to write.
+            throw writeRefusal == ThrowingRefusals.WRITE ? new BytesConstraintException(broken, count, bound(broken))
                     : writeRefusal.length(this, broken, count, bound(broken));
         }
         long scanned = Rfc4648.refusal(encoding, text, from, to, allowMissingPadding);

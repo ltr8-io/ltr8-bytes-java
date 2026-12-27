@@ -28,12 +28,12 @@ import org.junit.jupiter.api.Test;
 /**
  * A caller shaped as TSON's tie: a type's facets, as TSON's {@code binary.bytes_type} record holds them, made into one
  * configured format, and a field's Java type bound to method handles on it, {@code (CharSequence)T} and
- * {@code (StringBuilder,T)void}, by rule and with no table: the read is {@code read} and the type's simple name, an
- * array's the name of its component and {@code s}, so {@code readBytes} and {@code readString}; the write is
- * {@code write} of the type. A type of the caller's own is read through {@code readValue} with its value function
- * inserted when the tie is made, and written through the write of its parts, the record's components, in order. No part
- * of it is the library's; the record copies the shape of TSON's {@code BytesType}, but for its type chain, and nothing
- * of TSON is used.
+ * {@code (StringBuilder,T)void}, found by their signatures and with no table or name: the one public method of each
+ * shape, so that the read of a {@code byte[]} and a {@code String} and their writes are found whatever they are called.
+ * A type of the caller's own is read through the one {@code (CharSequence, V)} read that takes its value function, with
+ * the function inserted when the tie is made, and written through the one {@code (StringBuilder, parts…)void} write of
+ * its parts, the record's components, in order. No part of it is the library's; the record copies the shape of TSON's
+ * {@code BytesType}, but for its type chain, and nothing of TSON is used.
  */
 class TsonTieTest {
 
@@ -81,9 +81,7 @@ class TsonTieTest {
         List<Method> reads = new ArrayList<>();
         List<Method> writes = new ArrayList<>();
         for (Method method : of.getMethods()) {
-            String name = method.getName();
-            if (Modifier.isStatic(method.getModifiers()) || name.startsWith("tryRead") || name.equals("isValid")
-                    || name.equals("isWritable")) {
+            if (quiet(method)) {
                 continue;
             }
             List<Class<?>> parameters = List.of(method.getParameterTypes());
@@ -104,38 +102,61 @@ class TsonTieTest {
         return new Tie(PUBLIC.unreflect(reads.get(0)).bindTo(format), PUBLIC.unreflect(writes.get(0)).bindTo(format));
     }
 
+    /** A method no tie binds: a static one, a {@code tryRead…} or a check, {@code isValid} or {@code isWritable}. */
+    private static boolean quiet(Method method) {
+        String name = method.getName();
+        return Modifier.isStatic(method.getModifiers()) || name.startsWith("tryRead") || name.equals("isValid")
+                || name.equals("isWritable");
+    }
+
     /**
-     * The read and the write of a record of the caller's own: {@code readValue} of the format's value function that
-     * {@code value} is, inserted here, and the write of the record's components, in order, as the value function is
-     * handed them.
+     * The read and the write of a record of the caller's own, found by their signatures alone, whatever their names:
+     * the one public {@code (CharSequence, V)} read whose second parameter {@code value} is an instance of, with
+     * {@code value} inserted here, and the one public {@code (StringBuilder, parts…)void} write of the record's
+     * components, in order, as the value function is handed them. The quiet reads and the checks are left out by name,
+     * as {@link #tie} leaves them.
+     *
+     * @throws NoSuchMethodException where the format has no such read or no such write
+     * @throws IllegalStateException where it has more than one of either shape
      */
     static Tie tieRecord(Object format, Class<? extends Record> type, Object value, MethodHandles.Lookup lookup)
             throws ReflectiveOperationException {
         Class<?> of = format.getClass();
-        Method readValue = null;
-        for (Method method : of.getMethods()) {
-            if (method.getName().equals("readValue") && method.getParameterCount() == 2
-                    && method.getParameterTypes()[0] == CharSequence.class
-                    && method.getParameterTypes()[1].isInstance(value)) {
-                readValue = method;
-            }
-        }
-        if (readValue == null) {
-            throw new NoSuchMethodException("no readValue of " + of.getSimpleName() + " takes " + value);
-        }
-        MethodHandle read = MethodHandles.insertArguments(PUBLIC.unreflect(readValue).bindTo(format), 1, value)
-                .asType(methodType(type, CharSequence.class));
         RecordComponent[] components = type.getRecordComponents();
-        Class<?>[] parts = new Class<?>[components.length + 1];
-        parts[0] = StringBuilder.class;
+        List<Class<?>> parts = new ArrayList<>(List.of(StringBuilder.class));
         MethodHandle[] accessors = new MethodHandle[components.length];
         int[] reorder = new int[components.length + 1];
         for (int i = 0; i < components.length; i++) {
-            parts[i + 1] = components[i].getType();
+            parts.add(components[i].getType());
             accessors[i] = lookup.unreflect(components[i].getAccessor());
             reorder[i + 1] = 1;
         }
-        MethodHandle byParts = PUBLIC.findVirtual(of, "write", methodType(void.class, parts)).bindTo(format);
+        List<Method> reads = new ArrayList<>();
+        List<Method> writes = new ArrayList<>();
+        for (Method method : of.getMethods()) {
+            if (quiet(method)) {
+                continue;
+            }
+            Class<?>[] parameters = method.getParameterTypes();
+            if (parameters.length == 2 && parameters[0] == CharSequence.class && parameters[1].isInstance(value)
+                    && method.getReturnType() != void.class) {
+                reads.add(method);
+            }
+            if (method.getReturnType() == void.class && List.of(parameters).equals(parts)) {
+                writes.add(method);
+            }
+        }
+        if (reads.isEmpty() || writes.isEmpty()) {
+            throw new NoSuchMethodException(of.getSimpleName() + " reads through no " + value + " or writes no "
+                    + parts);
+        }
+        if (reads.size() > 1 || writes.size() > 1) {
+            throw new IllegalStateException("more than one read or write of " + type.getSimpleName() + ": " + reads
+                    + " " + writes);
+        }
+        MethodHandle read = MethodHandles.insertArguments(PUBLIC.unreflect(reads.get(0)).bindTo(format), 1, value)
+                .asType(methodType(type, CharSequence.class));
+        MethodHandle byParts = PUBLIC.unreflect(writes.get(0)).bindTo(format);
         MethodHandle write = MethodHandles.permuteArguments(MethodHandles.filterArguments(byParts, 1, accessors),
                 methodType(void.class, StringBuilder.class, type), reorder);
         return new Tie(read, write);

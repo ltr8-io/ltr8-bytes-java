@@ -13,7 +13,9 @@ Added:
 - `BytesFormat`, which reads and writes the octets of one encoding under one set of options, made by
   `BytesFormat.builder()`: `encoding`, `BASE64` until given; `length`, `minLength` and `maxLength`, 1.0.0's options;
   `allowMissingPadding`; and `readRefusal` and `writeRefusal`. `BytesFormat.STANDARD` is base64 with no option set
-  (ltr8-io/ltr8-io-standards#99).
+  (ltr8-io/ltr8-io-standards#99). A format answers its options by `encoding()`, `length()`, `minLength()`,
+  `maxLength()` and `allowMissingPadding()`; the first two answer as 1.0.0's parser did, and `minLength()` and
+  `maxLength()` are under Changed.
 - Its reads, each of a `CharSequence`, a range of one, or a range of ASCII octets: `readBytes`, `readValue` with a
   `BytesValue` given at the read, `readString`, which answers the text as given, and `read` into the caller's array,
   which answers the index after the octets; beside each a `tryRead` form, and `isValid`.
@@ -36,10 +38,12 @@ Added:
 Changed:
 
 - A base64 or base64url text that `java.util.Base64` refuses is refused for `CHARACTER`, `PADDING` or `TRAILING` at an
-  index, whatever holds it. 1.0.0 refused it for `DECODER` at -1 where it was of 24 characters or more in a `String` or
-  a `StringBuilder`, or of 64 octets or more. The second read that finds the reason runs only where a read calls its
-  refusal, never for a `tryRead` form or `isValid`; for 64 KiB it costs about 41 µs where the JDK's refusal alone was
-  10 µs, on JDK 25 (ltr8-io/ltr8-bytes#54).
+  index, whatever holds it. 1.0.0 refused it for `DECODER` at -1 where it was in a `String` or a `StringBuilder`, whole
+  or a range, of 24 UTF-16 units or more, or of 64 octets or more, and its length in its own units, UTF-16 units or
+  octets, was a whole number of quanta; 1.0.0 never gave it for a text in a `CharBuffer`. Where the length in its own
+  units was not, 1.0.0 gave the scan's reason and index, as `"A"` × 23 + `"😀"`, refused for `CHARACTER` at 23. The
+  second read that finds the reason runs only where a read calls its refusal, never for a `tryRead` form or `isValid`;
+  for 64 KiB it costs about 41 µs where the JDK's refusal alone was 10 µs, on JDK 25 (ltr8-io/ltr8-bytes#54).
 - A write is bounded as a read is, 16 MiB of octets by default and up to 128 MiB by `maxLength`. 1.0.0's `text` and
   `writeText` were not bounded.
 - `BytesConstraintException.count()` is a `long`; it was an `int`.

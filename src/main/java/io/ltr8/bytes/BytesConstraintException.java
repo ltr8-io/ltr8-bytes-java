@@ -36,15 +36,15 @@ public final class BytesConstraintException extends BytesParserException {
     private final long count;
     private final long bound;
 
-    /** A read's refusal, of the octets a text's code points say it holds. */
+    /** A refusal of a text's count, of a read or of a write of a {@code String}: the octets its code points hold. */
     BytesConstraintException(Constraint constraint, long count, long bound) {
         this(false, constraint, count, bound);
     }
 
     /**
-     * A refusal whose message names what was counted: a read's the text's code points, and a write's, where
-     * {@code written}, the octets it was to write: those given, or those a {@code String}'s code points hold. The
-     * message is made in one concatenation, as a read's always was, so that a refusal allocates no more.
+     * A refusal whose message names what was counted: a text's code points, or, where {@code written}, the octets a
+     * write of octets was to write. The message is made in one concatenation, as a read's always was, so that a
+     * refusal allocates no more.
      */
     private BytesConstraintException(boolean written, Constraint constraint, long count, long bound) {
         super(count + (written ? " octets to write " : " octets by the text's code points ") + switch (constraint) {
@@ -57,7 +57,7 @@ public final class BytesConstraintException extends BytesParserException {
         this.bound = bound;
     }
 
-    /** A write's refusal, of the octets it was to write. */
+    /** A write of octets' refusal, of the octets it was to write. */
     static BytesConstraintException written(Constraint constraint, long count, long bound) {
         return new BytesConstraintException(true, constraint, count, bound);
     }
