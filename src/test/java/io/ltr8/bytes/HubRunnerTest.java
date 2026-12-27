@@ -1,0 +1,332 @@
+package io.ltr8.bytes;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.ltr8.bytes.BytesConstraintException.Constraint;
+import io.ltr8.bytes.BytesSyntaxException.Reason;
+import io.ltr8.bytes.HubAnswers.Answer;
+import io.ltr8.bytes.HubAnswers.Answered;
+import io.ltr8.bytes.HubAnswers.Answering;
+import io.ltr8.bytes.HubAnswers.Kind;
+import io.ltr8.vectors.HubSuite.Case;
+import io.ltr8.vectors.HubSuite.Refusal;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.ToIntFunction;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The suite's runner, judged by answers planted in it: each answer a port could give wrongly gives a difference, and
+ * the right one none. The suite passing shows a right port agrees with the runner; this shows the runner sees a wrong
+ * one, part by part, which no tally of the runner's own can, since a comparison turned off still counts.
+ */
+class HubRunnerTest {
+
+    private static final Answer READ = Answer.value("4d61");
+    private static final Answer CHARACTER = Answer.syntax("CHARACTER", 2);
+    private static final Answer MAX = Answer.constraint("MAX_LENGTH", 5L, 3L);
+
+    private static List<String> same(Answer expected, Answer actual) {
+        List<String> differences = new ArrayList<>();
+        HubAnswers.same("r", expected, actual, differences);
+        return differences;
+    }
+
+    /** Every part of an answer is compared: each planted wrong part differs, and the right answer does not. */
+    @Test
+    void aWrongAnswerOfEachPartDiffers() {
+        assertEquals(List.of(), same(READ, Answer.value("4d61")));
+        assertEquals(List.of(), same(CHARACTER, Answer.syntax("CHARACTER", 2)));
+        assertEquals(List.of(), same(MAX, Answer.constraint("MAX_LENGTH", 5L, 3L)));
+        assertFalse(same(READ, CHARACTER).isEmpty(), "the verdict: a refusal of a text read");
+        assertFalse(same(CHARACTER, READ).isEmpty(), "the verdict: a value of a text refused");
+        assertFalse(same(READ, Answer.value("4d62")).isEmpty(), "the value read");
+        assertFalse(same(Answer.value("TWE="), Answer.value("TWE")).isEmpty(), "the text written");
+        assertFalse(same(CHARACTER, Answer.syntax("PADDING", 2)).isEmpty(), "the reason");
+        assertFalse(same(CHARACTER, Answer.syntax("CHARACTER", 3)).isEmpty(), "the index");
+        assertFalse(same(Answer.syntax("LENGTH", null), Answer.syntax("LENGTH", 0)).isEmpty(), "an index where none is");
+        assertFalse(same(MAX, Answer.constraint("LENGTH", 5L, 3L)).isEmpty(), "the constraint");
+        assertFalse(same(MAX, Answer.constraint("MAX_LENGTH", 6L, 3L)).isEmpty(), "the count");
+        assertFalse(same(MAX, Answer.constraint("MAX_LENGTH", null, 3L)).isEmpty(), "no count");
+        assertFalse(same(MAX, Answer.constraint("MAX_LENGTH", 5L, 4L)).isEmpty(), "the bound");
+        assertFalse(same(MAX, Answer.constraint("MAX_LENGTH", 5L, null)).isEmpty(), "no bound");
+        Answer length = Answer.constraint("LENGTH", 2L, 3L);
+        assertFalse(same(length, Answer.syntax("LENGTH", null)).isEmpty(), "the kind: a syntax LENGTH for the option");
+        assertFalse(same(Answer.syntax("LENGTH", null), length).isEmpty(), "the kind: the option for a syntax LENGTH");
+        assertFalse(same(READ, Answer.REFUSED).isEmpty(), "a quiet refusal of a text read");
+        assertFalse(same(Answer.REFUSED, CHARACTER).isEmpty(), "a refusal with a reason where a quiet read answers");
+        assertFalse(same(READ, Answer.raised(new IllegalStateException())).isEmpty(), "an exception");
+    }
+
+    /** An expected refusal for a length that holds no count or no bound is the reader's fault, whatever is answered. */
+    @Test
+    void aLengthExpectedWithoutItsFiguresIsAFaultOfTheReader() {
+        Answer unbounded = Answer.constraint("MAX_LENGTH", 5L, null);
+        assertFalse(same(unbounded, unbounded).isEmpty(), "no bound");
+        Answer uncounted = Answer.constraint("MAX_LENGTH", null, 3L);
+        assertFalse(same(uncounted, uncounted).isEmpty(), "no count");
+    }
+
+    /** What a quiet read and a read of the text itself are expected to give, from the answer of a read. */
+    @Test
+    void theAnswersOfAQuietReadAndOfAReadOfTheTextAreTheReads() {
+        assertEquals(READ, READ.quiet());
+        assertEquals(Answer.REFUSED, CHARACTER.quiet());
+        assertEquals(Answer.REFUSED, MAX.quiet());
+        assertEquals(Answer.value("TWE="), READ.as("TWE="));
+        assertEquals(CHARACTER, CHARACTER.as("TW$="));
+        assertEquals(MAX, MAX.as("TWE="));
+    }
+
+    private static Case refused(Map<String, Object> options, Refusal refused) {
+        return new Case("t.1", "base64", options, "TWE=", null, null, refused, null, null);
+    }
+
+    /**
+     * The bound of an expected length is the runner's own work: the option as the case sets it; for {@code max_length}
+     * unset, 128 MiB beside a {@code length} and 16 MiB beside none.
+     */
+    @Test
+    void anExpectedLengthIsBoundedByTheCaseOrTheDefault() {
+        assertEquals(16_777_216L, HubAnswers.bound(null, "max_length"));
+        assertEquals(16_777_216L, HubAnswers.bound(Map.of("min_length", BigInteger.ONE), "max_length"));
+        assertEquals(134_217_728L, HubAnswers.bound(Map.of("length", BigInteger.TEN), "max_length"));
+        assertEquals(3L, HubAnswers.bound(Map.of("max_length", BigInteger.valueOf(3), "length", BigInteger.TWO),
+                "max_length"));
+        assertEquals(10L, HubAnswers.bound(Map.of("length", BigInteger.TEN), "length"));
+        assertEquals(4L, HubAnswers.bound(Map.of("min_length", BigInteger.valueOf(4)), "min_length"));
+        assertThrows(IllegalArgumentException.class, () -> HubAnswers.bound(null, "min_length"));
+        assertEquals(Answer.constraint("MAX_LENGTH", 2L, 134_217_728L), HubAnswers.refusal(refused(
+                Map.of("length", BigInteger.TEN), new Refusal(null, null, "max_length", false, 2L))));
+        assertEquals(Answer.constraint("MIN_LENGTH", 2L, 4L), HubAnswers.refusal(refused(
+                Map.of("min_length", BigInteger.valueOf(4)), new Refusal(null, null, "min_length", false, 2L))));
+    }
+
+    /** The answer the case states is built from the case alone: the octets, the text written, or the refusal. */
+    @Test
+    void theExpectedAnswerIsTheCases() {
+        Case read = new Case("t.2", "base64", null, "TWE=", null, null, null, "4d61", "TWE=");
+        assertEquals(Answer.value("4d61"), HubAnswers.read(read));
+        Case value = new Case("t.3", "base64", null, null, null, "4d61", null, null, "TWE=");
+        assertEquals(Answer.value("TWE="), HubAnswers.write(value));
+        Case character = refused(null, new Refusal("CHARACTER", 2, null, false));
+        assertEquals(CHARACTER, HubAnswers.read(character));
+        Case length = new Case("t.4", "base64", Map.of("max_length", BigInteger.ONE), null, null, "4d61",
+                new Refusal(null, null, "max_length", false, 2L), null, null);
+        assertEquals(Answer.constraint("MAX_LENGTH", 2L, 1L), HubAnswers.write(length));
+    }
+
+    /** The library's refusals and a caller's give their parts, the index in the case's units. */
+    @Test
+    void anAnswerIsWhatTheLibraryOrTheCallersRefusalGave() {
+        assertEquals(Answer.value("x"), HubAnswers.answer(() -> "x", i -> i));
+        assertEquals(Answer.syntax("CHARACTER", 2), HubAnswers.answer(() -> {
+            throw new BytesSyntaxException(BytesEncoding.BASE64, Reason.CHARACTER, 5, "xyzTW$=", 3, 7);
+        }, i -> i - 3));
+        assertEquals(Answer.syntax("LENGTH", null), HubAnswers.answer(() -> {
+            throw new BytesSyntaxException(BytesEncoding.BASE64, Reason.LENGTH, -1, "TWE", 0, 3);
+        }, i -> i - 3));
+        assertEquals(MAX, HubAnswers.answer(() -> {
+            throw new BytesConstraintException(Constraint.MAX_LENGTH, 5, 3);
+        }, i -> i));
+        assertEquals(MAX, HubAnswers.answer(() -> {
+            throw new Answered(MAX);
+        }, i -> i));
+        assertEquals(Kind.RAISED, HubAnswers.answer(() -> {
+            throw new BytesSyntaxException(BytesEncoding.BASE64, Reason.CHARACTER, 1, "TW", 0, 2);
+        }, i -> {
+            throw new IllegalArgumentException("inside a character");
+        }).kind());
+        assertEquals(Kind.RAISED, HubAnswers.answer(() -> {
+            throw new IllegalStateException();
+        }, i -> i).kind());
+        assertEquals(Answer.REFUSED, HubAnswers.quietly(java.util.Optional::empty));
+        assertEquals(Answer.value("4d"), HubAnswers.quietly(() -> java.util.Optional.of("4d")));
+    }
+
+    /** A caller's refusal answers what it is handed, and that it was handed another format than its own. */
+    @Test
+    void aCallersRefusalAnswersWhatItIsHanded() {
+        Answering answering = new Answering();
+        BytesFormat format = FormatReads.format("base64", Map.of("max_length", BigInteger.ONE), answering);
+        assertEquals(Answer.constraint("MAX_LENGTH", 2L, 1L), HubAnswers.answer(() -> {
+            format.write(new StringBuilder(), new byte[2]);
+            return "written";
+        }, i -> i));
+        assertEquals(Answer.constraint("MAX_LENGTH", 2L, 1L), HubAnswers.answer(() -> {
+            format.readBytes("TWE=");
+            return "read";
+        }, i -> i));
+        assertEquals(Answer.syntax("CHARACTER", 1), HubAnswers.answer(() -> {
+            format.write(new StringBuilder(), "T$==");
+            return "written";
+        }, i -> i));
+        assertEquals(Kind.RAISED, HubAnswers.answer(() -> {
+            throw answering.length(BytesFormat.STANDARD, Constraint.MAX_LENGTH, 2, 1);
+        }, i -> i).kind(), "another format handed");
+        assertEquals(Kind.RAISED, HubAnswers.answer(() -> {
+            throw answering.syntax("T$", 0, 2, BytesFormat.STANDARD, Reason.CHARACTER, 1);
+        }, i -> i).kind(), "another format handed to a read's refusal");
+    }
+
+    private static List<String> check(Answer expected, boolean answered) {
+        List<String> differences = new ArrayList<>();
+        HubAnswers.check("c", expected, () -> answered, differences);
+        return differences;
+    }
+
+    @Test
+    void aCheckThatAnswersWronglyDiffers() {
+        assertEquals(List.of(), check(READ, true));
+        assertEquals(List.of(), check(MAX, false));
+        assertFalse(check(READ, false).isEmpty(), "a check that answers false of a value written");
+        assertFalse(check(MAX, true).isEmpty(), "a check that answers true of a refusal");
+        List<String> raised = new ArrayList<>();
+        HubAnswers.check("c", READ, () -> {
+            throw new IllegalStateException();
+        }, raised);
+        assertFalse(raised.isEmpty(), "a check that raises");
+    }
+
+    private static List<String> write(Answer expected, Consumer<StringBuilder> write) {
+        List<String> differences = new ArrayList<>();
+        HubAnswers.write("w", expected, write, i -> i, differences);
+        return differences;
+    }
+
+    private static Consumer<StringBuilder> refusing(Answer answer) {
+        return sink -> {
+            throw new Answered(answer);
+        };
+    }
+
+    @Test
+    void aWriteToASinkSeesWhatItAppendedAndARefusalThatAppended() {
+        Answer written = Answer.value("TWE=");
+        assertEquals(List.of(), write(written, sink -> sink.append("TWE=")));
+        assertEquals(List.of(), write(MAX, refusing(MAX)));
+        assertFalse(write(written, sink -> sink.append("TWF=")).isEmpty(), "another text");
+        assertFalse(write(written, sink -> sink.replace(0, 1, "x").append("TWE=")).isEmpty(), "the sink's own text");
+        assertFalse(write(written, refusing(MAX)).isEmpty(), "a refusal of a value written");
+        assertFalse(write(MAX, sink -> sink.append("TWE=")).isEmpty(), "a text written for a refusal");
+        assertFalse(write(MAX, sink -> {
+            sink.append('T');
+            throw new Answered(MAX);
+        }).isEmpty(), "a sink appended to before the refusal");
+    }
+
+    private static List<String> into(Answer expected, ToIntFunction<byte[]> write) {
+        List<String> differences = new ArrayList<>();
+        HubAnswers.into("o", expected, 4, write, differences);
+        return differences;
+    }
+
+    private static int writing(byte[] destination, String text, int at) {
+        for (int i = 0; i < text.length(); i++) {
+            destination[at + i] = (byte) text.charAt(i);
+        }
+        return at + text.length();
+    }
+
+    @Test
+    void aWriteIntoAnArraySeesWhatItWroteAndWhereItWrote() {
+        Answer written = Answer.value("TWE=");
+        assertEquals(List.of(), into(written, d -> writing(d, "TWE=", HubAnswers.AT)));
+        assertEquals(List.of(), into(MAX, d -> {
+            throw new Answered(MAX);
+        }));
+        assertFalse(into(written, d -> writing(d, "TWF=", HubAnswers.AT)).isEmpty(), "another text");
+        assertFalse(into(written, d -> {
+            d[0] = 'x';
+            return writing(d, "TWE=", HubAnswers.AT);
+        }).isEmpty(), "a write before the offset");
+        assertFalse(into(written, d -> {
+            writing(d, "TWE=x", HubAnswers.AT);
+            return HubAnswers.AT + 4;
+        }).isEmpty(), "a write past the end it answered");
+        assertFalse(into(MAX, d -> writing(d, "TWE=", HubAnswers.AT)).isEmpty(), "a text written for a refusal");
+        assertFalse(into(MAX, d -> {
+            d[HubAnswers.AT] = 'T';
+            throw new Answered(MAX);
+        }).isEmpty(), "a destination written to before the refusal");
+    }
+
+    /**
+     * A case's own faults of the reader: a count it states that no comparison held, and a text refused for a length
+     * that was neither written again nor refused when read again.
+     */
+    @Test
+    void aCaseLeftUncomparedIsAFaultOfTheReader() {
+        Case length = refused(Map.of("max_length", BigInteger.ONE), new Refusal(null, null, "max_length", false, 2L));
+        List<String> none = new ArrayList<>();
+        assertFalse(HubAnswers.judged(length, () -> {
+            HubAnswers.again();
+            return List.of();
+        }).isEmpty(), "a count never compared");
+        assertFalse(HubAnswers.judged(length, () -> {
+            HubAnswers.same("r", HubAnswers.refusal(length), HubAnswers.refusal(length), none);
+            return List.of();
+        }).isEmpty(), "a text neither written again nor read again");
+        assertEquals(List.of(), HubAnswers.judged(length, () -> {
+            HubAnswers.same("r", HubAnswers.refusal(length), HubAnswers.refusal(length), none);
+            HubAnswers.again();
+            return List.of();
+        }));
+        assertEquals(List.of(), HubAnswers.judged(length, () -> {
+            HubAnswers.same("r", HubAnswers.refusal(length), HubAnswers.refusal(length), none);
+            HubAnswers.unread(CHARACTER);
+            return List.of();
+        }));
+        assertEquals(List.of(), none);
+        int judged = HubAnswers.Tally.judged;
+        HubAnswers.judged(length, List::of);
+        assertEquals(judged + 1, HubAnswers.Tally.judged, "the wrapper counts the case");
+        assertThrows(NullPointerException.class, () -> HubAnswers.unread(null));
+        assertThrows(IllegalArgumentException.class, () -> HubAnswers.unread(MAX), "a length refused again");
+        assertThrows(IllegalArgumentException.class, () -> HubAnswers.unread(Answer.REFUSED), "no reason");
+    }
+
+    /**
+     * Whole cases planted wrong, judged by the runner through the library: a wrong count, reason, index, octets, text
+     * written or verdict each differs, and the right case does not.
+     */
+    @Test
+    void aCasePlantedWrongDiffers() {
+        Map<String, Object> max = Map.of("max_length", BigInteger.ONE);
+        assertEquals(List.of(), FormatReads.judge(new Case("t.5", "base64", max, "TWE=", null, null,
+                new Refusal(null, null, "max_length", false, 2L), null, null)));
+        assertFalse(FormatReads.judge(new Case("t.5", "base64", max, "TWE=", null, null,
+                new Refusal(null, null, "max_length", false, 3L), null, null)).isEmpty(), "the count of a read");
+        assertFalse(FormatReads.judge(new Case("t.5", "base64", Map.of("length", BigInteger.ONE), "TWE=", null, null,
+                new Refusal(null, null, "max_length", false, 2L), null, null)).isEmpty(), "the constraint of a read");
+        assertEquals(List.of(), FormatReads.judge(new Case("t.6", "base64", null, "TW$=", null, null,
+                new Refusal("CHARACTER", 2, null, false), null, null)));
+        assertFalse(FormatReads.judge(new Case("t.6", "base64", null, "TW$=", null, null,
+                new Refusal("CHARACTER", 1, null, false), null, null)).isEmpty(), "the index");
+        assertFalse(FormatReads.judge(new Case("t.6", "base64", null, "TW$=", null, null,
+                new Refusal("PADDING", 2, null, false), null, null)).isEmpty(), "the reason");
+        assertEquals(List.of(), FormatReads.judge(new Case("t.7", "base64", null, "TWE=", null, null, null, "4d61",
+                "TWE=")));
+        assertFalse(FormatReads.judge(new Case("t.7", "base64", null, "TWE=", null, null, null, "4d62", "TWE="))
+                .isEmpty(), "the octets read");
+        assertFalse(FormatReads.judge(new Case("t.7", "base64", null, "TWE=", null, null, null, "4d61", "TWF="))
+                .isEmpty(), "the text written of the value read");
+        assertEquals(List.of(), FormatReads.judge(new Case("t.8", "base64", max, null, null, "4d61",
+                new Refusal(null, null, "max_length", false, 2L), null, null)));
+        assertFalse(FormatReads.judge(new Case("t.8", "base64", max, null, null, "4d61",
+                new Refusal(null, null, "max_length", false, 1L), null, null)).isEmpty(), "the count of a write");
+        assertFalse(FormatReads.judge(new Case("t.8", "base64", max, null, null, "4d61", null, null, "TWE="))
+                .isEmpty(), "a write that refuses where the case writes");
+        assertFalse(FormatReads.judge(new Case("t.8", "base64", null, null, null, "4d61",
+                new Refusal(null, null, "max_length", false, 2L), null, null)).isEmpty(),
+                "a write that writes where the case refuses");
+        assertTrue(FormatReads.judge(new Case("t.9", "base64", Map.of("length", BigInteger.TWO), null, null, null,
+                new Refusal(null, null, null, true), null, null)).size() == 1, "options that build a format");
+    }
+}

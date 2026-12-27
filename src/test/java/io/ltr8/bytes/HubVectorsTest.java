@@ -1,146 +1,114 @@
 package io.ltr8.bytes;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import io.ltr8.vectors.HubSuite;
 import io.ltr8.vectors.HubSuite.Case;
 import io.ltr8.vectors.HubSuite.Counts;
 import io.ltr8.vectors.HubSuite.Format;
-import java.nio.CharBuffer;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
-import java.util.function.IntUnaryOperator;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
 /**
- * The hub's conformance suite, which {@link HubSuite} reads, every case judged through each entry point of a
- * {@link BytesFormat} of its options, by {@link FormatReads}: whole and over a range, as a {@code String}, which base64
- * of 24 characters or more hands to {@code java.util.Base64}, and as a {@code CharBuffer}, which the library always
- * scans, each held to the case's reason and index, since a text the JDK refuses is scanned for both; through the
- * caller's refusal; and as the octets of its UTF-8, for every text that has one, which one that holds a lone surrogate
- * has not. Octets, a text's or a case's own, are an array of nothing else and a range of a larger one: past the end of
- * the first a read raises, and past the end of the second it finds what is no part of the text.
+ * The hub's conformance suite, at version 3 of the case format, which {@link HubSuite} reads: every case judged by
+ * {@link FormatReads} through every read and every write of the formats it is asked of, each answer held whole to the
+ * case's by {@link HubAnswers}, and the runner's own tallies held to their figures at the pin.
  */
 class HubVectorsTest {
 
-    private static final Set<String> LENGTHS = Set.of("length", "min_length", "max_length");
-    static final String MISSING_PADDING = "allow_missing_padding";
     // Every format names the option: base32 and base16 make no parser with it set, and read as without it unset.
-    private static final Set<String> OPTIONS = Set.of("length", "min_length", "max_length", MISSING_PADDING);
+    private static final Set<String> OPTIONS = Set.of("length", "min_length", "max_length",
+            FormatReads.MISSING_PADDING);
     private static final Map<String, Format> FORMATS = Map.of(
             "base64", format("LENGTH", "CHARACTER", "PADDING", "TRAILING"),
             "base64url", format("LENGTH", "CHARACTER", "PADDING", "TRAILING"),
             "base32", format("LENGTH", "CHARACTER", "PADDING"),
             "base16", format("LENGTH", "CHARACTER"));
 
-    private static final long DEFAULT_MAX_LENGTH = 16_777_216;
+    /**
+     * The capabilities this port declares it lacks: none. It reads octets and lone surrogates, its format takes every
+     * option and the write's refusal carries its constraint and count; so the judge compares every count and every
+     * refused write's constraint.
+     */
+    private static final Set<String> LACKS = Set.of();
 
-    // Text about a range, so that a refusal's index is seen to count from the start of the caller's buffer.
-    static final String BEFORE = "xyz";
-    static final String AFTER = "TWFu";
-
+    /** Each reason names an index but {@code LENGTH}; the three lengths are the constraints, and only one has a default. */
     private static Format format(String... reasons) {
         Map<String, Boolean> indexed = new HashMap<>();
         for (String reason : reasons) {
             indexed.put(reason, !reason.equals("LENGTH"));
         }
-        return new Format(OPTIONS, indexed, LENGTHS);
+        return new Format(OPTIONS, indexed, HubSuite.LENGTHS, Set.of("max_length")).writer(Set.of(), Set.of());
     }
 
     /** What the suite at {@code SUITE_PIN} comes to: the cases asked, and none skipped. It changes with the pin. */
-    private static final Counts COUNTS = new Counts(6074, Map.of());
+    private static final Counts COUNTS = new Counts(6766, Map.of());
+
+    /**
+     * The runner's tallies over the suite at {@code SUITE_PIN}, in the order {@link HubAnswers.Tally#all} gives them:
+     * the cases judged, the answers compared, those of a constraint, the checks, and the texts refused for a length
+     * that were written again and that were refused again. They move with the pin, as {@link #COUNTS} does.
+     */
+    private static final List<Integer> TALLIES = List.of(6766, 470_148, 25_506, 73_199, 199, 481);
 
     @TestFactory
     List<DynamicTest> everyCaseOfTheHubsSuiteHolds() {
-        return HubSuite.tests("ltr8-bytes", FORMATS, Set.of(), COUNTS, HubVectorsTest::judge);
+        HubAnswers.Tally.begin();
+        List<DynamicTest> tests = new ArrayList<>(HubSuite.tests("ltr8-bytes", FORMATS, HubVectorsTest::marks, LACKS,
+                COUNTS, HubVectorsTest::judge));
+        tests.add(DynamicTest.dynamicTest("the runner's tallies", () -> assertEquals(TALLIES, HubAnswers.Tally.all(),
+                "fault of the reader: its tallies of the cases judged, the answers compared, those of a constraint,"
+                        + " the checks, and the texts written again and refused again, against the suite's at the"
+                        + " pin")));
+        return tests;
     }
 
     private static List<String> judge(Case c) {
-        List<String> differences = new ArrayList<>();
-        FormatReads.judge(c, differences);
-        return differences;
+        return HubAnswers.judged(c, () -> FormatReads.judge(c));
     }
 
-    /** One raising entry point, and what counts an index into what it reads as the case does. */
-    record Read(String name, Supplier<byte[]> call, IntUnaryOperator characters) {
-
-        void judge(Case c, List<String> differences) {
-            byte[] octets;
-            try {
-                octets = call.get();
-            } catch (BytesParserException e) {
-                switch (e) {
-                    case BytesSyntaxException syntax -> refusal(c, syntax, differences);
-                    case BytesConstraintException constraint -> refusal(c, constraint, differences);
-                }
-                return;
-            } catch (RuntimeException e) {
-                differences.add(name + " raised " + e + ", expected " + answer(c));
-                return;
-            }
-            if (c.accepted() == null) {
-                differences.add(name + " accepted " + HubSuite.describe(octets) + ", expected " + answer(c));
-            } else if (!Arrays.equals(octets, HexFormat.of().parseHex((String) c.accepted()))) {
-                differences.add(HubSuite.differs(name + " read", c.accepted(), HexFormat.of().formatHex(octets)));
-            }
-        }
-
-        private void refusal(Case c, BytesConstraintException e, List<String> differences) {
-            if (c.refused() == null || c.refused().constraint() == null
-                    || !names(e.constraint(), c.refused().constraint())) {
-                differences.add(name + " refused the constraint " + e.constraint() + ", expected " + answer(c));
-                return;
-            }
-            Object option = c.option(c.refused().constraint());
-            long bound = option != null ? HubSuite.longValue(option) : DEFAULT_MAX_LENGTH;
-            if (e.bound() != bound) {
-                differences.add(name + " refused " + e.constraint() + " at the bound " + e.bound() + ", expected "
-                        + bound);
-            }
-        }
-
-        private void refusal(Case c, BytesSyntaxException e, List<String> differences) {
-            HubSuite.Refusal expected = c.refused();
-            if (expected == null || expected.reason() == null) {
-                differences.add(name + " refused " + e.reason() + " at " + e.index() + ", expected " + answer(c));
-                return;
-            }
-            Integer index = e.index() < 0 ? null : characters.applyAsInt(e.index());
-            if (!e.reason().name().equals(expected.reason()) || !Objects.equals(index, expected.index())) {
-                differences.add(name + " refused " + e.reason() + (index == null ? "" : " at " + index)
-                        + ", expected " + answer(c));
-            }
-        }
+    /**
+     * The README's capability of this hub's own: {@code allow_missing_padding} marks a case whose options name it, set
+     * or {@code false}, and every case of {@code choice-missing-padding}.
+     */
+    static List<String> marks(Case c) {
+        return c.option(FormatReads.MISSING_PADDING) != null || c.id().startsWith("choice-missing-padding.")
+                ? List.of(FormatReads.MISSING_PADDING) : List.of();
     }
 
-    static String answer(Case c) {
-        return c.accepted() != null ? "the octets " + c.accepted() : HubSuite.expected(c.refused());
+    /**
+     * The README states what the runner takes as given: no writer's reason, no writer's option and no limit, and the
+     * default and the ceiling of {@code max_length} that {@link HubAnswers#bound} holds a refusal to.
+     */
+    @Test
+    void theReadmesListsAreTheRunners() throws IOException {
+        String readme = Files.readString(Path.of(".suite", "cases", "README.md"), StandardCharsets.UTF_8);
+        assertTrue(section(readme, "The writer's reasons").contains("\nNo format of this library has a writer's reason.\n"));
+        assertTrue(section(readme, "The writer's options").contains("\nNo option of this library is a writer's.\n"));
+        assertTrue(section(readme, "The limits").contains("\nNo refusal of this library is a limit.\n"));
+        assertTrue(section(readme, "The limits").contains(
+                "| `base64`, `base64url`, `base32`, `base16`, in octets decoded | 16 MiB | 128 MiB |"));
+        assertTrue(section(readme, "The options").contains("| 16 MiB, or 128 MiB where `length` is set |"));
+        assertTrue(section(readme, "The options").contains("16 MiB is 16,777,216 octets, and 128 MiB is 134,217,728."));
+        assertEquals(16L << 20, HubAnswers.DEFAULT_MAX_LENGTH);
+        assertEquals(128L << 20, HubAnswers.GREATEST_LENGTH);
     }
 
-    /** Whether the constant names the option: a port names a constraint as its option, in its own casing. */
-    static boolean names(BytesConstraintException.Constraint constraint, String option) {
-        return constraint.name().equals(option.toUpperCase(Locale.ROOT));
-    }
-
-    static void quiet(String name, Optional<byte[]> read, boolean accepts, Case c, List<String> differences) {
-        if (read.isPresent() != accepts) {
-            differences.add(name + (accepts ? " refused" : " accepted") + ", expected " + answer(c));
-        } else if (accepts && !HexFormat.of().formatHex(read.get()).equals(c.accepted())) {
-            differences.add(HubSuite.differs(name + " read", c.accepted(), HexFormat.of().formatHex(read.get())));
-        }
-    }
-
-    static void same(String name, boolean answered, boolean expected, List<String> differences) {
-        if (answered != expected) {
-            differences.add(name + " answered " + answered);
-        }
+    private static String section(String readme, String heading) {
+        int from = readme.indexOf("\n## " + heading + "\n");
+        assertTrue(from >= 0, "the suite's README has no section " + heading);
+        int to = readme.indexOf("\n## ", from + 1);
+        return to < 0 ? readme.substring(from) : readme.substring(from, to);
     }
 }
