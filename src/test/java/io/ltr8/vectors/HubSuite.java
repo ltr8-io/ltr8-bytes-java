@@ -226,8 +226,9 @@ public final class HubSuite {
     }
 
     /** As the suite's tests, of the suite in {@code cases}: the reader's own tests give it a planted one. */
-    static List<DynamicTest> tests(Path cases, String hub, Map<String, Format> formats,
-                                   Function<Case, List<String>> marks, Set<String> lacks, Counts counts, Judge judge) {
+    public static List<DynamicTest> tests(Path cases, String hub, Map<String, Format> formats,
+                                          Function<Case, List<String>> marks, Set<String> lacks, Counts counts,
+                                          Judge judge) {
         long start = System.nanoTime();
         String refused = version(cases);
         if (refused != null) {
@@ -284,7 +285,7 @@ public final class HubSuite {
      * {@code .suite/cases/} of the working directory, which Gradle sets to the project's, where {@code .suite/PIN}
      * holds the commit {@code SUITE_PIN} names.
      */
-    static Path casesDirectory(String hub) {
+    public static Path casesDirectory(String hub) {
         Path root = Path.of("").toAbsolutePath();
         Path cases = root.resolve(".suite").resolve("cases");
         String fetch = ": run scripts/fetch-suite.sh";

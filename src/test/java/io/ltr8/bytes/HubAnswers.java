@@ -383,50 +383,53 @@ final class HubAnswers {
     }
 
     /**
-     * The entry points a case's shape asks, each under the name of a format it is asked of: those of the format of its
-     * options with the library's refusal and with a caller's, and of {@code STANDARD} for a base64 case of no option.
-     * A text is asked through every read of a {@code CharSequence} and through every read of the octets of its UTF-8,
-     * where it has them; octets through every read of a {@code byte[]}; a value through every write of octets. A text
-     * read to octets, and a text refused for a length that read again gives octets ({@code written}), is also asked
-     * through every write of them. A count is asked only where the case states its answer, of a text read to octets.
-     * A case that refuses its options asks nothing.
+     * The sites a case's shape asks ({@link Entries}), each under the name of a format it is asked of: those of the
+     * format of its options with the library's refusal and with a caller's, and of {@code STANDARD} for a base64 case
+     * of no option. A text is asked at every site of a {@code CharSequence} and at every site of the octets of its
+     * UTF-8, where it has them; octets at every site of a {@code byte[]}; a value at every write of octets. A text read
+     * to octets, and a text refused for a length that read again gives octets ({@code written}), is also asked at every
+     * write of them. A count is asked only where the case states its answer, of a text read to octets, or of a text
+     * refused for a length that read again gives octets. A case that refuses its options asks nothing.
      */
     static Set<String> required(Case c, boolean written) {
         if (c.refused() != null && c.refused().options()) {
             return Set.of();
         }
-        Set<String> names = new TreeSet<>();
+        Set<String> sites = new TreeSet<>();
         if (c.value() != null) {
-            names.addAll(Entries.OF_VALUE);
+            sites.addAll(Entries.OF_VALUE);
         }
         if (c.input() != null) {
-            names.addAll(Entries.OF_TEXT);
+            sites.addAll(Entries.OF_TEXT);
             if (StandardCharsets.UTF_8.newEncoder().canEncode(c.input())) {
-                names.addAll(Entries.OF_OCTETS);
+                sites.addAll(Entries.OF_OCTETS);
             }
         }
         if (c.octets() != null) {
-            names.addAll(Entries.OF_OCTETS);
+            sites.addAll(Entries.OF_OCTETS);
         }
         if (c.accepted() != null || written) {
-            names.addAll(Entries.OF_VALUE);
+            sites.addAll(Entries.OF_VALUE);
         }
         if (c.accepted() == null) {
-            names.removeIf(name -> name.startsWith("count("));
+            sites.removeIf(site -> site.startsWith("count("));
+        }
+        if (written) {
+            sites.add(c.octets() != null ? Entries.AGAIN_OF_OCTETS : Entries.AGAIN_OF_TEXT);
         }
         List<String> formats = c.options() == null && c.format().equals("base64")
                 ? List.of("format", "answering", "STANDARD") : List.of("format", "answering");
         Set<String> required = new TreeSet<>();
         for (String format : formats) {
-            for (String name : names) {
-                required.add(format + "." + name);
+            for (String site : sites) {
+                required.add(format + "." + site);
             }
         }
         return required;
     }
 
     /**
-     * A case's judgement, with the reader's own faults of it added: an entry point its shape asks that was not asked,
+     * A case's judgement, with the reader's own faults of it added: a site its shape asks that was not asked,
      * a count the case states that no comparison held, and a text refused for a length that was neither written again
      * nor refused when read again.
      */

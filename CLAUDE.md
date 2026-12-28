@@ -85,12 +85,18 @@ constraint and count. The tallies of answers, of counts, of checks and of the te
 to their figures at the pin, and `HubRunnerTest` and the `io.ltr8.vectors` tests each plant a wrong answer or a wrong
 case that must fail.
 
-The reader asks the format only through `Entries`, which has one method for each of the format's 36 public reads,
-writes, checks and counts, of the same signature. Each tells its own name as it is called. `HubAnswers.judged` holds
-each case's names to what its shape asks (`HubAnswers.required`), and `HubVectorsTest` holds the count of each entry
-point over the suite exactly, so a call swapped for a sibling fails. `HubRunnerTest` plants each entry point wrong
-alone, in its value and in its refusal, and each must fail. A new read or write of the format is added to `Entries`,
-to the shape it belongs to, and to a comparison, in one change.
+The reader asks the format only through `Entries.Points`, which declares each of the format's 36 public reads,
+writes, checks and counts, of the same name and parameters, and holds no code. One handler finds the format's method
+by the name and parameter types of the point called, and calls it with the arguments as given, so a call is counted
+under the method it calls. `Entries.NAMES` is held to the format's public methods found by reflection. A call is
+counted under its site: its name, the host type of its `CharSequence`, and whether it asks a whole sequence or a range.
+`HubAnswers.judged` holds each case's sites to what its shape asks (`HubAnswers.required`), and `HubVectorsTest` holds
+the count of each site over the suite exactly, so a call swapped for a sibling, a host type changed, or a whole asked
+for a range fails. `HubRunnerTest` plants each site of each format wrong alone: its value, its syntax refusal, its
+constraint's count, its quiet refusal, its range read from 0 or to the end, and its sink cleared. Each plant that takes
+must be seen, and the plants that take are held to their number. The suite's last tests, of the README's lists, the
+tallies and the sites, are planted through the suite's own entry point. A new read or write of the format is added to
+`Entries.Points`, to the shape it belongs to, and to a comparison, in one change.
 
 ## A change
 

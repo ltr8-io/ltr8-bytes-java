@@ -34,9 +34,13 @@ final class FormatReads {
 
     static final String MISSING_PADDING = "allow_missing_padding";
 
-    // Text about a range, so that a refusal's index is seen to count from the start of the caller's buffer.
-    static final String BEFORE = "xyz";
-    static final String AFTER = "TWFu";
+    /**
+     * The text before and after a range, so that a refusal's index is seen to count from the start of the caller's
+     * buffer, and a read or a count of more than its range is seen: no character of either is of any alphabet or its
+     * padding, so a read that takes any of it in is refused, at it or before it.
+     */
+    static final String BEFORE = "!#$";
+    static final String AFTER = "%&*!";
 
     private static final BytesValue<byte[]> COPY = (octets, from, to) -> Arrays.copyOfRange(octets, from, to);
 
@@ -47,8 +51,8 @@ final class FormatReads {
     record Asked(String name, BytesFormat format) {
 
         /** The entry points of the format, each telling its name under this one's as it is asked. */
-        Entries entries() {
-            return new Entries(name, format);
+        Entries.Points entries() {
+            return Entries.of(name, format);
         }
     }
 
@@ -133,7 +137,7 @@ final class FormatReads {
 
     /** Every read of the case's text by {@code asked}, and the write of the text itself. */
     private static void text(Asked asked, Case c, List<String> differences) {
-        Entries f = asked.entries();
+        Entries.Points f = asked.entries();
         String p = asked.name() + ".";
         String text = c.input();
         String buffer = BEFORE + text + AFTER;
@@ -221,7 +225,7 @@ final class FormatReads {
 
     private static void octets(Asked asked, Case c, byte[] buffer, int from, int to, String of, IntUnaryOperator units,
             List<String> differences) {
-        Entries f = asked.entries();
+        Entries.Points f = asked.entries();
         String p = asked.name() + ".";
         Answer expected = HubAnswers.read(c);
         Answer string = expected.as(new String(buffer, from, to - from, StandardCharsets.ISO_8859_1));
@@ -255,7 +259,7 @@ final class FormatReads {
      * into an array, and the check of the whole and of the range.
      */
     static void writes(Asked asked, byte[] octets, Answer expected, List<String> differences) {
-        Entries f = asked.entries();
+        Entries.Points f = asked.entries();
         String p = asked.name() + ".";
         byte[] padded = new byte[octets.length + 4];
         System.arraycopy(octets, 0, padded, 2, octets.length);
@@ -291,7 +295,7 @@ final class FormatReads {
         byte[] value = HexFormat.of().parseHex(read.value());
         for (Asked asked : formats) {
             // The count judges no option, so the text refused counts the octets it reads again to.
-            Entries f = asked.entries();
+            Entries.Points f = asked.entries();
             HubAnswers.same(asked.name() + ".count, read again", HubAnswers.counted(read),
                     HubAnswers.answer(() -> String.valueOf(c.octets() != null ? f.count(c.octets(), 0,
                             c.octets().length) : f.count(c.input(), 0, c.input().length())), index -> index),

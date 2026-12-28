@@ -7,20 +7,33 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.bytes.BytesConstraintException.Constraint;
 import io.ltr8.bytes.BytesSyntaxException.Reason;
+import io.ltr8.bytes.Entries.Plant;
+import io.ltr8.bytes.Entries.Wrong;
 import io.ltr8.bytes.HubAnswers.Answer;
 import io.ltr8.bytes.HubAnswers.Answered;
 import io.ltr8.bytes.HubAnswers.Answering;
 import io.ltr8.bytes.HubAnswers.Kind;
+import io.ltr8.vectors.HubSuite;
 import io.ltr8.vectors.HubSuite.Case;
 import io.ltr8.vectors.HubSuite.Refusal;
+import java.io.IOException;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.ToIntFunction;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The suite's runner, judged by answers planted in it: each answer a port could give wrongly gives a difference, and
@@ -168,6 +181,9 @@ class HubRunnerTest {
             format.write(new StringBuilder(), "T$==");
             return "written";
         }, i -> i));
+        assertThrows(Answered.class, () -> format.readBytes("TWE="), "the read's refusal is the caller's");
+        assertThrows(Answered.class, () -> format.write(new StringBuilder(), new byte[2]),
+                "the write's refusal is the caller's");
         assertEquals(Kind.RAISED, HubAnswers.answer(() -> {
             throw answering.length(BytesFormat.STANDARD, Constraint.MAX_LENGTH, 2, 1);
         }, i -> i).kind(), "another format handed");
@@ -317,7 +333,9 @@ class HubRunnerTest {
         }
     }
 
-    /** A case of each shape, of each verdict, and each kind of refusal, that together ask every entry point. */
+    private static final byte[] HEX = "4d61".getBytes(StandardCharsets.US_ASCII);
+
+    /** A case of each shape, of each verdict, and each kind of refusal, that together ask every site. */
     private static final List<Case> SHAPES = List.of(
             new Case("e.1", "base64", null, "TWE=", null, null, null, "4d61", "TWE="),
             new Case("e.2", "base64", null, "TW$=", null, null, new Refusal("CHARACTER", 2, null, false), null, null),
@@ -327,8 +345,10 @@ class HubRunnerTest {
             new Case("e.5", "base64", null, null, null, "4d61", null, null, "TWE="),
             new Case("e.6", "base64", Map.of("length", BigInteger.ONE), null, null, "4d61",
                     new Refusal(null, null, "length", false, 2L), null, null),
-            new Case("e.7", "base16", null, null, "4d61".getBytes(java.nio.charset.StandardCharsets.US_ASCII), null,
-                    null, "4d61", "4d61"));
+            new Case("e.7", "base16", null, null, HEX, null, null, "4d61", "4d61"),
+            new Case("e.8", "base64", Map.of("max_length", BigInteger.TWO), null, null, "4d61", null, null, "TWE="),
+            new Case("e.9", "base16", Map.of("length", BigInteger.ONE), null, HEX, null,
+                    new Refusal(null, null, "length", false, 2L), null, null));
 
     private static List<String> judgedShapes() {
         List<String> differences = new ArrayList<>();
@@ -338,71 +358,243 @@ class HubRunnerTest {
         return differences;
     }
 
+    /** Whether the case is refused for a length and its text, read again without the lengths, gives octets. */
+    private static boolean writtenAgain(Case c) {
+        return c.value() == null && c.refused() != null && c.refused().constraint() != null;
+    }
+
+    /** The sites the shapes ask, each under the name of a format it is asked of. */
+    private static Set<String> askedOfTheShapes() {
+        Set<String> sites = new TreeSet<>();
+        SHAPES.forEach(c -> sites.addAll(HubAnswers.required(c, writtenAgain(c))));
+        return sites;
+    }
+
     /**
-     * Each entry point of the format answering wrongly alone, its value or its refusal, by one more or one less, fails
-     * the cases of every shape; none planted passes. A count is compared only of a text read to octets, so its refusal
-     * is never asked.
+     * Each site of each format answering wrongly alone, in each way, fails: a wrong value, refusal or quiet refusal,
+     * and a sink cleared, fail every shape where the plant took; a range read from 0 or to the end fails a shape. Every
+     * site a shape asks takes its value planted, every range its start and its end, and every sink its clearing; the
+     * plants that took over the shapes are held to their number, so a plant that no longer takes is seen. None planted
+     * passes.
      */
     @Test
-    void everyEntryPointAnsweringWronglyAloneFails() {
+    void everySiteAnsweringWronglyAloneFails() {
         assertEquals(List.of(), judgedShapes());
+        List<String> unseen = new ArrayList<>();
+        Set<String> took = new TreeSet<>();
+        int pairs = 0;
         try {
-            for (String name : Entries.NAMES) {
-                for (boolean refusal : new boolean[] {false, true}) {
-                    if (refusal && name.startsWith("count(")) {
-                        continue;
-                    }
-                    for (int by : new int[] {1, -1}) {
-                        Entries.plant(new Entries.Plant(name, refusal, by));
-                        assertFalse(judgedShapes().isEmpty(), () -> name + " answering a wrong "
-                                + (refusal ? "refusal" : "value") + ", by " + by);
+            for (String asked : askedOfTheShapes()) {
+                String format = asked.substring(0, asked.indexOf('.'));
+                String site = asked.substring(asked.indexOf('.') + 1);
+                for (Wrong wrong : Wrong.values()) {
+                    boolean figure = wrong == Wrong.VALUE || wrong == Wrong.SYNTAX || wrong == Wrong.CONSTRAINT;
+                    for (int by : figure ? new int[] {1, -1} : new int[] {1}) {
+                        Entries.plant(new Plant(format, site, wrong, by));
+                        boolean any = false;
+                        boolean seen = false;
+                        for (Case c : SHAPES) {
+                            int before = Entries.took();
+                            boolean differs = !HubAnswers.judged(c, () -> FormatReads.judge(c)).isEmpty();
+                            if (Entries.took() > before) {
+                                pairs++;
+                                any = true;
+                                seen |= differs;
+                                if (!differs && wrong != Wrong.FROM && wrong != Wrong.TO) {
+                                    unseen.add(asked + " " + wrong + " by " + by + " in " + c.id());
+                                }
+                            }
+                        }
+                        if (any) {
+                            took.add(asked + " " + wrong);
+                            if (!seen && !UNSEEABLE.contains(asked + " " + wrong)) {
+                                unseen.add(asked + " " + wrong + " by " + by + " in no shape");
+                            }
+                        }
                     }
                 }
             }
         } finally {
             Entries.plant(null);
         }
+        assertEquals(List.of(), unseen, "plants that took and were not seen");
+        List<String> untaken = new ArrayList<>();
+        for (String asked : askedOfTheShapes()) {
+            List<Wrong> ways = new ArrayList<>(List.of(Wrong.VALUE));
+            if (asked.contains("a range]")) {
+                ways.addAll(List.of(Wrong.FROM, Wrong.TO));
+            }
+            if (asked.contains(".write(StringBuilder, ")) {
+                ways.add(Wrong.SINK);
+            }
+            ways.stream().filter(wrong -> !took.contains(asked + " " + wrong))
+                    .forEach(wrong -> untaken.add(asked + " " + wrong));
+        }
+        assertEquals(List.of(), untaken, "plants that never took");
+        assertEquals(PAIRS, pairs, "the plants that took, over the shapes");
         assertEquals(List.of(), judgedShapes());
     }
 
+    private static final int PAIRS = 1_740;
+
     /**
-     * Each entry point tells its own name as it is called, and a case whose shape asks one left unasked is a fault of
-     * the reader: a write of a whole array in place of the write of a range tells the whole array's.
+     * The plants no case can see: {@code STANDARD} refuses no write short of 16 MiB, so its check of a range of octets
+     * answers true however many more octets it takes in.
+     */
+    private static final Set<String> UNSEEABLE = Set.of("STANDARD.isWritable(byte[], int, int)[a range] FROM",
+            "STANDARD.isWritable(byte[], int, int)[a range] TO");
+
+    /**
+     * Each site tells its own as it is called, and a case whose shape asks one left unasked is a fault of the reader:
+     * a write of a whole array in place of the write of a range tells the whole array's.
      */
     @Test
-    void anEntryPointLeftUnaskedIsAFaultOfTheReader() {
+    void aSiteLeftUnaskedIsAFaultOfTheReader() {
         Case value = SHAPES.get(4);
-        Entries entries = new Entries("format", BytesFormat.STANDARD);
+        Entries.Points entries = Entries.of("format", BytesFormat.STANDARD);
         List<String> differences = HubAnswers.judged(value, () -> {
             entries.write(new StringBuilder(), new byte[] {0x4d, 0x61});
             entries.write(new StringBuilder(), new byte[] {0x4d, 0x61});
             return List.of();
         });
-        assertTrue(differences.contains("fault of the reader: it asked no format.write(StringBuilder, byte[], int, int)"),
+        assertTrue(differences.contains(
+                "fault of the reader: it asked no format.write(StringBuilder, byte[], int, int)[a range]"),
                 differences::toString);
         assertFalse(differences.contains("fault of the reader: it asked no format.write(StringBuilder, byte[])"),
                 differences::toString);
         assertEquals(15 - 1, differences.size(), differences::toString);
+        List<String> whole = HubAnswers.judged(value, () -> {
+            byte[] octets = {0x4d, 0x61};
+            entries.write(new StringBuilder(), octets, 0, octets.length);
+            return List.of();
+        });
+        assertTrue(whole.contains("fault of the reader: it asked no format.write(StringBuilder, byte[], int, int)"
+                + "[a range]"), "a whole array asked in place of a range: " + whole);
+        List<String> host = HubAnswers.judged(SHAPES.get(0), () -> {
+            entries.readBytes("TWE=");
+            entries.readBytes("TWE=");
+            return List.of();
+        });
+        assertTrue(host.contains("fault of the reader: it asked no format.readBytes(CharSequence)[CharBuffer]"),
+                "a String asked in place of a CharBuffer: " + host);
         assertEquals(List.of(), HubAnswers.judged(value, () -> FormatReads.judge(value)));
     }
 
-    /** The entry points each shape asks, under each format it is asked of. */
+    /**
+     * The entry points are the format's: every public method of a {@link BytesFormat} that takes an argument, found
+     * by reflection, is one of {@link Entries#NAMES} and of {@link Entries.Points}, and no other is; and the sites
+     * each shape asks, under each format it is asked of.
+     */
     @Test
-    void eachShapeAsksItsEntryPoints() {
+    void eachShapeAsksItsSites() {
         assertEquals(36, Entries.NAMES.size());
-        assertEquals(21 + 10 + 5, java.util.stream.Stream.of(Entries.OF_TEXT, Entries.OF_OCTETS, Entries.OF_VALUE)
-                .flatMap(Set::stream).distinct().count());
-        assertEquals(3 * (21 + 10 + 5), HubAnswers.required(SHAPES.get(0), false).size(), "a text read");
-        assertEquals(3 * (20 + 9), HubAnswers.required(SHAPES.get(1), false).size(), "a text refused");
-        assertEquals(2 * (20 + 9 + 5), HubAnswers.required(SHAPES.get(3), true).size(), "a text written again");
-        assertEquals(2 * (20 + 9), HubAnswers.required(SHAPES.get(3), false).size(), "a text not of the format");
+        assertEquals(new TreeSet<>(Entries.NAMES), new TreeSet<>(Entries.reflected()), "the format's own");
+        assertEquals(new TreeSet<>(Entries.NAMES), Entries.points(), "the entry points declared");
+        assertEquals(24 + 20 + 5, Stream.of(Entries.OF_TEXT, Entries.OF_OCTETS, Entries.OF_VALUE)
+                .flatMap(List::stream).distinct().count());
+        assertEquals(Set.copyOf(Entries.NAMES), Stream.of(Entries.OF_TEXT, Entries.OF_OCTETS, Entries.OF_VALUE)
+                .flatMap(List::stream).map(Entries::base).collect(Collectors.toSet()), "every entry point has a site");
+        assertEquals(3 * (24 + 20 + 5), HubAnswers.required(SHAPES.get(0), false).size(), "a text read");
+        assertEquals(3 * (23 + 18), HubAnswers.required(SHAPES.get(1), false).size(), "a text refused");
+        assertEquals(2 * (23 + 18 + 5 + 1), HubAnswers.required(SHAPES.get(3), true).size(), "a text written again");
+        assertEquals(2 * (23 + 18), HubAnswers.required(SHAPES.get(3), false).size(), "a text not of the format");
         assertEquals(3 * 5, HubAnswers.required(SHAPES.get(4), false).size(), "a value");
-        assertEquals(2 * (10 + 5), HubAnswers.required(SHAPES.get(6), false).size(), "octets read, of no STANDARD");
-        assertEquals(2 * 20, HubAnswers.required(new Case("e.8", "base64", Map.of("length", BigInteger.ONE),
+        assertEquals(2 * (20 + 5), HubAnswers.required(SHAPES.get(6), false).size(), "octets read, of no STANDARD");
+        assertEquals(2 * (18 + 5 + 1), HubAnswers.required(SHAPES.get(8), true).size(), "octets written again");
+        assertEquals(2 * 23, HubAnswers.required(new Case("e.10", "base64", Map.of("length", BigInteger.ONE),
                 "\uD800", null, null, new Refusal("CHARACTER", 0, null, false), null, null), false).size(),
                 "a text of no UTF-8");
-        assertEquals(Set.of(), HubAnswers.required(new Case("e.9", "base64", Map.of("length", BigInteger.TWO), null,
+        assertEquals(Set.of(), HubAnswers.required(new Case("e.11", "base64", Map.of("length", BigInteger.TWO), null,
                 null, null, new Refusal(null, null, null, true), null, null), false), "options refused");
+    }
+
+    /**
+     * The text before and after a range is no part of any text: each of its characters, a whole quantum of it, is
+     * refused by every format at its first, and a text of the format with it before or after is refused. So a read
+     * that takes it in answers otherwise than the read of the range alone.
+     */
+    @Test
+    void theTextAboutARangeIsReadByNoFormat() {
+        assertFalse(FormatReads.BEFORE.isEmpty(), "the text before a range");
+        assertFalse(FormatReads.AFTER.isEmpty(), "the text after a range");
+        for (BytesEncoding encoding : BytesEncoding.values()) {
+            for (boolean missing : new boolean[] {false, true}) {
+                if (missing && encoding != BytesEncoding.BASE64 && encoding != BytesEncoding.BASE64URL) {
+                    continue;
+                }
+                BytesFormat format = BytesFormat.builder().encoding(encoding).allowMissingPadding(missing).build();
+                for (char ch : (FormatReads.BEFORE + FormatReads.AFTER).toCharArray()) {
+                    String quantum = String.valueOf(ch).repeat((int) encoding.textLength(1));
+                    BytesSyntaxException e = assertThrows(BytesSyntaxException.class, () -> format.readBytes(quantum));
+                    assertEquals(Reason.CHARACTER, e.reason(), encoding + " of " + ch);
+                    assertEquals(0, e.index(), encoding + " of " + ch);
+                }
+                StringBuilder text = new StringBuilder();
+                format.write(text, new byte[] {0x4d, 0x61, 0x6e, 0x4d});
+                assertFalse(format.isValid(FormatReads.BEFORE + text), encoding + ", the text before");
+                assertFalse(format.isValid(text + FormatReads.AFTER), encoding + ", the text after");
+            }
+        }
+    }
+
+    /**
+     * The suite's last tests, of the README's lists, the tallies and the sites asked, each fail through the suite's
+     * own entry point where it is planted: a writer's option listed in a copy of the suite's README, a tally one more,
+     * and a site asked once more than the suite asks it. The cases and the suite's own test pass.
+     */
+    @Test
+    void theSuitesLastTestsFailWherePlanted(@TempDir Path dir) throws Throwable {
+        Path cases = HubSuite.casesDirectory("ltr8-bytes");
+        try (Stream<Path> files = Files.list(cases)) {
+            for (Path file : files.toList()) {
+                Files.copy(file, dir.resolve(file.getFileName()));
+            }
+        }
+        String options = "\nNo option of this library is a writer's.\n";
+        String readme = Files.readString(dir.resolve("README.md"), StandardCharsets.UTF_8);
+        assertTrue(readme.contains(options));
+        Files.writeString(dir.resolve("README.md"), readme.replace(options, options
+                + "\n| `length` | `base64` | a bound |\n"), StandardCharsets.UTF_8);
+        List<Integer> tallies = new ArrayList<>(HubVectorsTest.TALLIES);
+        tallies.set(1, tallies.get(1) + 1);
+        Map<String, Integer> asked = new TreeMap<>(HubVectorsTest.ASKED);
+        asked.merge("isWritable(byte[])", 1, Integer::sum);
+        List<String> failed = new ArrayList<>();
+        for (DynamicTest test : HubVectorsTest.tests(dir, HubVectorsTest.COUNTS, tallies, asked)) {
+            try {
+                test.getExecutable().execute();
+            } catch (AssertionError e) {
+                failed.add(test.getDisplayName());
+            }
+        }
+        assertEquals(List.of(HubVectorsTest.README, HubVectorsTest.TALLIED, HubVectorsTest.ASKED_AT), failed);
+    }
+
+    /**
+     * The README's lists are held to the runner's: a writer's reason or a writer's option listed, a sentence of none
+     * dropped, a section renamed, a limit, and another default or ceiling of {@code max_length} each give a fault.
+     */
+    @Test
+    void theReadmesListsAreHeldToTheRunners() throws IOException {
+        String readme = Files.readString(HubSuite.casesDirectory("ltr8-bytes").resolve("README.md"),
+                StandardCharsets.UTF_8);
+        assertEquals(List.of(), HubVectorsTest.readme(readme));
+        String reasons = "\nNo format of this library has a writer's reason.\n";
+        String options = "\nNo option of this library is a writer's.\n";
+        String limit = "\nNo refusal of this library is a limit.\n";
+        Map<String, String> planted = Map.of(
+                "a writer's reason listed", readme.replace(reasons, reasons + "\n| `LENGTH` | `base64` | a reason |\n"),
+                "a writer's option listed", readme.replace(options, options + "\n| `length` | `base32` | a bound |\n"),
+                "no sentence of no writer's reason", readme.replace(reasons, "\n"),
+                "no sentence of no writer's option", readme.replace(options, "\n"),
+                "no section of the writer's options", readme.replace("\n## The writer's options\n", "\n## Other\n"),
+                "a limit", readme.replace(limit, "\n"),
+                "another ceiling", readme.replace("| 16 MiB | 128 MiB |", "| 16 MiB | 64 MiB |"),
+                "another default", readme.replace("16 MiB is 16,777,216 octets", "16 MiB is 16,000,000 octets"));
+        planted.forEach((what, text) -> {
+            assertFalse(text.equals(readme), what + " planted");
+            assertFalse(HubVectorsTest.readme(text).isEmpty(), what);
+        });
     }
 
     /**

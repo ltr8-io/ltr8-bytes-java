@@ -4,25 +4,42 @@ import io.ltr8.bytes.BytesSyntaxException.Reason;
 import io.ltr8.bytes.HubAnswers.Answer;
 import io.ltr8.bytes.HubAnswers.Answered;
 import io.ltr8.bytes.HubAnswers.Kind;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.Proxy;
+import java.nio.CharBuffer;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.function.Supplier;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
- * Every read, write, check and count of a {@link BytesFormat}, one method of the same signature for each, through
- * which the runner asks the format. Each method tells its own name, the format's method it calls, to the case being
- * judged ({@link HubAnswers#judged}) and to the suite's count of it, as it is called; so a call swapped for another
- * tells the other's name, and the case's names fall short of what its shape asks.
+ * Every read, write, check and count of a {@link BytesFormat}, through which the runner asks the format. {@link Points}
+ * declares each, of the same name and parameters, and holds no code: every call goes to one handler, which finds the
+ * format's method by the name and the parameter types of the point called, and calls it with the arguments as given.
+ * The call is counted under the method called, as it is called, so a call swapped for a sibling is counted under the
+ * sibling's, and a call of the format made around the handler under none.
  *
- * <p>A test may plant one entry point wrong: {@link #plant} names it, and whether its value or its refusal is made
- * wrong. A value is made wrong by one octet more, one character more, an index one more or one less, or a check
- * turned over; a refusal by its count, its index or its reason; a quiet read's refusal by an answer. The runner must
- * see each.
+ * <p>A call is counted under its site: its name, the host type of a {@code CharSequence} it is handed, and whether it
+ * reads or writes a whole sequence or a range of a larger one, as {@code readBytes(CharSequence, int, int)[CharBuffer,
+ * a range]}. The case being judged ({@link HubAnswers#judged}) and the suite's count of each site are told it as it is
+ * called, so a site turned to another host type, or a whole sequence asked in place of a range, falls short of what
+ * the case's shape asks.
+ *
+ * <p>A test may plant one site wrong, of one format asked ({@link #plant}). A value is made wrong by one octet more,
+ * one character more, an end one more or one less, or a check turned over; a syntax refusal by its index or its reason;
+ * a constraint refusal by its count; a quiet refusal by an answer. A range is made wrong by reading from 0, or to the
+ * end of the sequence; a write to a sink by clearing the sink first. Each plant counts where it took ({@link #took}),
+ * and the runner must see each.
  */
 final class Entries {
 
@@ -46,64 +63,204 @@ final class Entries {
             "write(StringBuilder, byte[])", "write(StringBuilder, byte[], int, int)", "write(StringBuilder, String)",
             "write(byte[], int, byte[], int, int)");
 
-    /** The entry points a text is asked through: every read of a {@code CharSequence}, its count, and its write. */
-    static final Set<String> OF_TEXT = Set.of(
-            "readBytes(CharSequence)", "readBytes(CharSequence, int, int)", "readValue(CharSequence, BytesValue)",
-            "readValue(CharSequence, int, int, BytesValue)", "readString(CharSequence)",
-            "readString(CharSequence, int, int)", "read(byte[], int, CharSequence)",
-            "read(byte[], int, CharSequence, int, int)", "tryReadBytes(CharSequence)",
-            "tryReadBytes(CharSequence, int, int)", "tryReadValue(CharSequence, BytesValue)",
-            "tryReadValue(CharSequence, int, int, BytesValue)", "tryReadString(CharSequence)",
-            "tryReadString(CharSequence, int, int)", "tryRead(byte[], int, CharSequence)",
-            "tryRead(byte[], int, CharSequence, int, int)", "isValid(CharSequence)", "isValid(CharSequence, int, int)",
-            "count(CharSequence, int, int)", "isWritable(CharSequence)", "write(StringBuilder, String)");
+    /**
+     * The sites a text is asked at: every read of a {@code CharSequence}, of a {@code String}, a {@code StringBuilder}
+     * or a {@code CharBuffer}, whole or a range; its count; its check; and its write.
+     */
+    static final List<String> OF_TEXT = List.of(
+            "readBytes(CharSequence)[String]", "readBytes(CharSequence)[CharBuffer]",
+            "readBytes(CharSequence, int, int)[String, a range]",
+            "readBytes(CharSequence, int, int)[StringBuilder, a range]",
+            "readBytes(CharSequence, int, int)[CharBuffer, a range]",
+            "readValue(CharSequence, BytesValue)[String]",
+            "readValue(CharSequence, int, int, BytesValue)[StringBuilder, a range]",
+            "readString(CharSequence)[String]", "readString(CharSequence, int, int)[StringBuilder, a range]",
+            "read(byte[], int, CharSequence)[StringBuilder]",
+            "read(byte[], int, CharSequence, int, int)[String, a range]",
+            "tryReadBytes(CharSequence)[String]", "tryReadBytes(CharSequence, int, int)[String, a range]",
+            "tryReadValue(CharSequence, BytesValue)[String]",
+            "tryReadValue(CharSequence, int, int, BytesValue)[String, a range]",
+            "tryReadString(CharSequence)[String]", "tryReadString(CharSequence, int, int)[String, a range]",
+            "tryRead(byte[], int, CharSequence)[String]",
+            "tryRead(byte[], int, CharSequence, int, int)[String, a range]",
+            "isValid(CharSequence)[String]", "isValid(CharSequence, int, int)[String, a range]",
+            "count(CharSequence, int, int)[String, a range]", "isWritable(CharSequence)[String]",
+            "write(StringBuilder, String)");
 
-    /** The entry points octets are asked through: every read of a {@code byte[]}, and its count. */
-    static final Set<String> OF_OCTETS = Set.of(
+    /** The sites octets are asked at: every read of a {@code byte[]} and its count, of a whole array and of a range. */
+    static final List<String> OF_OCTETS = List.of(
             "readBytes(byte[], int, int)", "readValue(byte[], int, int, BytesValue)", "readString(byte[], int, int)",
             "read(byte[], int, byte[], int, int)", "tryReadBytes(byte[], int, int)",
             "tryReadValue(byte[], int, int, BytesValue)", "tryReadString(byte[], int, int)",
-            "tryRead(byte[], int, byte[], int, int)", "isValid(byte[], int, int)", "count(byte[], int, int)");
+            "tryRead(byte[], int, byte[], int, int)", "isValid(byte[], int, int)", "count(byte[], int, int)").stream()
+            .flatMap(name -> Stream.of(name + "[whole]", name + "[a range]")).toList();
 
-    /** The entry points a value is asked through: every write of octets, and its checks. */
-    static final Set<String> OF_VALUE = Set.of(
-            "write(StringBuilder, byte[])", "write(StringBuilder, byte[], int, int)",
-            "write(byte[], int, byte[], int, int)", "isWritable(byte[])", "isWritable(byte[], int, int)");
+    /** The sites a value is asked at: every write of octets, and its checks. */
+    static final List<String> OF_VALUE = List.of(
+            "write(StringBuilder, byte[])", "write(StringBuilder, byte[], int, int)[a range]",
+            "write(byte[], int, byte[], int, int)[a range]", "isWritable(byte[])",
+            "isWritable(byte[], int, int)[a range]");
 
-    /** How a planted entry point answers wrongly: which one, of its value or of its refusal, and by how much. */
-    record Plant(String name, boolean refusal, int by) {
+    /** The count of a text, and of octets, refused for a length and read again without the lengths. */
+    static final String AGAIN_OF_TEXT = "count(CharSequence, int, int)[String, whole]";
+    static final String AGAIN_OF_OCTETS = "count(byte[], int, int)[whole]";
+
+    /** The format's methods by their names: every public method of an instance that takes an argument. */
+    private static final Map<String, Method> METHODS = Arrays.stream(BytesFormat.class.getMethods())
+            .filter(m -> m.getDeclaringClass() == BytesFormat.class && !Modifier.isStatic(m.getModifiers())
+                    && m.getParameterCount() > 0)
+            .collect(Collectors.toMap(Entries::name, m -> m, (a, b) -> a, TreeMap::new));
+
+    /**
+     * Every read, write, check and count of {@link BytesFormat}, of the same name and parameters, and the format asked.
+     * An implementation is made only by {@link Entries#of}.
+     */
+    interface Points {
+        byte[] readBytes(CharSequence text);
+
+        byte[] readBytes(CharSequence text, int from, int to);
+
+        byte[] readBytes(byte[] text, int from, int to);
+
+        <T> T readValue(CharSequence text, BytesValue<T> value);
+
+        <T> T readValue(CharSequence text, int from, int to, BytesValue<T> value);
+
+        <T> T readValue(byte[] text, int from, int to, BytesValue<T> value);
+
+        String readString(CharSequence text);
+
+        String readString(CharSequence text, int from, int to);
+
+        String readString(byte[] text, int from, int to);
+
+        int read(byte[] destination, int offset, CharSequence text);
+
+        int read(byte[] destination, int offset, CharSequence text, int from, int to);
+
+        int read(byte[] destination, int offset, byte[] text, int from, int to);
+
+        Optional<byte[]> tryReadBytes(CharSequence text);
+
+        Optional<byte[]> tryReadBytes(CharSequence text, int from, int to);
+
+        Optional<byte[]> tryReadBytes(byte[] text, int from, int to);
+
+        <T> Optional<T> tryReadValue(CharSequence text, BytesValue<T> value);
+
+        <T> Optional<T> tryReadValue(CharSequence text, int from, int to, BytesValue<T> value);
+
+        <T> Optional<T> tryReadValue(byte[] text, int from, int to, BytesValue<T> value);
+
+        Optional<String> tryReadString(CharSequence text);
+
+        Optional<String> tryReadString(CharSequence text, int from, int to);
+
+        Optional<String> tryReadString(byte[] text, int from, int to);
+
+        OptionalInt tryRead(byte[] destination, int offset, CharSequence text);
+
+        OptionalInt tryRead(byte[] destination, int offset, CharSequence text, int from, int to);
+
+        OptionalInt tryRead(byte[] destination, int offset, byte[] text, int from, int to);
+
+        boolean isValid(CharSequence text);
+
+        boolean isValid(CharSequence text, int from, int to);
+
+        boolean isValid(byte[] text, int from, int to);
+
+        int count(CharSequence text, int from, int to);
+
+        int count(byte[] text, int from, int to);
+
+        boolean isWritable(CharSequence text);
+
+        boolean isWritable(byte[] octets);
+
+        boolean isWritable(byte[] octets, int from, int to);
+
+        void write(StringBuilder sink, byte[] octets);
+
+        void write(StringBuilder sink, byte[] octets, int from, int to);
+
+        void write(StringBuilder sink, String text);
+
+        int write(byte[] destination, int offset, byte[] octets, int from, int to);
+
+        /** The format asked, which is no entry point. */
+        BytesFormat format();
+    }
+
+    /** How a plant makes a site answer wrongly. */
+    enum Wrong {
+        /** Its value: one octet more, one character more, an end moved by {@code by}, a true check false. */
+        VALUE,
+        /** Its syntax refusal: the index moved by {@code by}, or {@code CHARACTER} at 0 where it names none. */
+        SYNTAX,
+        /** Its constraint refusal: the count moved by {@code by}. */
+        CONSTRAINT,
+        /** Its quiet refusal: an answer in place of none, and a false check true. */
+        REFUSED,
+        /** Its range read or written from 0. */
+        FROM,
+        /** Its range read or written to the end of the sequence. */
+        TO,
+        /** Its sink cleared before it writes. */
+        SINK
+    }
+
+    /** A site of one format asked, planted to answer wrongly in one way, by how much. */
+    record Plant(String format, String site, Wrong wrong, int by) {
     }
 
     private static Plant plant;
-    /** The names the case being judged was asked through, each under its format's name; null outside a case. */
+    private static int took;
+    /** The sites the case being judged was asked at, each under its format's name; null outside a case. */
     private static Set<String> asked;
-    /** How often each entry point was asked over the suite. */
+    /** How often each site was asked over the suite. */
     private static final Map<String, Integer> COUNTED = new TreeMap<>();
 
-    private final String format;
-    private final BytesFormat f;
-
-    Entries(String format, BytesFormat f) {
-        this.format = format;
-        this.f = f;
+    private Entries() {
     }
 
-    /** Plants {@code plant}, or none where it is null, for the entry points asked from now on. */
+    /** The entry points of {@code f}, each telling its site under {@code format}, the name of the format asked. */
+    static Points of(String format, BytesFormat f) {
+        return (Points) Proxy.newProxyInstance(Points.class.getClassLoader(), new Class<?>[] {Points.class},
+                (proxy, point, args) -> {
+                    if (point.getDeclaringClass() == Object.class) {
+                        return switch (point.getName()) {
+                            case "equals" -> proxy == args[0];
+                            case "hashCode" -> System.identityHashCode(proxy);
+                            default -> "the entry points of " + format;
+                        };
+                    }
+                    return point.getName().equals("format") && args == null ? f : ask(format, f, point, args);
+                });
+    }
+
+    /** Plants {@code plant}, or none where it is null, for the sites asked from now on; and counts none taken. */
     static void plant(Plant plant) {
         Entries.plant = plant;
+        took = 0;
     }
 
-    /** Starts the names of a case, to which every entry point asked tells its own; and answers the set. */
-    static Set<String> begin(Set<String> names) {
-        asked = names;
-        return names;
+    /** How often the plant has taken since it was planted: each time it made an answer or a call other than it was. */
+    static int took() {
+        return took;
+    }
+
+    /** Starts the sites of a case, to which every entry point asked tells its own; and answers the set. */
+    static Set<String> begin(Set<String> sites) {
+        asked = sites;
+        return sites;
     }
 
     static void end() {
         asked = null;
     }
 
-    /** The count of each entry point asked since {@link #reset}. */
+    /** The count of each site asked since {@link #reset}. */
     static Map<String, Integer> counted() {
         return Map.copyOf(COUNTED);
     }
@@ -112,283 +269,180 @@ final class Entries {
         COUNTED.clear();
     }
 
+    /** The name of the entry point of a site, without its host type and its range. */
+    static String base(String site) {
+        return site.substring(0, site.indexOf(')') + 1);
+    }
+
+    /** The names of the format's reads, writes, checks and counts, found by reflection: those of {@link #NAMES}. */
+    static Set<String> reflected() {
+        return Set.copyOf(METHODS.keySet());
+    }
+
+    /** The names of {@link Points}' entry points, which must be the format's. */
+    static Set<String> points() {
+        return Arrays.stream(Points.class.getMethods()).filter(m -> !m.getName().equals("format"))
+                .map(Entries::name).collect(Collectors.toCollection(TreeSet::new));
+    }
+
+    /** A method's name and the simple names of its parameter types, as {@code read(byte[], int, CharSequence)}. */
+    private static String name(Method m) {
+        return m.getName() + Arrays.stream(m.getParameterTypes()).map(Class::getSimpleName)
+                .collect(Collectors.joining(", ", "(", ")"));
+    }
+
     // Asking
 
-    private boolean planted(String name, boolean refusal) {
-        return plant != null && plant.name().equals(name) && plant.refusal() == refusal;
+    /** Where a method's range begins: the first of the last two {@code int}s that follow its text, or -1. */
+    private static int range(Class<?>[] types) {
+        for (int i = types.length - 2; i >= 1; i--) {
+            if (types[i] == int.class && types[i + 1] == int.class
+                    && (types[i - 1] == CharSequence.class || types[i - 1] == byte[].class)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
-    private void told(String name) {
-        if (!NAMES.contains(name)) {
-            throw new IllegalStateException("fault of the reader: no entry point " + name);
+    private static int length(Object sequence) {
+        return sequence instanceof CharSequence text ? text.length() : ((byte[]) sequence).length;
+    }
+
+    /** The site of a call: its name, the host type of a {@code CharSequence}, and whether its range is whole. */
+    static String site(Method method, Object[] args) {
+        Class<?>[] types = method.getParameterTypes();
+        List<String> parts = new ArrayList<>();
+        for (int i = 0; i < types.length; i++) {
+            if (types[i] == CharSequence.class) {
+                parts.add(args[i] instanceof CharBuffer ? "CharBuffer" : args[i].getClass().getSimpleName());
+            }
         }
-        COUNTED.merge(name, 1, Integer::sum);
+        int r = range(types);
+        if (r >= 0) {
+            parts.add((int) args[r] == 0 && (int) args[r + 1] == length(args[r - 1]) ? "whole" : "a range");
+        }
+        return name(method) + (parts.isEmpty() ? "" : "[" + String.join(", ", parts) + "]");
+    }
+
+    private static boolean planted(String format, String site, Wrong wrong) {
+        return plant != null && plant.format().equals(format) && plant.site().equals(site) && plant.wrong() == wrong;
+    }
+
+    private static void told(String format, String site) {
+        if (!NAMES.contains(base(site))) {
+            throw new IllegalStateException("fault of the reader: no entry point " + base(site));
+        }
+        COUNTED.merge(site, 1, Integer::sum);
         if (asked != null) {
-            asked.add(format + "." + name);
+            asked.add(format + "." + site);
         }
     }
 
-    /** {@code call} under {@code name}, its refusal made wrong where that is planted. */
-    private <T> T call(String name, Supplier<T> call) {
-        told(name);
+    /** The call of {@code point} with {@code args}: of the format's method of the point's name, as given. */
+    private static Object ask(String format, BytesFormat f, Method point, Object[] args) throws Throwable {
+        Method method = METHODS.get(name(point));
+        if (method == null) {
+            throw new IllegalStateException("fault of the reader: the format has no " + name(point));
+        }
+        return call(format, f, method, args.clone());
+    }
+
+    /**
+     * The call of the format's {@code method} with {@code given}, told under the site of the method called and the
+     * arguments it is called with, and planted where it is. Every call of the format goes through here, so a call
+     * that tells no site, or another method's, is a call of no entry point or of another.
+     */
+    private static Object call(String format, BytesFormat f, Method method, Object[] given) throws Throwable {
+        String site = site(method, given);
+        told(format, site);
+        int r = range(method.getParameterTypes());
+        if (r >= 0 && planted(format, site, Wrong.FROM) && (int) given[r] != 0) {
+            given[r] = 0;
+            took++;
+        }
+        if (r >= 0 && planted(format, site, Wrong.TO) && (int) given[r + 1] != length(given[r - 1])) {
+            given[r + 1] = length(given[r - 1]);
+            took++;
+        }
+        if (given[0] instanceof StringBuilder sink && planted(format, site, Wrong.SINK) && !sink.isEmpty()) {
+            sink.setLength(0);
+            took++;
+        }
+        Object answer;
         try {
-            return call.get();
-        } catch (RuntimeException e) {
-            throw planted(name, true) ? wrong(e) : e;
+            answer = method.invoke(f, given);
+        } catch (InvocationTargetException e) {
+            throw e.getCause() instanceof RuntimeException refusal ? wrong(format, site, f, refusal) : e.getCause();
         }
+        return answered(format, site, given, answer);
     }
 
-    /** A refusal other than {@code e} in one part: its count, its index, or its reason where it names no index. */
-    private RuntimeException wrong(RuntimeException e) {
+    /** A refusal other than {@code e} in one part, where that is planted: its count, its index, or its reason. */
+    private static RuntimeException wrong(String format, String site, BytesFormat f, RuntimeException e) {
+        if (plant == null) {
+            return e;
+        }
         int by = plant.by();
-        if (e instanceof BytesConstraintException c) {
-            return new BytesConstraintException(c.constraint(), c.count() + by, c.bound());
+        if (planted(format, site, Wrong.CONSTRAINT)) {
+            if (e instanceof BytesConstraintException c) {
+                took++;
+                return new BytesConstraintException(c.constraint(), c.count() + by, c.bound());
+            }
+            if (e instanceof Answered a && a.answer.kind() == Kind.CONSTRAINT) {
+                took++;
+                Answer was = a.answer;
+                return new Answered(new Answer(null, Kind.CONSTRAINT, was.name(), null, was.count() + by, was.bound()));
+            }
         }
-        if (e instanceof BytesSyntaxException s) {
-            return s.index() >= 0 ? new BytesSyntaxException(f.encoding(), s.reason(), s.index() + by, "", 0, 0)
-                    : new BytesSyntaxException(f.encoding(), Reason.CHARACTER, 0, "", 0, 0);
+        if (planted(format, site, Wrong.SYNTAX)) {
+            if (e instanceof BytesSyntaxException s) {
+                took++;
+                return s.index() >= 0 ? new BytesSyntaxException(f.encoding(), s.reason(), s.index() + by, "", 0, 0)
+                        : new BytesSyntaxException(f.encoding(), Reason.CHARACTER, 0, "", 0, 0);
+            }
+            if (e instanceof Answered a && a.answer.kind() == Kind.SYNTAX) {
+                took++;
+                Answer was = a.answer;
+                return new Answered(was.index() == null ? Answer.syntax("CHARACTER", 0)
+                        : Answer.syntax(was.name(), was.index() + by));
+            }
         }
-        if (e instanceof Answered a) {
-            Answer was = a.answer;
-            return new Answered(was.kind() == Kind.CONSTRAINT
-                    ? new Answer(null, Kind.CONSTRAINT, was.name(), null, was.count() + by, was.bound())
-                    : new Answer(null, was.kind(), was.name(), was.index() == null ? 0 : was.index() + by, null, null));
+        return e;
+    }
+
+    /** {@code answer}, made wrong where that is planted: its value, or a quiet refusal answered. */
+    private static Object answered(String format, String site, Object[] given, Object answer) {
+        boolean value = planted(format, site, Wrong.VALUE);
+        boolean refused = planted(format, site, Wrong.REFUSED);
+        if (!value && !refused) {
+            return answer;
         }
-        return new IllegalStateException("planted", e);
-    }
-
-    private byte[] octets(String name, byte[] read) {
-        return planted(name, false) ? Arrays.copyOf(read, read.length + 1) : read;
-    }
-
-    private String text(String name, String read) {
-        return planted(name, false) ? read + "A" : read;
-    }
-
-    private int end(String name, int end) {
-        return planted(name, false) ? end + plant.by() : end;
-    }
-
-    private boolean check(String name, boolean answer) {
-        return planted(name, !answer) ? !answer : answer;
-    }
-
-    private Optional<byte[]> quietOctets(String name, Optional<byte[]> read) {
-        return read.isPresent() ? read.map(o -> octets(name, o))
-                : planted(name, true) ? Optional.of(new byte[0]) : read;
-    }
-
-    private Optional<String> quietText(String name, Optional<String> read) {
-        return read.isPresent() ? read.map(t -> text(name, t)) : planted(name, true) ? Optional.of("") : read;
-    }
-
-    private OptionalInt quietEnd(String name, OptionalInt read) {
-        return read.isPresent() ? OptionalInt.of(end(name, read.getAsInt()))
-                : planted(name, true) ? OptionalInt.of(1) : read;
-    }
-
-    private void written(String name, StringBuilder sink) {
-        if (planted(name, false)) {
-            sink.append('A');
+        int by = plant.by();
+        Object wrong = switch (answer) {
+            case null -> {
+                if (value) {
+                    ((StringBuilder) given[0]).append('A');
+                }
+                yield null;
+            }
+            case byte[] octets -> value ? Arrays.copyOf(octets, octets.length + 1) : octets;
+            case String text -> value ? text + "A" : text;
+            case Integer end -> value ? end + by : end;
+            case Boolean check -> check ? !value : refused;
+            case Optional<?> quiet when quiet.isPresent() -> value ? quiet.map(Entries::more) : quiet;
+            case Optional<?> quiet -> refused ? Optional.of(base(site).startsWith("tryReadString(") ? "" : new byte[0])
+                    : quiet;
+            case OptionalInt quiet when quiet.isPresent() -> value ? OptionalInt.of(quiet.getAsInt() + by) : quiet;
+            case OptionalInt quiet -> refused ? OptionalInt.of(1) : quiet;
+            default -> throw new IllegalStateException("fault of the reader: an answer of no kind planted, " + answer);
+        };
+        if (answer == null ? value : !Objects.equals(wrong, answer)) {
+            took++;
         }
+        return wrong;
     }
 
-    // The entry points, one for each of the format's
-
-    byte[] readBytes(CharSequence text) {
-        String n = "readBytes(CharSequence)";
-        return octets(n, call(n, () -> f.readBytes(text)));
-    }
-
-    byte[] readBytes(CharSequence text, int from, int to) {
-        String n = "readBytes(CharSequence, int, int)";
-        return octets(n, call(n, () -> f.readBytes(text, from, to)));
-    }
-
-    byte[] readBytes(byte[] text, int from, int to) {
-        String n = "readBytes(byte[], int, int)";
-        return octets(n, call(n, () -> f.readBytes(text, from, to)));
-    }
-
-    byte[] readValue(CharSequence text, BytesValue<byte[]> value) {
-        String n = "readValue(CharSequence, BytesValue)";
-        return octets(n, call(n, () -> f.readValue(text, value)));
-    }
-
-    byte[] readValue(CharSequence text, int from, int to, BytesValue<byte[]> value) {
-        String n = "readValue(CharSequence, int, int, BytesValue)";
-        return octets(n, call(n, () -> f.readValue(text, from, to, value)));
-    }
-
-    byte[] readValue(byte[] text, int from, int to, BytesValue<byte[]> value) {
-        String n = "readValue(byte[], int, int, BytesValue)";
-        return octets(n, call(n, () -> f.readValue(text, from, to, value)));
-    }
-
-    String readString(CharSequence text) {
-        String n = "readString(CharSequence)";
-        return text(n, call(n, () -> f.readString(text)));
-    }
-
-    String readString(CharSequence text, int from, int to) {
-        String n = "readString(CharSequence, int, int)";
-        return text(n, call(n, () -> f.readString(text, from, to)));
-    }
-
-    String readString(byte[] text, int from, int to) {
-        String n = "readString(byte[], int, int)";
-        return text(n, call(n, () -> f.readString(text, from, to)));
-    }
-
-    int read(byte[] destination, int offset, CharSequence text) {
-        String n = "read(byte[], int, CharSequence)";
-        return end(n, call(n, () -> f.read(destination, offset, text)));
-    }
-
-    int read(byte[] destination, int offset, CharSequence text, int from, int to) {
-        String n = "read(byte[], int, CharSequence, int, int)";
-        return end(n, call(n, () -> f.read(destination, offset, text, from, to)));
-    }
-
-    int read(byte[] destination, int offset, byte[] text, int from, int to) {
-        String n = "read(byte[], int, byte[], int, int)";
-        return end(n, call(n, () -> f.read(destination, offset, text, from, to)));
-    }
-
-    Optional<byte[]> tryReadBytes(CharSequence text) {
-        String n = "tryReadBytes(CharSequence)";
-        return quietOctets(n, call(n, () -> f.tryReadBytes(text)));
-    }
-
-    Optional<byte[]> tryReadBytes(CharSequence text, int from, int to) {
-        String n = "tryReadBytes(CharSequence, int, int)";
-        return quietOctets(n, call(n, () -> f.tryReadBytes(text, from, to)));
-    }
-
-    Optional<byte[]> tryReadBytes(byte[] text, int from, int to) {
-        String n = "tryReadBytes(byte[], int, int)";
-        return quietOctets(n, call(n, () -> f.tryReadBytes(text, from, to)));
-    }
-
-    Optional<byte[]> tryReadValue(CharSequence text, BytesValue<byte[]> value) {
-        String n = "tryReadValue(CharSequence, BytesValue)";
-        return quietOctets(n, call(n, () -> f.tryReadValue(text, value)));
-    }
-
-    Optional<byte[]> tryReadValue(CharSequence text, int from, int to, BytesValue<byte[]> value) {
-        String n = "tryReadValue(CharSequence, int, int, BytesValue)";
-        return quietOctets(n, call(n, () -> f.tryReadValue(text, from, to, value)));
-    }
-
-    Optional<byte[]> tryReadValue(byte[] text, int from, int to, BytesValue<byte[]> value) {
-        String n = "tryReadValue(byte[], int, int, BytesValue)";
-        return quietOctets(n, call(n, () -> f.tryReadValue(text, from, to, value)));
-    }
-
-    Optional<String> tryReadString(CharSequence text) {
-        String n = "tryReadString(CharSequence)";
-        return quietText(n, call(n, () -> f.tryReadString(text)));
-    }
-
-    Optional<String> tryReadString(CharSequence text, int from, int to) {
-        String n = "tryReadString(CharSequence, int, int)";
-        return quietText(n, call(n, () -> f.tryReadString(text, from, to)));
-    }
-
-    Optional<String> tryReadString(byte[] text, int from, int to) {
-        String n = "tryReadString(byte[], int, int)";
-        return quietText(n, call(n, () -> f.tryReadString(text, from, to)));
-    }
-
-    OptionalInt tryRead(byte[] destination, int offset, CharSequence text) {
-        String n = "tryRead(byte[], int, CharSequence)";
-        return quietEnd(n, call(n, () -> f.tryRead(destination, offset, text)));
-    }
-
-    OptionalInt tryRead(byte[] destination, int offset, CharSequence text, int from, int to) {
-        String n = "tryRead(byte[], int, CharSequence, int, int)";
-        return quietEnd(n, call(n, () -> f.tryRead(destination, offset, text, from, to)));
-    }
-
-    OptionalInt tryRead(byte[] destination, int offset, byte[] text, int from, int to) {
-        String n = "tryRead(byte[], int, byte[], int, int)";
-        return quietEnd(n, call(n, () -> f.tryRead(destination, offset, text, from, to)));
-    }
-
-    boolean isValid(CharSequence text) {
-        String n = "isValid(CharSequence)";
-        return check(n, call(n, () -> f.isValid(text)));
-    }
-
-    boolean isValid(CharSequence text, int from, int to) {
-        String n = "isValid(CharSequence, int, int)";
-        return check(n, call(n, () -> f.isValid(text, from, to)));
-    }
-
-    boolean isValid(byte[] text, int from, int to) {
-        String n = "isValid(byte[], int, int)";
-        return check(n, call(n, () -> f.isValid(text, from, to)));
-    }
-
-    int count(CharSequence text, int from, int to) {
-        String n = "count(CharSequence, int, int)";
-        return end(n, call(n, () -> f.count(text, from, to)));
-    }
-
-    int count(byte[] text, int from, int to) {
-        String n = "count(byte[], int, int)";
-        return end(n, call(n, () -> f.count(text, from, to)));
-    }
-
-    boolean isWritable(CharSequence text) {
-        String n = "isWritable(CharSequence)";
-        return check(n, call(n, () -> f.isWritable(text)));
-    }
-
-    boolean isWritable(byte[] octets) {
-        String n = "isWritable(byte[])";
-        return check(n, call(n, () -> f.isWritable(octets)));
-    }
-
-    boolean isWritable(byte[] octets, int from, int to) {
-        String n = "isWritable(byte[], int, int)";
-        return check(n, call(n, () -> f.isWritable(octets, from, to)));
-    }
-
-    void write(StringBuilder sink, byte[] octets) {
-        String n = "write(StringBuilder, byte[])";
-        call(n, () -> {
-            f.write(sink, octets);
-            return null;
-        });
-        written(n, sink);
-    }
-
-    void write(StringBuilder sink, byte[] octets, int from, int to) {
-        String n = "write(StringBuilder, byte[], int, int)";
-        call(n, () -> {
-            f.write(sink, octets, from, to);
-            return null;
-        });
-        written(n, sink);
-    }
-
-    void write(StringBuilder sink, String text) {
-        String n = "write(StringBuilder, String)";
-        call(n, () -> {
-            f.write(sink, text);
-            return null;
-        });
-        written(n, sink);
-    }
-
-    int write(byte[] destination, int offset, byte[] octets, int from, int to) {
-        String n = "write(byte[], int, byte[], int, int)";
-        return end(n, call(n, () -> f.write(destination, offset, octets, from, to)));
-    }
-
-    /** The format asked. */
-    BytesFormat format() {
-        return f;
+    private static Object more(Object read) {
+        return read instanceof byte[] octets ? Arrays.copyOf(octets, octets.length + 1) : read + "A";
     }
 }
