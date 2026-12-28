@@ -266,14 +266,16 @@ class HubRunnerTest {
     void aCaseLeftUncomparedIsAFaultOfTheReader() {
         Case length = refused(Map.of("max_length", BigInteger.ONE), new Refusal(null, null, "max_length", false, 2L));
         List<String> none = new ArrayList<>();
-        assertFalse(HubAnswers.judged(length, () -> {
-            HubAnswers.again();
-            return List.of();
-        }).isEmpty(), "a count never compared");
-        assertFalse(HubAnswers.judged(length, () -> {
-            HubAnswers.same("r", HubAnswers.refusal(length), HubAnswers.refusal(length), none);
-            return List.of();
-        }).isEmpty(), "a text neither written again nor read again");
+        assertEquals(List.of("fault of the reader: it compared no count, and the case states 2"),
+                readerFaults(HubAnswers.judged(length, () -> {
+                    HubAnswers.again();
+                    return List.of();
+                })), "a count never compared");
+        assertEquals(List.of("fault of the reader: it read nothing again of a text refused for max_length"),
+                readerFaults(HubAnswers.judged(length, () -> {
+                    HubAnswers.same("r", HubAnswers.refusal(length), HubAnswers.refusal(length), none);
+                    return List.of();
+                })), "a text neither written again nor read again");
         assertEquals(List.of(), readerFaults(HubAnswers.judged(length, () -> {
             HubAnswers.same("r", HubAnswers.refusal(length), HubAnswers.refusal(length), none);
             HubAnswers.again();
