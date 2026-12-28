@@ -463,17 +463,23 @@ class HubRunnerTest {
 
     /**
      * The proof sees what it must: a judge deaf to one site in one shape leaves a plant unseen there, though another
-     * shape sees it; a judge that asks nothing leaves every plant untaken; and a proof with any plant unseen, any
-     * untaken, or another number of plants taken fails.
+     * shape sees it; a judge deaf to a site of a range in every shape leaves its range unseen in any; a judge that
+     * asks nothing leaves every plant untaken; and a proof with any plant unseen, any untaken, or another number of
+     * plants taken fails.
      */
     @Test
     void theProofFailsAPlantUnseenOrUntaken() {
-        String deafTo = "format.readBytes(CharBuffer) ";
-        Proof deaf = prove(c -> judged(c).stream().filter(d -> !(c.id().equals("e.2") && d.startsWith(deafTo)))
-                .toList());
+        String deafInOne = "format.readBytes(CharBuffer) ";
+        String deafInAll = "format.readBytes(CharBuffer, from, to) ";
+        Proof deaf = prove(c -> judged(c).stream()
+                .filter(d -> !(c.id().equals("e.2") && d.startsWith(deafInOne)) && !d.startsWith(deafInAll)).toList());
         assertTrue(deaf.unseen().contains("format.readBytes(CharSequence)[CharBuffer] SYNTAX by 1 in e.2"),
                 deaf.unseen()::toString);
-        assertFalse(deaf.unseen().stream().anyMatch(u -> u.endsWith("in no shape")), deaf.unseen()::toString);
+        String range = "format.readBytes(CharSequence, int, int)[CharBuffer, a range] ";
+        List<String> inNone = deaf.unseen().stream().filter(u -> u.endsWith(" in no shape")).toList();
+        assertTrue(inNone.containsAll(List.of(range + "FROM by 1 in no shape", range + "TO by 1 in no shape")),
+                inNone::toString);
+        assertTrue(inNone.stream().allMatch(u -> u.startsWith(range)), inNone::toString);
         Proof none = prove(c -> List.of());
         assertTrue(none.untaken().contains("format.readBytes(CharSequence)[CharBuffer] VALUE"),
                 none.untaken()::toString);
