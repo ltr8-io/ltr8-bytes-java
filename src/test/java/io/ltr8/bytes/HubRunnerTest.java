@@ -17,6 +17,7 @@ import io.ltr8.vectors.HubSuite;
 import io.ltr8.vectors.HubSuite.Case;
 import io.ltr8.vectors.HubSuite.Refusal;
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,6 +29,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -370,16 +372,18 @@ class HubRunnerTest {
         return sites;
     }
 
+    /** What planting every site of every format, in every way, over the shapes showed. */
+    record Proof(List<String> unseen, List<String> untaken, int pairs) {
+    }
+
     /**
-     * Each site of each format answering wrongly alone, in each way, fails: a wrong value, refusal or quiet refusal,
-     * and a sink cleared, fail every shape where the plant took; a range read from 0 or to the end fails a shape. Every
-     * site a shape asks takes its value planted, every range its start and its end, and every sink its clearing; the
-     * plants that took over the shapes are held to their number, so a plant that no longer takes is seen. None planted
-     * passes.
+     * Plants each site of each format the shapes ask wrong alone, in each way and by one more and one less where a
+     * figure is moved, and judges every shape by {@code judge}: the plants that took and were not seen, in a shape
+     * where every way but a range must be seen or in every shape; the ways each site must take in some shape and did
+     * not, its value, a range's start and end, and a sink's clearing; and the number of plants that took, over the
+     * shapes.
      */
-    @Test
-    void everySiteAnsweringWronglyAloneFails() {
-        assertEquals(List.of(), judgedShapes());
+    static Proof prove(Function<Case, List<String>> judge) {
         List<String> unseen = new ArrayList<>();
         Set<String> took = new TreeSet<>();
         int pairs = 0;
@@ -395,7 +399,7 @@ class HubRunnerTest {
                         boolean seen = false;
                         for (Case c : SHAPES) {
                             int before = Entries.took();
-                            boolean differs = !HubAnswers.judged(c, () -> FormatReads.judge(c)).isEmpty();
+                            boolean differs = !judge.apply(c).isEmpty();
                             if (Entries.took() > before) {
                                 pairs++;
                                 any = true;
@@ -417,7 +421,6 @@ class HubRunnerTest {
         } finally {
             Entries.plant(null);
         }
-        assertEquals(List.of(), unseen, "plants that took and were not seen");
         List<String> untaken = new ArrayList<>();
         for (String asked : askedOfTheShapes()) {
             List<Wrong> ways = new ArrayList<>(List.of(Wrong.VALUE));
@@ -430,9 +433,55 @@ class HubRunnerTest {
             ways.stream().filter(wrong -> !took.contains(asked + " " + wrong))
                     .forEach(wrong -> untaken.add(asked + " " + wrong));
         }
-        assertEquals(List.of(), untaken, "plants that never took");
-        assertEquals(PAIRS, pairs, "the plants that took, over the shapes");
+        return new Proof(unseen, untaken, pairs);
+    }
+
+    /** Holds a proof to every plant seen and taken, and to the number of plants that took at the head. */
+    static void proved(Proof proof) {
+        assertEquals(List.of(), proof.unseen(), "plants that took and were not seen");
+        assertEquals(List.of(), proof.untaken(), "plants that never took");
+        assertEquals(PAIRS, proof.pairs(), "the plants that took, over the shapes");
+    }
+
+    private static List<String> judged(Case c) {
+        return HubAnswers.judged(c, () -> FormatReads.judge(c));
+    }
+
+    /**
+     * Each site of each format answering wrongly alone, in each way, fails: a wrong value, refusal or quiet refusal,
+     * and a sink cleared, fail every shape where the plant took; a range read from 0 or to the end fails a shape. Every
+     * site a shape asks takes its value planted, every range its start and its end, and every sink its clearing; the
+     * plants that took over the shapes are held to their number, so a plant that no longer takes is seen. None planted
+     * passes.
+     */
+    @Test
+    void everySiteAnsweringWronglyAloneFails() {
         assertEquals(List.of(), judgedShapes());
+        proved(prove(HubRunnerTest::judged));
+        assertEquals(List.of(), judgedShapes());
+    }
+
+    /**
+     * The proof sees what it must: a judge deaf to one site in one shape leaves a plant unseen there, though another
+     * shape sees it; a judge that asks nothing leaves every plant untaken; and a proof with any plant unseen, any
+     * untaken, or another number of plants taken fails.
+     */
+    @Test
+    void theProofFailsAPlantUnseenOrUntaken() {
+        String deafTo = "format.readBytes(CharBuffer) ";
+        Proof deaf = prove(c -> judged(c).stream().filter(d -> !(c.id().equals("e.2") && d.startsWith(deafTo)))
+                .toList());
+        assertTrue(deaf.unseen().contains("format.readBytes(CharSequence)[CharBuffer] SYNTAX by 1 in e.2"),
+                deaf.unseen()::toString);
+        assertFalse(deaf.unseen().stream().anyMatch(u -> u.endsWith("in no shape")), deaf.unseen()::toString);
+        Proof none = prove(c -> List.of());
+        assertTrue(none.untaken().contains("format.readBytes(CharSequence)[CharBuffer] VALUE"),
+                none.untaken()::toString);
+        assertEquals(0, none.pairs());
+        assertThrows(AssertionError.class, () -> proved(new Proof(List.of("a plant"), List.of(), PAIRS)), "unseen");
+        assertThrows(AssertionError.class, () -> proved(new Proof(List.of(), List.of("a plant"), PAIRS)), "untaken");
+        assertThrows(AssertionError.class, () -> proved(new Proof(List.of(), List.of(), PAIRS + 1)), "the number");
+        assertThrows(AssertionError.class, () -> proved(new Proof(List.of(), List.of(), PAIRS - 1)), "the number");
     }
 
     private static final int PAIRS = 1_740;
@@ -482,7 +531,8 @@ class HubRunnerTest {
 
     /**
      * The entry points are the format's: every public method of a {@link BytesFormat} that takes an argument, found
-     * by reflection, is one of {@link Entries#NAMES} and of {@link Entries.Points}, and no other is; and the sites
+     * by reflection, is one of {@link Entries#NAMES} and of {@link Entries.Points}, and no other is; each name the
+     * handler looks a method up under holds that method, and a name planted with another's is seen; and the sites
      * each shape asks, under each format it is asked of.
      */
     @Test
@@ -490,6 +540,10 @@ class HubRunnerTest {
         assertEquals(36, Entries.NAMES.size());
         assertEquals(new TreeSet<>(Entries.NAMES), new TreeSet<>(Entries.reflected()), "the format's own");
         assertEquals(new TreeSet<>(Entries.NAMES), Entries.points(), "the entry points declared");
+        assertEquals(List.of(), Entries.misfiled(Entries.methods()), "each name holds its own method");
+        Map<String, Method> misfiled = new TreeMap<>(Entries.methods());
+        misfiled.put("isWritable(CharSequence)", misfiled.get("isValid(CharSequence)"));
+        assertEquals(List.of("isWritable(CharSequence)"), Entries.misfiled(misfiled), "a name holding another's");
         assertEquals(24 + 20 + 5, Stream.of(Entries.OF_TEXT, Entries.OF_OCTETS, Entries.OF_VALUE)
                 .flatMap(List::stream).distinct().count());
         assertEquals(Set.copyOf(Entries.NAMES), Stream.of(Entries.OF_TEXT, Entries.OF_OCTETS, Entries.OF_VALUE)

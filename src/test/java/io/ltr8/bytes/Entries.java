@@ -105,11 +105,15 @@ final class Entries {
     static final String AGAIN_OF_TEXT = "count(CharSequence, int, int)[String, whole]";
     static final String AGAIN_OF_OCTETS = "count(byte[], int, int)[whole]";
 
-    /** The format's methods by their names: every public method of an instance that takes an argument. */
-    private static final Map<String, Method> METHODS = Arrays.stream(BytesFormat.class.getMethods())
+    /**
+     * The format's methods by their names: every public method of an instance that takes an argument, each under the
+     * name of its own signature, in a map no line after this one can change. A name that held another's method would
+     * still be counted under the method called; {@link #misfiled} holds each name to its own.
+     */
+    private static final Map<String, Method> METHODS = Map.copyOf(Arrays.stream(BytesFormat.class.getMethods())
             .filter(m -> m.getDeclaringClass() == BytesFormat.class && !Modifier.isStatic(m.getModifiers())
                     && m.getParameterCount() > 0)
-            .collect(Collectors.toMap(Entries::name, m -> m, (a, b) -> a, TreeMap::new));
+            .collect(Collectors.toMap(Entries::name, m -> m)));
 
     /**
      * Every read, write, check and count of {@link BytesFormat}, of the same name and parameters, and the format asked.
@@ -277,6 +281,17 @@ final class Entries {
     /** The names of the format's reads, writes, checks and counts, found by reflection: those of {@link #NAMES}. */
     static Set<String> reflected() {
         return Set.copyOf(METHODS.keySet());
+    }
+
+    /** The format's methods the handler calls, by the names it looks them up under. */
+    static Map<String, Method> methods() {
+        return METHODS;
+    }
+
+    /** The names of {@code methods} that hold a method of another signature than their own. */
+    static List<String> misfiled(Map<String, Method> methods) {
+        return methods.entrySet().stream().filter(e -> !name(e.getValue()).equals(e.getKey())).map(Map.Entry::getKey)
+                .sorted().toList();
     }
 
     /** The names of {@link Points}' entry points, which must be the format's. */
