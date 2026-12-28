@@ -103,6 +103,60 @@ class FormatTest {
     }
 
     /**
+     * A read of a range reads the range alone, from above 0 to below the end of the sequence, of characters of each
+     * host type and of octets: each quiet read answers the text or the octets of the range, and each read, check and
+     * count the same. The text about the range is of no alphabet, so a read that takes any of it in is refused.
+     */
+    @ParameterizedTest
+    @EnumSource(BytesEncoding.class)
+    void aReadOfARangeReadsTheRangeAlone(BytesEncoding encoding) {
+        Random random = new Random(encoding.ordinal() * 17L + 3);
+        BytesValue<byte[]> copy = (octets, f, t) -> Arrays.copyOfRange(octets, f, t);
+        BytesFormat format = BytesFormat.builder().encoding(encoding).build();
+        for (int count = 0; count <= 9; count++) {
+            byte[] octets = new byte[count];
+            random.nextBytes(octets);
+            StringBuilder written = new StringBuilder();
+            format.write(written, octets);
+            String text = written.toString();
+            String around = "!#" + text + "%&";
+            int from = 2;
+            int to = from + text.length();
+            List<CharSequence> buffers = List.of(around, new StringBuilder(around), CharBuffer.wrap(around));
+            for (CharSequence buffer : buffers) {
+                String of = buffer.getClass().getSimpleName() + " of " + count;
+                assertEquals(Optional.of(text), format.tryReadString(buffer, from, to), of);
+                assertArrayEquals(octets, format.tryReadBytes(buffer, from, to).orElseThrow(), of);
+                assertArrayEquals(octets, format.tryReadValue(buffer, from, to, copy).orElseThrow(), of);
+                byte[] destination = new byte[count + 2];
+                assertEquals(OptionalInt.of(1 + count), format.tryRead(destination, 1, buffer, from, to), of);
+                assertArrayEquals(octets, Arrays.copyOfRange(destination, 1, 1 + count), of);
+                assertEquals(text, format.readString(buffer, from, to), of);
+                assertArrayEquals(octets, format.readBytes(buffer, from, to), of);
+                assertArrayEquals(octets, format.readValue(buffer, from, to, copy), of);
+                assertEquals(1 + count, format.read(new byte[count + 2], 1, buffer, from, to), of);
+                assertTrue(format.isValid(buffer, from, to), of);
+                assertEquals(count, format.count(buffer, from, to), of);
+            }
+            byte[] ascii = around.getBytes(StandardCharsets.US_ASCII);
+            String of = "byte[] of " + count;
+            assertEquals(Optional.of(text), format.tryReadString(ascii, from, to), of);
+            assertArrayEquals(octets, format.tryReadBytes(ascii, from, to).orElseThrow(), of);
+            assertArrayEquals(octets, format.tryReadValue(ascii, from, to, copy).orElseThrow(), of);
+            byte[] destination = new byte[count + 2];
+            assertEquals(OptionalInt.of(1 + count), format.tryRead(destination, 1, ascii, from, to), of);
+            assertArrayEquals(octets, Arrays.copyOfRange(destination, 1, 1 + count), of);
+            assertEquals(text, format.readString(ascii, from, to), of);
+            assertArrayEquals(octets, format.readBytes(ascii, from, to), of);
+            assertArrayEquals(octets, format.readValue(ascii, from, to, copy), of);
+            assertEquals(1 + count, format.read(new byte[count + 2], 1, ascii, from, to), of);
+            assertTrue(format.isValid(ascii, from, to), of);
+            assertEquals(count, format.count(ascii, from, to), of);
+            assertFalse(format.isValid(around), "the text about the range is read by no format");
+        }
+    }
+
+    /**
      * The spellings a write chooses, where a read admits more than one: the padding written always, base32 in upper case,
      * base16 in lower case, the bits after the last octet zero, and no line break. {@code readString} keeps the text
      * as given, so a spelling a read admits and a write does not choose survives only there.

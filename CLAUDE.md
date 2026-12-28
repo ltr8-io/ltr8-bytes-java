@@ -75,6 +75,30 @@ the build. Without `.suite/`, or with `.suite/PIN` other than `SUITE_PIN`, the r
 script; it never skips. `.suite/` is ignored by git and is in no jar. Moving the pin is a change of its own, and the
 report gives the count of cases run, which `HubVectorsTest` asserts.
 
+The suite at the pin is written to version 3 of the case format: 18 files and 6,766 cases, which the reader runs all
+of. The reader reads version 3 alone, and holds the README's table of capabilities to its own marks both ways.
+`HubAnswers.same` compares an answer whole: its verdict, its kind, its reason and index or its constraint, count and
+bound, and its value. `FormatReads` asks each case through every read of a text, of octets and of a range, the try
+forms and the checks, with the library's refusal and a caller's, and every value case through every write. A text
+refused for a length is read again without the lengths, and its value written again and refused for the same
+constraint and count. The tallies of answers, of counts, of checks and of the texts written and refused again are held
+to their figures at the pin, and `HubRunnerTest` and the `io.ltr8.vectors` tests each plant a wrong answer or a wrong
+case that must fail.
+
+The reader asks the format only through `Entries.Points`, which declares each of the format's 36 public reads, writes,
+checks and counts, of the same name and parameters, and holds no code. One handler finds the format's method by the name
+and parameter types of the point called, and calls it with the arguments as given, so a call is counted under the method
+it calls. `Entries.NAMES` is held to the format's public methods found by reflection, and each name the handler looks a
+method up under to that method's own signature. A call is counted under its site: its name, the host type of its
+`CharSequence`, and whether it asks a whole sequence or a range. `HubAnswers.judged` holds each case's sites to what its
+shape asks (`HubAnswers.required`), and `HubVectorsTest` holds the count of each site over the suite exactly, so a call
+swapped for a sibling, a host type changed, or a whole asked for a range fails. `HubRunnerTest` plants each site of each
+format wrong alone: its value, its syntax refusal, its constraint's count, its quiet refusal, its range read from 0 or
+to the end, and its sink cleared. Each plant that takes must be seen, and the plants that take are held to their number;
+the proof is itself planted. The suite's last tests, of the README's lists, the tallies and the sites, are planted
+through the suite's own entry point. A new read or write of the format is added to `Entries.Points`, to the shape it
+belongs to, and to a comparison, in one change.
+
 ## A change
 
 All work goes through a pull request: a branch off `main`, a pull request against `main`, and nothing committed to
@@ -249,7 +273,9 @@ Each is easy to break silently; the test that holds it is named.
   allow settles them, and is otherwise counted in one pass, never estimated in one and counted in another
   (`LengthBoundTest`).
 - **Every read and every write has a bound**, 16 MiB of octets unless an option sets another, and 128 MiB at most. The
-  suite holds no text of either size, so this port's tests do (`LengthBoundTest`).
+  suite holds no text of either size, so this port's tests do (`LengthBoundTest`, and `MaximumLengthTest`, run by
+  `maximumLength` with a heap of 1,536 MiB): each of the hub's three sizes in each encoding, through every read and
+  write, with a refused write appending nothing and writing nothing into its array.
 - **A read into the caller's array judges the options, the length and the room before it writes**: an array too
   short is an `IndexOutOfBoundsException` with nothing written (`CallerFunctionsTest`).
 - **Every verdict and every text written is `LegacyBytesCodec`'s**, the test oracle of a length check, then
@@ -265,6 +291,7 @@ Each is easy to break silently; the test that holds it is named.
   `Formatter` allocates differently on each JDK.
 - **The public surface is exactly the settled one**, the module requiring `java.base` and `io.ltr8.unicode.units`
   alone, neither transitively (`PublicSurfaceTest`).
-- **Every case of the hub's suite runs and passes, skipping none** (`HubVectorsTest`), held to its reason and index
-  through every entry point: the reader takes no allowance for a host's decoder. A failing case is a defect of the
-  library or of the case, and either is a hub issue; neither the reader nor the case is bent to pass.
+- **Every case of the hub's suite runs and passes, skipping none** (`HubVectorsTest`), held to its reason and index,
+  or its constraint, count and bound, through every entry point and every write: the reader takes no allowance for a
+  host's decoder. A failing case is a defect of the library or of the case, and either is a hub issue; neither the
+  reader nor the case is bent to pass.
