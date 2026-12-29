@@ -75,7 +75,7 @@ the build. Without `.suite/`, or with `.suite/PIN` other than `SUITE_PIN`, the r
 script; it never skips. `.suite/` is ignored by git and is in no jar. Moving the pin is a change of its own, and the
 report gives the count of cases run, which `HubVectorsTest` asserts.
 
-The suite at the pin is written to version 3 of the case format: 18 files and 6,766 cases, which the reader runs all
+The suite at the pin is written to version 3 of the case format: 18 files and 6,790 cases, which the reader runs all
 of. The reader reads version 3 alone, and holds the README's table of capabilities to its own marks both ways.
 `HubAnswers.same` compares an answer whole: its verdict, its kind, its reason and index or its constraint, count and
 bound, and its value. `FormatReads` asks each case through every read of a text, of octets and of a range, the try
