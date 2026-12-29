@@ -79,8 +79,9 @@ The suite at the pin is written to version 3 of the case format: 18 files and 6,
 of. The reader reads version 3 alone, and holds the README's table of capabilities to its own marks both ways.
 `HubAnswers.same` compares an answer whole: its verdict, its kind, its reason and index or its constraint, count and
 bound, and its value. `FormatReads` asks each case through every read of a text, of octets and of a range, the try
-forms and the checks, with the library's refusal and a caller's, and every value case through every write. A text
-refused for a length is read again without the lengths, and its value written again and refused for the same
+forms and the checks, with the library's refusal and a caller's, and every value case through every write. Each
+format an accepted case is asked of reads its `written` back, through `readBytes` of a `String`, to the value read. A
+text refused for a length is read again without the lengths, and its value written again and refused for the same
 constraint and count. The tallies of answers, of counts, of checks and of the texts written and refused again are held
 to their figures at the pin, and `HubRunnerTest` and the `io.ltr8.vectors` tests each plant a wrong answer or a wrong
 case that must fail.

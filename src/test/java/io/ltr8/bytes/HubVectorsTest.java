@@ -78,7 +78,7 @@ class HubVectorsTest {
             Map.entry("read(byte[], int, byte[], int, int)[a range]", 13_637),
             Map.entry("read(byte[], int, byte[], int, int)[whole]", 13_637),
             Map.entry("readBytes(CharSequence)[CharBuffer]", 11_855),
-            Map.entry("readBytes(CharSequence)[String]", 11_855),
+            Map.entry("readBytes(CharSequence)[String]", 15_552),
             Map.entry("readBytes(CharSequence, int, int)[CharBuffer, a range]", 11_855),
             Map.entry("readBytes(CharSequence, int, int)[String, a range]", 11_855),
             Map.entry("readBytes(CharSequence, int, int)[StringBuilder, a range]", 11_855),
@@ -118,7 +118,7 @@ class HubVectorsTest {
      * the cases judged, the answers compared, those of a constraint, the checks, and the texts refused for a length
      * that were written again and that were refused again. They move with the pin, as {@link #COUNTS} does.
      */
-    static final List<Integer> TALLIES = List.of(6790, 482_501, 25_826, 73_319, 199, 489);
+    static final List<Integer> TALLIES = List.of(6790, 486_198, 25_826, 73_319, 199, 489);
 
     /** The names of the suite's last three tests, of the README's lists, the tallies and the sites asked. */
     static final String README = "the README's writer's reasons, writer's options and limits";
