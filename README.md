@@ -566,8 +566,8 @@ The tests include the project's conformance suite, which `scripts/fetch-suite.sh
 commit the file `SUITE_PIN` names: from a clone of the hub beside this repository, `../ltr8-bytes`, when it holds that
 commit, and otherwise from GitHub. Without it the tests fail, saying to run the script. The suite at the pin is written
 to version 3 of the hub's case format, and holds 6,790 cases, each of which the tests ask through every read and, for
-a value, every write. The tests of 16 MiB and 128 MiB run on a task of their own, `maximumLength`, which `test` runs,
-with a heap of 1,536 MiB.
+a value, every write; the text an accepted case states written is read back by the format that wrote it. The tests
+of 16 MiB and 128 MiB run on a task of their own, `maximumLength`, which `test` runs, with a heap of 1,536 MiB.
 
 ## Issues and contributions
 

@@ -490,7 +490,7 @@ class HubRunnerTest {
         assertThrows(AssertionError.class, () -> proved(new Proof(List.of(), List.of(), PAIRS - 1)), "the number");
     }
 
-    private static final int PAIRS = 1_740;
+    private static final int PAIRS = 1_744;
 
     /**
      * The plants no case can see: {@code STANDARD} refuses no write short of 16 MiB, so its check of a range of octets

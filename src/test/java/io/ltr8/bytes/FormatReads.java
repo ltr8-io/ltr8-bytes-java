@@ -27,8 +27,8 @@ import java.util.function.ToIntFunction;
  * {@code StringBuilder}, a {@code CharBuffer} and the octets of its UTF-8, or of the case's own octets; their
  * {@code tryRead} forms and {@code isValid}; and the write of the text itself. Through each, every write of the value:
  * an accepted case's value read, a {@code value}, and the value of a text refused for a length read again without the
- * lengths; to a sink, of a range of an array, into an array, and the check of each. Each answer is held whole to the
- * case's by {@link HubAnswers#same}.
+ * lengths; to a sink, of a range of an array, into an array, and the check of each. An accepted case's {@code written}
+ * is read back by each format it is asked of. Each answer is held whole to the case's by {@link HubAnswers#same}.
  */
 final class FormatReads {
 
@@ -128,6 +128,7 @@ final class FormatReads {
             byte[] read = HexFormat.of().parseHex((String) c.accepted());
             for (Asked asked : formats) {
                 writes(asked, read, Answer.value(c.written()), differences);
+                readBack(asked, c, differences);
             }
         } else if (c.refused().constraint() != null) {
             again(c, formats, differences);
@@ -273,6 +274,18 @@ final class FormatReads {
                 differences);
         HubAnswers.check(p + "isWritable(byte[])", expected, () -> f.isWritable(octets), differences);
         HubAnswers.check(p + "isWritable(byte[], from, to)", expected, () -> f.isWritable(padded, 2, end),
+                differences);
+    }
+
+    /**
+     * The contract's read back of an accepted case's {@code written}: the format that wrote it reads it as the value the
+     * case's read gave. A text the suite holds as no case's input is read here alone.
+     */
+    private static void readBack(Asked asked, Case c, List<String> differences) {
+        Entries.Points f = asked.entries();
+        String written = c.written();
+        HubAnswers.same(asked.name() + ".readBytes(String), of the text written", HubAnswers.read(c),
+                HubAnswers.answer(() -> hex(f.readBytes(written)), index -> Case.codePoints(written, index)),
                 differences);
     }
 
