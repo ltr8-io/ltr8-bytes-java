@@ -15,10 +15,11 @@ package io.ltr8.bytes;
 public interface BytesValue<T> {
 
     /**
-     * The value of the octets {@code octets} holds over {@code [from, to)}: a new array of the octets alone, from 0,
-     * which is the caller's to keep. What it returns is the read's result. A value function may not answer null: every
-     * read through it, {@code readValue} and {@code tryReadValue} alike, throws a {@code NullPointerException} whose
-     * message is {@code the value function answered null}.
+     * The value of the octets {@code octets} holds over {@code [from, to)}: a new array of the octets alone, which is
+     * the caller's to keep, so {@code from} is 0 and {@code to} is {@code octets.length} at every read. What it
+     * returns is the read's result. A value function may not answer null: every read through it, {@code readValue}
+     * and {@code tryReadValue} alike, throws a {@code NullPointerException} whose message is
+     * {@code the value function answered null}.
      */
     T of(byte[] octets, int from, int to);
 }

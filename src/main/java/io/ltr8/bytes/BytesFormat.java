@@ -43,7 +43,10 @@ import java.util.OptionalLong;
  */
 public final class BytesFormat {
 
-    /** The format of every base64 text of up to 16 MiB of octets: no option set, and the library's refusals. */
+    /**
+     * RFC 4648's base64 under the library's default bound, every text of up to 16 MiB of octets: no option set, and
+     * the library's refusals.
+     */
     public static final BytesFormat STANDARD = builder().build();
 
     /** The value of {@link #readBytes}: the new array of exactly the octets. */
@@ -827,7 +830,7 @@ public final class BytesFormat {
             return this;
         }
 
-        /** The fewest octets admitted. One above 16,777,216 needs a {@link #maxLength} beside it. */
+        /** The fewest octets admitted. One above 16,777,216 needs a {@link #maxLength} or a {@link #length} beside it. */
         public Builder minLength(long minLength) {
             this.minLength = minLength;
             return this;
