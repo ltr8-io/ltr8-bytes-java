@@ -28,7 +28,10 @@ public final class BytesConstraintException extends BytesParserException {
         /** More octets than {@code maxLength}: 16,777,216 unless it is set, or 134,217,728 where {@code length} is. */
         MAX_LENGTH,
 
-        /** Other than {@code length} octets. */
+        /**
+         * Other than {@code length} octets. It is not {@link BytesSyntaxException.Reason#LENGTH}, a text whose length
+         * is not a whole number of quanta.
+         */
         LENGTH
     }
 

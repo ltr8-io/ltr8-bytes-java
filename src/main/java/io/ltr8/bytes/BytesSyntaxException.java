@@ -34,7 +34,8 @@ public final class BytesSyntaxException extends BytesParserException {
         /**
          * The text's length, counted in code points, is not a whole number of its encoding's quanta: 4 characters in
          * base64 and base64url, 8 in base32, 2 in base16. Octets are counted in the characters UTF-8 decodes them to,
-         * each maximal subpart of an ill-formed sequence one. The index is -1.
+         * each maximal subpart of an ill-formed sequence one. The index is -1. It is not the option {@code length},
+         * an exact number of octets, whose refusal is {@link BytesConstraintException.Constraint#LENGTH}.
          */
         LENGTH,
 

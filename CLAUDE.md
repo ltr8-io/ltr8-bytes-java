@@ -11,9 +11,8 @@ encodings and counts, and `BytesFormat` reads text, a `CharSequence` or ASCII oc
 under one set of options, made by its builder: the encoding, a length, a minimum and a maximum for the number of octets,
 base64's padding allowed to be left off (`allowMissingPadding`), and the `BytesFormat.ReadRefusal` and
 `BytesFormat.WriteRefusal`, nested in it, that answer the exception a refusal throws. A `BytesValue` is given at the
-read (`readValue`). What the library answers is settled at the hub. `BytesFormat` is an experiment for
-ltr8-io/ltr8-io-standards#99, on the branch `experiment/format`, and replaces 1.0.0's `BytesParser`, `BytesRefusal` and
-the reads and writes of `BytesEncoding`.
+read (`readValue`). What the library answers is settled at the hub. `BytesFormat` replaces 1.0.0's `BytesParser`,
+`BytesRefusal` and the reads and writes of `BytesEncoding` (ltr8-io/ltr8-io-standards#99).
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.

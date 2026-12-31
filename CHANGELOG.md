@@ -5,8 +5,8 @@ is this port's own.
 
 ## Unreleased
 
-What a caller of 1.0.0 gains, loses and must change. The README's "What 1.0.0's methods became" gives the call on a
-format for each removed method.
+What a caller of 1.0.0 gains, loses and must change. The table after Removed gives the call on a format for each
+removed method.
 
 Added:
 
@@ -69,6 +69,36 @@ Removed:
 - `BytesEncoding`'s `parse`, `tryParse`, `isValid`, `text`, `writeText` and `parser()`. It keeps its constants, `count`
   and `textLength`.
 - `BytesSyntaxException.Reason.DECODER`, which no read now gives: a switch that names it no longer compiles.
+
+Each removed method is a call on a format:
+
+| 1.0.0 | Now |
+|---|---|
+| `BytesEncoding.BASE64.parse(text)`, and of each encoding | `BytesFormat.STANDARD.readBytes(text)`; another encoding's format is `BytesFormat.builder().encoding(e).build()` |
+| `BytesEncoding.parse(text, from, to)`, `parse(byte[], from, to)` | `readBytes` of the same arguments |
+| `BytesEncoding.tryParse` ×3 | `tryReadBytes` of the same arguments |
+| `BytesEncoding.isValid` ×3 | `isValid` of the same arguments, on a format |
+| `BytesEncoding.text(octets)`, `text(octets, from, to)` | `write(sink, octets)`, `write(sink, octets, from, to)`, to a `StringBuilder` |
+| `BytesEncoding.writeText(octets, from, to, destination, offset)` | `write(destination, offset, octets, from, to)` |
+| `BytesEncoding.parser()` | `BytesFormat.builder().encoding(encoding)` |
+| `BytesParser.BASE64`, `BASE64URL`, `BASE32`, `BASE16` | `BytesFormat.STANDARD`, and a format built of each encoding |
+| `BytesParser.parse(text)`, `parse(text, from, to)`, `parse(byte[], from, to)` | `readBytes`, or `readValue` with the value function |
+| `BytesParser.tryParse` ×3 | `tryReadBytes`, or `tryReadValue` |
+| `BytesParser.parse(text, from, to, destination, offset)`, and of octets | `read(destination, offset, text, from, to)`, which answers the end |
+| `BytesParser.isValid` ×3, `encoding()`, `length()` | the same, on a format |
+| `BytesParser.minLength()`, an `OptionalLong` | `minLength()`, a `long`: what the builder was given, else 0 |
+| `BytesParser.maxLength()`, an `OptionalLong`, empty where `length` was set | `maxLength()`, a `long`: what the builder was given, else 16,777,216, or 134,217,728 where `length` is set |
+| `BytesParser.violation(octets)`, which answered the constraint a write would break | `isWritable(octets)`, which answers whether a write succeeds; the constraint is what a write's `length` is handed |
+| `BytesRefusal.constraint(text, from, to, constraint, int count, long bound)` | `BytesFormat.ReadRefusal.length(text, from, to, format, constraint, long count, long bound)` |
+| `BytesRefusal.syntax(text, from, to, encoding, reason, index)` | `BytesFormat.ReadRefusal.syntax(text, from, to, format, reason, index)`; the encoding is `format.encoding()` |
+| `BytesRefusal.decoder(text, from, to, encoding)`, for a text `java.util.Base64` refused | none: such a text reaches `syntax`, with a reason and an index |
+| `BytesConstraintException.count()`, an `int` | `count()`, a `long` |
+| `BytesSyntaxException.Reason.DECODER`, at -1, for a base64 or base64url text `java.util.Base64` refused: in a `String` or a `StringBuilder`, whole or a range, of 24 UTF-16 units or more, or of 64 octets or more, whose length in its own units, UTF-16 units or octets, is a whole number of quanta; 1.0.0 never gave it for a text in a `CharBuffer` | removed: the same text is refused for `CHARACTER`, `PADDING` or `TRAILING`, at an index |
+| `BytesParser.Builder.reading(value, refusal)` | `readRefusal(refusal)` on the builder, and the value given at `readValue` |
+| `BytesParser.Builder.length(n)`, `minLength(n)`, `maxLength(n)`, `build()` | the same, on `BytesFormat.Builder` |
+| `BytesRefusal`, `BytesRefusal.of`, `SyntaxFunction`, `ConstraintFunction` | `BytesFormat.ReadRefusal`, which answers an exception; it has no `decoder` |
+| `BytesRefusal.throwing()` | `BytesFormat.ReadRefusal.throwing()` |
+| `BytesValue.octets()` | `readBytes` |
 
 ## 1.0.0 - 2026-12-17
 
