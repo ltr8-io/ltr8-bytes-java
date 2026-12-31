@@ -227,9 +227,10 @@ Each is easy to break silently; the test that holds it is named.
   changed after `build()` without changing it (`FormatSurfaceTest`,
   `CallerFunctionsTest.aFormatIsNotChangedByItsBuilderAfterward`, `CallerFunctionsTest.aFormatIsImmutableByConstruction`).
 - **A `tryRead` form makes its value with the value function it is given and never calls a refusal**, which throws, and
-  `isValid` and `isWritable` call none; a value of null is empty to `tryReadValue` and null to `readValue`
+  `isValid` and `isWritable` call none; a value function that answers null makes `readValue` and `tryReadValue` alike
+  throw a `NullPointerException`, "the value function answered null", so an empty `tryReadValue` is always a refusal
   (`CallerFunctionsTest.tryReadValueMakesItsValueAndNeverCallsTheRefusal`, `isValidCallsNoRefusal`,
-  `aValueOfNullIsNullToReadValueAndEmptyToTryReadValue`, `HubVectorsTest`). Its refusal is told by identity, the
+  `aValueFunctionThatAnswersNullMakesEveryReadThrow`, `HubVectorsTest`). Its refusal is told by identity, the
   sentinel `REFUSED`, so that a refusal makes no view of octets (`BytesParseAllocationTest`) and a text past the bound
   is read no further (`LengthBoundTest.aTextPastTheBoundIsNotReadToJudgeIt`).
 - **A write appends what the same format reads back as the same value, and refuses where that read would refuse**:
@@ -273,10 +274,12 @@ Each is easy to break silently; the test that holds it is named.
   `BytesParseAllocationTest`). A thrown refusal is not read for the options where the range of code points its units
   allow settles them, and is otherwise counted in one pass, never estimated in one and counted in another
   (`LengthBoundTest`).
-- **Every read and every write has a bound**, 16 MiB of octets unless an option sets another, and 128 MiB at most. The
-  suite holds no text of either size, so this port's tests do (`LengthBoundTest`, and `MaximumLengthTest`, run by
-  `maximumLength` with a heap of 1,536 MiB): each of the hub's three sizes in each encoding, through every read and
-  write, with a refused write appending nothing and writing nothing into its array.
+- **Every read and every write has a bound**, 16 MiB of octets unless an option sets another, and 128 MiB at most,
+  which `maxLengthCeiling()` answers and the builder checks against, from the one constant
+  (`FormatTest.theCeilingIsTheLargestMaxLengthTheBuilderTakes`). The suite holds no text of either size, so this
+  port's tests do (`LengthBoundTest`, and `MaximumLengthTest`, run by `maximumLength` with a heap of 1,536 MiB): each of
+  the hub's three sizes in each encoding, through every read and write, with a refused write appending nothing and
+  writing nothing into its array, and a text past the ceiling refused with the bound `maxLengthCeiling()` answers.
 - **A read into the caller's array judges the options, the length and the room before it writes**: an array too
   short is an `IndexOutOfBoundsException` with nothing written (`CallerFunctionsTest`).
 - **Every verdict and every text written is `LegacyBytesCodec`'s**, the test oracle of a length check, then

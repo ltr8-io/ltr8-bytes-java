@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -359,8 +358,10 @@ class FormatTest {
         assertThrows(BytesSyntaxException.class, () -> BytesFormat.STANDARD.readValue("TW$u", hex));
         assertEquals(Optional.empty(), BytesFormat.STANDARD.tryReadValue("TW$u", hex));
         assertEquals(1, calls[0]);
-        assertNull(BytesFormat.STANDARD.readValue("TWFu", (octets, from, to) -> null), "a value of null is the read's");
-        assertEquals(Optional.empty(), BytesFormat.STANDARD.tryReadValue("TWFu", (octets, from, to) -> null));
+        assertEquals("the value function answered null", assertThrows(NullPointerException.class,
+                () -> BytesFormat.STANDARD.readValue("TWFu", (octets, from, to) -> null)).getMessage());
+        assertEquals("the value function answered null", assertThrows(NullPointerException.class,
+                () -> BytesFormat.STANDARD.tryReadValue("TWFu", (octets, from, to) -> null)).getMessage());
         assertThrows(NullPointerException.class, () -> BytesFormat.STANDARD.readValue("TWFu", null));
         byte[] first = BytesFormat.STANDARD.readBytes("TWFu");
         assertNotSame(first, BytesFormat.STANDARD.readBytes("TWFu"), "every read makes a new array");
@@ -517,6 +518,44 @@ class FormatTest {
         assertEquals(List.of(8L, 64L), List.of(within.minLength(), within.maxLength()));
         assertEquals(OptionalLong.of(32), within.length());
         assertEquals(134_217_728, BytesFormat.builder().maxLength(134_217_728).build().maxLength());
+    }
+
+    /**
+     * The ceiling is the largest {@code maxLength} the builder takes, in every encoding and whatever the other options:
+     * the builder takes it for each option and refuses one more, and it is the {@code maxLength} a format with an exact
+     * length and no maximum answers (ltr8-io/ltr8-bytes#58). A text past it is held in {@code MaximumLengthTest}.
+     */
+    @ParameterizedTest
+    @EnumSource(BytesEncoding.class)
+    void theCeilingIsTheLargestMaxLengthTheBuilderTakes(BytesEncoding encoding) {
+        long ceiling = 134_217_728;
+        List<BytesFormat.Builder> builders = new ArrayList<>(List.of(BytesFormat.builder().encoding(encoding),
+                BytesFormat.builder().encoding(encoding).maxLength(10),
+                BytesFormat.builder().encoding(encoding).minLength(3).length(5)));
+        if (encoding == BytesEncoding.BASE64 || encoding == BytesEncoding.BASE64URL) {
+            builders.add(BytesFormat.builder().encoding(encoding).allowMissingPadding(true));
+        }
+        for (BytesFormat.Builder builder : builders) {
+            assertEquals(ceiling, builder.build().maxLengthCeiling());
+        }
+        BytesFormat at = BytesFormat.builder().encoding(encoding).maxLength(ceiling).build();
+        assertEquals(at.maxLengthCeiling(), at.maxLength());
+        assertEquals(ceiling, BytesFormat.builder().encoding(encoding).minLength(ceiling).maxLength(ceiling).build()
+                .minLength());
+        BytesFormat exact = BytesFormat.builder().encoding(encoding).length(ceiling).build();
+        assertEquals(OptionalLong.of(exact.maxLengthCeiling()), exact.length());
+        assertEquals(exact.maxLengthCeiling(), exact.maxLength(), "with a length and no maximum, the ceiling");
+        long more = at.maxLengthCeiling() + 1;
+        for (String option : List.of("maxLength", "minLength", "length")) {
+            BytesFormat.Builder builder = BytesFormat.builder().encoding(encoding);
+            switch (option) {
+                case "maxLength" -> builder.maxLength(more);
+                case "minLength" -> builder.minLength(more);
+                default -> builder.length(more);
+            }
+            assertEquals(option + " is " + more + ", and it is " + ceiling + " at most",
+                    assertThrows(IllegalArgumentException.class, builder::build).getMessage());
+        }
     }
 
     /** The accessor a constraint names answers the bound its refusal is handed, of each constraint, read and written. */

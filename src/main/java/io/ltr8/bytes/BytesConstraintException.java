@@ -79,8 +79,8 @@ public final class BytesConstraintException extends BytesParserException {
 
     /**
      * The value of the option {@link #constraint()} names: the least octets admitted for {@code MIN_LENGTH}, the most
-     * for {@code MAX_LENGTH}, the one number for {@code LENGTH}. A {@code MAX_LENGTH} of 134,217,728, the most
-     * {@code maxLength} may be set to, is one no option can move.
+     * for {@code MAX_LENGTH}, the one number for {@code LENGTH}. A {@code MAX_LENGTH} refusal whose {@code bound()} is
+     * the format's {@link BytesFormat#maxLengthCeiling()} cannot be moved by raising the option.
      */
     public long bound() {
         return bound;

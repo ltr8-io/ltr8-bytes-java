@@ -36,6 +36,9 @@ Added:
   is read as its padded quantum, `TQ` and `TQ=` as `TQ==`, as RFC 9651 and RFC 7515 write it. A quantum of one
   character is still refused, for `LENGTH` with no `=` and for `PADDING` with one, and more `=` than complete the
   quantum for `TRAILING`. `build()` refuses it set for base32 or base16 (ltr8-io/ltr8-bytes#55).
+- `maxLengthCeiling()`, a `long`: the largest `maxLength` the builder takes, 134,217,728 in every encoding. A
+  `MAX_LENGTH` refusal whose `bound()` is the format's `maxLengthCeiling()` cannot be moved by raising the option
+  (ltr8-io/ltr8-io-standards#118).
 
 Changed:
 
@@ -54,6 +57,10 @@ Changed:
   its `maxLength()` was empty where `length` was set.
 - Under an exact `length` and no `maxLength`, a text of more than 134,217,728 octets is refused for `MAX_LENGTH` with
   that bound, by the hub's rule (ltr8-io/ltr8-bytes#58). 1.0.0 refused it for `LENGTH`.
+- A `BytesValue` that answers null makes `readValue` and `tryReadValue` alike throw a `NullPointerException`, "the
+  value function answered null", so a read never answers null and an empty `tryReadValue` is always a refusal. 1.0.0's
+  `parse` answered the null, and its `tryParse` answered it empty, as it answered a refusal
+  (ltr8-io/ltr8-io-standards#118).
 
 Removed:
 
