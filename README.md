@@ -290,9 +290,9 @@ accessors reads and writes as it does.
 thing that varies between reads of one format, and the format describes what is valid and how it is refused. It is
 handed a new array of exactly the octets, from 0, and called once a read, after the options and the text are judged,
 never for a text refused. `tryReadValue` makes its value with it and answers a refusal empty. A value function may
-not answer null: every read through one that does, `readValue` and `tryReadValue` alike, throws a
-`NullPointerException`, so a read never answers null and an empty `tryReadValue` is always a refusal. Its message is
-"the value function answered null".
+not answer null: every read through it, `readValue` and `tryReadValue` alike, throws a `NullPointerException` whose
+message is `the value function answered null`. So a read never answers null, and an empty `tryReadValue` is always a
+refusal.
 
 A format that validates, and says why where it refuses, keeps why in a holder of the caller's and answers an exception
 it holds, made once without a stack trace, so that a refusal allocates nothing; what each read of it allocates is in

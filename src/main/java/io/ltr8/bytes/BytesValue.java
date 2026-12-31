@@ -17,8 +17,8 @@ public interface BytesValue<T> {
     /**
      * The value of the octets {@code octets} holds over {@code [from, to)}: a new array of the octets alone, from 0,
      * which is the caller's to keep. What it returns is the read's result. A value function may not answer null: every
-     * read through one that does, {@code readValue} and {@code tryReadValue} alike, throws a
-     * {@link NullPointerException}, so a read never answers null and an empty {@code tryReadValue} is always a refusal.
+     * read through it, {@code readValue} and {@code tryReadValue} alike, throws a {@code NullPointerException} whose
+     * message is {@code the value function answered null}.
      */
     T of(byte[] octets, int from, int to);
 }

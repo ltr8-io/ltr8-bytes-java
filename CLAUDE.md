@@ -227,12 +227,12 @@ Each is easy to break silently; the test that holds it is named.
   changed after `build()` without changing it (`FormatSurfaceTest`,
   `CallerFunctionsTest.aFormatIsNotChangedByItsBuilderAfterward`, `CallerFunctionsTest.aFormatIsImmutableByConstruction`).
 - **A `tryRead` form makes its value with the value function it is given and never calls a refusal**, which throws, and
-  `isValid` and `isWritable` call none; a value function that answers null makes `readValue` and `tryReadValue` alike
-  throw a `NullPointerException`, "the value function answered null", so an empty `tryReadValue` is always a refusal
-  (`CallerFunctionsTest.tryReadValueMakesItsValueAndNeverCallsTheRefusal`, `isValidCallsNoRefusal`,
-  `aValueFunctionThatAnswersNullMakesEveryReadThrow`, `HubVectorsTest`). Its refusal is told by identity, the
-  sentinel `REFUSED`, so that a refusal makes no view of octets (`BytesParseAllocationTest`) and a text past the bound
-  is read no further (`LengthBoundTest.aTextPastTheBoundIsNotReadToJudgeIt`).
+  `isValid` and `isWritable` call none. A value function may not answer null: every read through it, `readValue` and
+  `tryReadValue` alike, throws a `NullPointerException` whose message is `the value function answered null`. So an
+  empty `tryReadValue` is always a refusal (`CallerFunctionsTest.tryReadValueMakesItsValueAndNeverCallsTheRefusal`,
+  `isValidCallsNoRefusal`, `aValueFunctionThatAnswersNullMakesEveryReadThrow`, `HubVectorsTest`). Its refusal is
+  told by identity, the sentinel `REFUSED`, so that a refusal makes no view of octets (`BytesParseAllocationTest`) and
+  a text past the bound is read no further (`LengthBoundTest.aTextPastTheBoundIsNotReadToJudgeIt`).
 - **A write appends what the same format reads back as the same value, and refuses where that read would refuse**:
   octets whose number an option refuses, the default bound among them, and a `String` the read refuses, with the
   read's reason and index. A refused write appends nothing (`FormatTest`, `FormatReads`, `LengthBoundTest`).

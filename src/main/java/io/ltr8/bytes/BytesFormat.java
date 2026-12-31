@@ -126,9 +126,9 @@ public final class BytesFormat {
      * What {@code value} makes of the octets {@code [from, to)} of {@code text} spells, if the options admit their
      * number. It is handed a new array of exactly the octets, from 0, which is the caller's to keep. The options and
      * the text are judged before {@code value} is called, so it is never handed the octets of a text refused; what it
-     * returns or throws is the read's. A value function may not answer null: every read through one that does,
-     * {@code readValue} and {@code tryReadValue} alike, throws a {@link NullPointerException}, so a read never answers
-     * null and an empty {@code tryReadValue} is always a refusal.
+     * returns or throws is the read's. A value function may not answer null: every read through it,
+     * {@code readValue} and {@code tryReadValue} alike, throws a {@code NullPointerException} whose message is
+     * {@code the value function answered null}.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
@@ -237,9 +237,9 @@ public final class BytesFormat {
 
     /**
      * What {@link #readValue(CharSequence, int, int, BytesValue)} would answer, or empty where it would refuse the
-     * text. The refusal is not called. A value function may not answer null: every read through one that does,
-     * {@code readValue} and {@code tryReadValue} alike, throws a {@link NullPointerException}, so a read never answers
-     * null and an empty {@code tryReadValue} is always a refusal.
+     * text. The refusal is not called. A value function may not answer null: every read through it,
+     * {@code readValue} and {@code tryReadValue} alike, throws a {@code NullPointerException} whose message is
+     * {@code the value function answered null}.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} or {@code value} is null, or {@code value} answers null
