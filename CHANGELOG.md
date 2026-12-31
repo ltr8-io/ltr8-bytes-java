@@ -8,38 +8,6 @@ is this port's own.
 What a caller of 1.0.0 gains, loses and must change. The table after Removed gives the call on a format for each
 removed method.
 
-Added:
-
-- `BytesFormat`, which reads and writes the octets of one encoding under one set of options, made by
-  `BytesFormat.builder()`: `encoding`, `BASE64` until given; `length`, `minLength` and `maxLength`, 1.0.0's options;
-  `allowMissingPadding`; and `readRefusal` and `writeRefusal`. `BytesFormat.STANDARD` is base64 with no option set
-  (ltr8-io/ltr8-io-standards#99). A format answers its options by `encoding()`, `length()`, `minLength()`,
-  `maxLength()` and `allowMissingPadding()`; the first two answer as 1.0.0's parser did, and `minLength()` and
-  `maxLength()` are under Changed.
-- Its reads, each of a `CharSequence`, a range of one, or a range of ASCII octets: `readBytes`, `readValue` with a
-  `BytesValue` given at the read, `readString`, which answers the text as given, and `read` into the caller's array,
-  which answers the index after the octets; beside each a `tryRead` form, and `isValid`.
-- Its writes: `write(StringBuilder, byte[])`, by parts `write(StringBuilder, byte[], int, int)`,
-  `write(StringBuilder, String)`, which appends the text as given where the read admits it, and
-  `write(byte[], int, byte[], int, int)` into the caller's array. `isWritable(byte[])`, `isWritable(byte[], int, int)`
-  and `isWritable(CharSequence)` say whether a write would succeed. `count` counts a text's octets under the format's
-  `allowMissingPadding`.
-- `BytesFormat.ReadRefusal` and `BytesFormat.WriteRefusal`, each method of which answers the exception a refused read or
-  write throws, and `throwing()`, the library's own. Each is handed the `BytesFormat` that refused. A read's `syntax`
-  and `length` are handed the very sequence the read was given, with the range. A write's `syntax` is handed the
-  caller's `String`, and its `length` the constraint, the count and the bound, and nothing of the octets or the text.
-  The library's own refusal of a write of octets has a message of its own, "N octets to write are fewer than minLength
-  B" and the like; of a write of a `String`, whose count is of its code points, it is a read's, "N octets by the text's
-  code points …". A caller's refusal that answers `WriteRefusal.throwing().length(...)` gets a write of octets' message
-  for both, since `length` is not told which write called it.
-- `allowMissingPadding(boolean)`, off unless it is set: base64 or base64url whose last quantum is short of its padding
-  is read as its padded quantum, `TQ` and `TQ=` as `TQ==`, as RFC 9651 and RFC 7515 write it. A quantum of one
-  character is still refused, for `LENGTH` with no `=` and for `PADDING` with one, and more `=` than complete the
-  quantum for `TRAILING`. `build()` refuses it set for base32 or base16 (ltr8-io/ltr8-bytes#55).
-- `maxLengthCeiling()`, a `long`: the largest `maxLength` the builder takes, 134,217,728 in every encoding. A
-  `MAX_LENGTH` refusal whose `bound()` is the format's `maxLengthCeiling()` cannot be moved by raising the option
-  (ltr8-io/ltr8-io-standards#118).
-
 Changed:
 
 - A base64 or base64url text that `java.util.Base64` refuses is refused for `CHARACTER`, `PADDING` or `TRAILING` at an
@@ -99,6 +67,38 @@ Each removed method is a call on a format:
 | `BytesRefusal`, `BytesRefusal.of`, `SyntaxFunction`, `ConstraintFunction` | `BytesFormat.ReadRefusal`, which answers an exception; it has no `decoder` |
 | `BytesRefusal.throwing()` | `BytesFormat.ReadRefusal.throwing()` |
 | `BytesValue.octets()` | `readBytes` |
+
+Added:
+
+- `BytesFormat`, which reads and writes the octets of one encoding under one set of options, made by
+  `BytesFormat.builder()`: `encoding`, `BASE64` until given; `length`, `minLength` and `maxLength`, 1.0.0's options;
+  `allowMissingPadding`; and `readRefusal` and `writeRefusal`. `BytesFormat.STANDARD` is base64 with no option set
+  (ltr8-io/ltr8-io-standards#99). A format answers its options by `encoding()`, `length()`, `minLength()`,
+  `maxLength()` and `allowMissingPadding()`; the first two answer as 1.0.0's parser did, and `minLength()` and
+  `maxLength()` are under Changed.
+- Its reads, each of a `CharSequence`, a range of one, or a range of ASCII octets: `readBytes`, `readValue` with a
+  `BytesValue` given at the read, `readString`, which answers the text as given, and `read` into the caller's array,
+  which answers the index after the octets; beside each a `tryRead` form, and `isValid`.
+- Its writes: `write(StringBuilder, byte[])`, by parts `write(StringBuilder, byte[], int, int)`,
+  `write(StringBuilder, String)`, which appends the text as given where the read admits it, and
+  `write(byte[], int, byte[], int, int)` into the caller's array. `isWritable(byte[])`, `isWritable(byte[], int, int)`
+  and `isWritable(CharSequence)` say whether a write would succeed. `count` counts a text's octets under the format's
+  `allowMissingPadding`.
+- `BytesFormat.ReadRefusal` and `BytesFormat.WriteRefusal`, each method of which answers the exception a refused read or
+  write throws, and `throwing()`, the library's own. Each is handed the `BytesFormat` that refused. A read's `syntax`
+  and `length` are handed the very sequence the read was given, with the range. A write's `syntax` is handed the
+  caller's `String`, and its `length` the constraint, the count and the bound, and nothing of the octets or the text.
+  The library's own refusal of a write of octets has a message of its own, "N octets to write are fewer than minLength
+  B" and the like; of a write of a `String`, whose count is of its code points, it is a read's, "N octets by the text's
+  code points …". A caller's refusal that answers `WriteRefusal.throwing().length(...)` gets a write of octets' message
+  for both, since `length` is not told which write called it.
+- `allowMissingPadding(boolean)`, off unless it is set: base64 or base64url whose last quantum is short of its padding
+  is read as its padded quantum, `TQ` and `TQ=` as `TQ==`, as RFC 9651 and RFC 7515 write it. A quantum of one
+  character is still refused, for `LENGTH` with no `=` and for `PADDING` with one, and more `=` than complete the
+  quantum for `TRAILING`. `build()` refuses it set for base32 or base16 (ltr8-io/ltr8-bytes#55).
+- `maxLengthCeiling()`, a `long`: the largest `maxLength` the builder takes, 134,217,728 in every encoding. A
+  `MAX_LENGTH` refusal whose `bound()` is the format's `maxLengthCeiling()` cannot be moved by raising the option
+  (ltr8-io/ltr8-io-standards#118).
 
 ## 1.0.0 - 2026-12-17
 
