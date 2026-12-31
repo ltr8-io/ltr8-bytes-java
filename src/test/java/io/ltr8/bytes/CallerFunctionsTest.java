@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -407,18 +406,51 @@ class CallerFunctionsTest {
         }
     }
 
+    /**
+     * A value function that answers null makes every read through it throw, whichever decoder read the text: a short
+     * text and every base32 and base16 text are read by the scan, a long base64 text by the JDK's decoder, and a text
+     * the JDK refused and the scan admits by the scan again. A refused text is still refused, and empty to a
+     * {@code tryReadValue}, and the function is never called for it.
+     */
     @Test
-    void aValueOfNullIsNullToReadValueAndEmptyToTryReadValue() {
+    void aValueFunctionThatAnswersNullMakesEveryReadThrow() {
+        String message = "the value function answered null";
         for (BytesEncoding encoding : BytesEncoding.values()) {
             BytesFormat parser = Formats.of(encoding);
-            BytesValue<String> value = (octets, from, to) -> null;
-            String text = Formats.text(encoding, new byte[40]);
-            byte[] ascii = text.getBytes(StandardCharsets.US_ASCII);
-            assertNull(parser.readValue(text, value));
-            assertNull(parser.readValue(ascii, 0, ascii.length, value));
-            assertEquals(Optional.empty(), parser.tryReadValue(text, value));
-            assertEquals(Optional.empty(), parser.tryReadValue(ascii, 0, ascii.length, value));
-            assertThrows(BytesSyntaxException.class, () -> parser.readValue("$" + text.substring(1), value));
+            int[] calls = {0};
+            BytesValue<String> value = (octets, from, to) -> {
+                calls[0]++;
+                return null;
+            };
+            for (int size : new int[] {0, 3, 40}) {
+                String text = Formats.text(encoding, new byte[size]);
+                byte[] ascii = text.getBytes(StandardCharsets.US_ASCII);
+                String ranged = "x" + text + "y";
+                List<Executable> reads = List.of(() -> parser.readValue(text, value),
+                        () -> parser.readValue(new StringBuilder(text), value),
+                        () -> parser.readValue(CharBuffer.wrap(text), value),
+                        () -> parser.readValue(ranged, 1, 1 + text.length(), value),
+                        () -> parser.readValue(ascii, 0, ascii.length, value),
+                        () -> parser.tryReadValue(text, value),
+                        () -> parser.tryReadValue(new StringBuilder(text), value),
+                        () -> parser.tryReadValue(ranged, 1, 1 + text.length(), value),
+                        () -> parser.tryReadValue(ascii, 0, ascii.length, value),
+                        () -> parser.hostRefused(text, 0, text.length(), null, 0, value),
+                        () -> parser.hostRefused(ascii, 0, ascii.length, null, 0, value));
+                for (Executable read : reads) {
+                    int before = calls[0];
+                    assertEquals(message, assertThrows(NullPointerException.class, read).getMessage(),
+                            () -> encoding + " of " + size);
+                    assertEquals(before + 1, calls[0], "the function is called once, and its null is not a refusal");
+                }
+                String refused = "$" + text;
+                byte[] refusedAscii = refused.getBytes(StandardCharsets.US_ASCII);
+                int before = calls[0];
+                assertThrows(BytesSyntaxException.class, () -> parser.readValue(refused, value));
+                assertEquals(Optional.empty(), parser.tryReadValue(refused, value));
+                assertEquals(Optional.empty(), parser.tryReadValue(refusedAscii, 0, refusedAscii.length, value));
+                assertEquals(before, calls[0], "no function is called for a text refused");
+            }
         }
     }
 

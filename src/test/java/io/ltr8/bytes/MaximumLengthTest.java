@@ -352,8 +352,10 @@ class MaximumLengthTest {
     @ParameterizedTest
     @EnumSource(BytesEncoding.class)
     void withAMaxLengthOf128MebibytesThatManyAreReadAndWrittenAndOneOctetMoreIsRefused(BytesEncoding encoding) {
-        readAndWritten(BytesFormat.builder().encoding(encoding).maxLength(MOST).build(), MOST);
-        refused(encoding, builder -> builder.maxLength(MOST), MOST + 1, Constraint.MAX_LENGTH, MOST);
+        BytesFormat most = BytesFormat.builder().encoding(encoding).maxLength(MOST).build();
+        assertEquals(MOST, most.maxLengthCeiling(), "the ceiling, whose refusal no option moves");
+        readAndWritten(most, MOST);
+        refused(encoding, builder -> builder.maxLength(MOST), MOST + 1, Constraint.MAX_LENGTH, most.maxLengthCeiling());
     }
 
     /**
@@ -364,6 +366,7 @@ class MaximumLengthTest {
     @EnumSource(BytesEncoding.class)
     void withALengthOf10TheMaximumIs128Mebibytes(BytesEncoding encoding) {
         refused(encoding, builder -> builder.length(10), MOST, Constraint.LENGTH, 10);
-        refused(encoding, builder -> builder.length(10), MOST + 1, Constraint.MAX_LENGTH, MOST);
+        refused(encoding, builder -> builder.length(10), MOST + 1, Constraint.MAX_LENGTH,
+                BytesFormat.builder().encoding(encoding).length(10).build().maxLengthCeiling());
     }
 }

@@ -236,7 +236,8 @@ text of the encoding, which is ASCII, it is the number of octets read. For any o
 first:
 `TW$=` counts two, so a `length` of 2 refuses its `$` and a `length` of 3 refuses its count. `exception.count()` is
 that number, and `exception.bound()` the value of the option that refused it, so that a caller reads both
-without the message. A `MAX_LENGTH` refusal whose bound is 134,217,728 is one no option can move.
+without the message. `maxLengthCeiling()` answers 134,217,728, the largest `maxLength` the builder takes. A
+`MAX_LENGTH` refusal whose `bound()` is the format's `maxLengthCeiling()` cannot be moved by raising the option.
 
 An accepted text is not read for this: it is ASCII, so its length is its code points. The `tryRead` forms and `isValid`
 refuse a text past the bound from its length and its last characters. A read that throws refuses it as soon, and then
@@ -281,14 +282,17 @@ was given, else the default bound of 16,777,216, or 134,217,728, the most any op
 set, since then there is no default; a text of more octets under that `length` is refused for `MAX_LENGTH`, by the hub's
 rule (ltr8-io/ltr8-bytes#58). `length()` is an `OptionalLong`, empty where no exact number was set, since then none is
 required. An exact length changes neither bound, so a caller who wants the tightest bounds reads `length()` first.
+`maxLengthCeiling()` is a `long`, the largest `maxLength` the builder takes, 134,217,728 in every encoding.
 `encoding()` is `BASE64` and `allowMissingPadding()` false where they were not set. A format built again from its
 accessors reads and writes as it does.
 
 `readValue` takes a `BytesValue`, which makes the value of the octets a read admits, at the read: the value is the one
 thing that varies between reads of one format, and the format describes what is valid and how it is refused. It is
 handed a new array of exactly the octets, from 0, and called once a read, after the options and the text are judged,
-never for a text refused. `tryReadValue` makes its value with it and answers a refusal empty, and a value function
-that returns null makes it empty, where `readValue` returns that null.
+never for a text refused. `tryReadValue` makes its value with it and answers a refusal empty. A value function may
+not answer null: every read through it, `readValue` and `tryReadValue` alike, throws a `NullPointerException` whose
+message is `the value function answered null`. So a read never answers null, and an empty `tryReadValue` is always a
+refusal.
 
 A format that validates, and says why where it refuses, keeps why in a holder of the caller's and answers an exception
 it holds, made once without a stack trace, so that a refusal allocates nothing; what each read of it allocates is in

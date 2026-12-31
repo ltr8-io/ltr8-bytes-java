@@ -126,11 +126,13 @@ public final class BytesFormat {
      * What {@code value} makes of the octets {@code [from, to)} of {@code text} spells, if the options admit their
      * number. It is handed a new array of exactly the octets, from 0, which is the caller's to keep. The options and
      * the text are judged before {@code value} is called, so it is never handed the octets of a text refused; what it
-     * returns or throws is the read's, null included.
+     * returns or throws is the read's. A value function may not answer null: every read through it,
+     * {@code readValue} and {@code tryReadValue} alike, throws a {@code NullPointerException} whose message is
+     * {@code the value function answered null}.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} or {@code value} is null
+     * @throws NullPointerException if {@code text} or {@code value} is null, or {@code value} answers null
      */
     @SuppressWarnings("unchecked")
     public <T> T readValue(CharSequence text, int from, int to, BytesValue<T> value) {
@@ -235,10 +237,12 @@ public final class BytesFormat {
 
     /**
      * What {@link #readValue(CharSequence, int, int, BytesValue)} would answer, or empty where it would refuse the
-     * text; a value function's null is empty too. The refusal is not called.
+     * text. The refusal is not called. A value function may not answer null: every read through it,
+     * {@code readValue} and {@code tryReadValue} alike, throws a {@code NullPointerException} whose message is
+     * {@code the value function answered null}.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} or {@code value} is null
+     * @throws NullPointerException if {@code text} or {@code value} is null, or {@code value} answers null
      */
     public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, BytesValue<T> value) {
         return optional(read(text, from, to, Objects.requireNonNull(value, "value"), QUIET));
@@ -452,11 +456,20 @@ public final class BytesFormat {
     /**
      * The most octets admitted by this option, the figure a refusal of {@code MAX_LENGTH} is handed: what the builder
      * was given, else the default bound, 16,777,216. Where an exact {@link #length()} is set and this was not given,
-     * there is no default, and it is 134,217,728, the most any option admits. An exact length does not change it
-     * otherwise, so a caller who wants the tightest bounds reads {@link #length()} first.
+     * there is no default, and it is 134,217,728, the most any option admits, {@link #maxLengthCeiling()}. An exact
+     * length does not change it otherwise, so a caller who wants the tightest bounds reads {@link #length()} first.
      */
     public long maxLength() {
         return maxLength;
+    }
+
+    /**
+     * The largest {@code maxLength} the builder takes: 134,217,728 octets, which is 128 MiB, eight times the default
+     * bound, whatever the encoding. {@link Builder#build()} refuses an option above it. A {@code MAX_LENGTH} refusal
+     * whose {@code bound()} is the format's {@code maxLengthCeiling()} cannot be moved by raising the option.
+     */
+    public long maxLengthCeiling() {
+        return GREATEST_LENGTH;
     }
 
     /** Whether a base64 or base64url text's last quantum may be short of its padding: false unless it is set. */
@@ -482,7 +495,15 @@ public final class BytesFormat {
 
     @SuppressWarnings("unchecked")
     private static <T> Optional<T> optional(Object answer) {
-        return answer == REFUSED ? Optional.empty() : Optional.ofNullable((T) answer);
+        return answer == REFUSED ? Optional.empty() : Optional.of((T) answer);
+    }
+
+    /**
+     * What {@code value} makes of the octets {@code [from, to)} of {@code octets}, checked as soon as it answers: a null
+     * taken for a value would be answered by {@code readValue} and taken for a refusal by {@code tryReadValue}.
+     */
+    private static Object made(BytesValue<?> value, byte[] octets, int from, int to) {
+        return Objects.requireNonNull(value.of(octets, from, to), "the value function answered null");
     }
 
     /**
@@ -511,11 +532,11 @@ public final class BytesFormat {
             } catch (IllegalArgumentException refused) {
                 return judged(text, from, to, null, 0, value, mode);
             }
-            return value.of(octets, 0, octets.length);
+            return made(value, octets, 0, octets.length);
         }
         byte[] octets = new byte[count];
         return Rfc4648.scan(encoding, text, from, to, octets, 0, allowMissingPadding) == Rfc4648.ADMITTED
-                ? value.of(octets, 0, count) : judged(text, from, to, null, 0, null, mode);
+                ? made(value, octets, 0, count) : judged(text, from, to, null, 0, null, mode);
     }
 
     /** {@link #read(CharSequence, int, int, BytesValue, int)} of octets, each the character of its value. */
@@ -531,10 +552,10 @@ public final class BytesFormat {
             } catch (IllegalArgumentException refused) {
                 return judged(text, from, to, null, 0, value, mode);
             }
-            return value.of(octets, 0, octets.length);
+            return made(value, octets, 0, octets.length);
         }
         byte[] octets = new byte[count];
-        return Rfc4648.admits(encoding, text, from, to, octets, 0) ? value.of(octets, 0, count)
+        return Rfc4648.admits(encoding, text, from, to, octets, 0) ? made(value, octets, 0, count)
                 : judged(text, from, to, null, 0, null, mode);
     }
 
@@ -625,7 +646,7 @@ public final class BytesFormat {
         int read = Rfc4648.count(encoding, text, from, to, allowMissingPadding);
         byte[] into = octets != null ? octets : new byte[read];
         Rfc4648.scan(encoding, text, from, to, into, at, allowMissingPadding);
-        return value.of(into, at, at + read);
+        return made(value, into, at, at + read);
     }
 
     /**

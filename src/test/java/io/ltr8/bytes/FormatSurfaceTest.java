@@ -40,7 +40,7 @@ class FormatSurfaceTest {
                 "isWritable(CharSequence)", "isWritable(byte[])", "isWritable(byte[],int,int)",
                 "write(StringBuilder,byte[])", "write(StringBuilder,byte[],int,int)", "write(StringBuilder,String)",
                 "write(byte[],int,byte[],int,int)",
-                "encoding()", "length()", "minLength()", "maxLength()", "allowMissingPadding()"),
+                "encoding()", "length()", "minLength()", "maxLength()", "maxLengthCeiling()", "allowMissingPadding()"),
                 PublicSurfaceTest.publicMembers(BytesFormat.class));
         assertEquals(Set.of("encoding(BytesEncoding)", "length(long)", "minLength(long)", "maxLength(long)",
                 "allowMissingPadding(boolean)", "readRefusal(ReadRefusal)", "writeRefusal(WriteRefusal)", "build()"),
